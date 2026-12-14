@@ -55,6 +55,16 @@ export function rampTexel(i: number): readonly number[] {
   return t < RAMP.shadeTo ? RAMP.shade : t < RAMP.halfTo ? RAMP.half : RAMP.lit;
 }
 
+const rampLuma = (c: readonly number[]) => (0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!) / 255;
+
+/**
+ * The sun's `shadow.intensity`, so a cast shadow lands on the shade band's value instead of black.
+ * three multiplies the direct light by mix(1, shadow, intensity); at the default 1 a shadowed face kept
+ * only the ambient fill, about a fifth of the lit value, so every shadow across the road read as a navy
+ * slab, far darker than the shade sides of the buildings casting it. Cel shading has one shade.
+ */
+export const SHADOW_INTENSITY = 1 - rampLuma(RAMP.shade) / rampLuma(RAMP.lit);
+
 export function toonRamp(THREE: Three) {
   const data = new Uint8Array(RAMP.size * 4);
   for (let i = 0; i < RAMP.size; i++) data.set([...rampTexel(i), 255], i * 4);
@@ -167,7 +177,7 @@ export const SURFACE = {
   glassSky: 0.45,
   glint: 0.16,
   skyHorizon: '#cfe8e2',
-  skyZenith: '#4aa6b6',
+  skyZenith: '#5eb2bb',
   course: 0.6,
   courseAlpha: 0.15,
   courseFadeNear: 15,

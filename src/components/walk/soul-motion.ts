@@ -69,6 +69,33 @@ export function bannerAngles(t: number, n: number, seed: number, out: { [i: numb
   }
 }
 
+/**
+ * The swaying banner's trim, after the painted one on the other arm (signs.ts paintBanner): a cream
+ * hem at the top and bottom and a three-pointed crown. Each piece is a box riding one strip (`k`, from
+ * the top) of a banner `w` × `h` cut into `strips`: `dx` across and `dy` up from that strip's centre,
+ * `sw` × `sh` in size, so it swings with its strip and never straddles a seam. The second banner used
+ * to carry one cream square on bare blue: next to the painted banner it read as a placeholder.
+ */
+export type TrimPiece = { k: number; dx: number; dy: number; sw: number; sh: number };
+export const BANNER_TRIM = 6;
+export function bannerTrim(w: number, h: number, strips: number): TrimPiece[] {
+  const seg = h / strips;
+  // `down`: the piece's centre as a fraction of the banner's height from its top.
+  const at = (down: number, dx: number, sw: number, sh: number): TrimPiece => {
+    const y = down * h;
+    const k = Math.min(strips - 1, Math.max(0, Math.floor(y / seg)));
+    return { k, dx, dy: (k + 0.5) * seg - y, sw, sh };
+  };
+  return [
+    at(0.07, 0, w, 0.03 * h), // top hem
+    at(0.86, 0, w, 0.05 * h), // bottom hem
+    at(0.56, 0, 0.46 * w, 0.06 * h), // the crown's band
+    at(0.48, -0.17 * w, 0.08 * w, 0.1 * h), // its three points, the middle one taller
+    at(0.465, 0, 0.08 * w, 0.13 * h),
+    at(0.48, 0.17 * w, 0.08 * w, 0.1 * h),
+  ];
+}
+
 /* ── Steam and leaves ───────────────────────────────────────────────── */
 
 /** A steam puff: seconds it lives, metres it rises and drifts downwind, its largest diameter. */

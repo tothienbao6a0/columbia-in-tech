@@ -14,11 +14,11 @@
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
-import { HORIZON_ALT, STAGE, diveMix, easeOutBack, fogAt, lerpLog, orbLife, orbitDistance, type Stage } from './stage';
+import { HORIZON_ALT, STAGE, diveMix, easeOutBack, fogAt, lerpLog, orbLife, orbitDistance, sunToward, type Stage } from './stage';
 import { keyAction } from './controls';
 import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
 import { buildTerrain } from './terrain';
-import { FEEL, bankStep, swayAt, yawRate } from './camera';
+import { CAM, FEEL, bankStep, createPerch, perchRig, swayAt, yawRate } from './camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
 import { fabricBlocked, fabricParts } from './fabric';
@@ -29,7 +29,7 @@ import { HUB, TOUR, buildWorld, isBlocked } from './layout';
 import { createLife } from './life';
 import { createLion } from './lion';
 import { createSoul } from './soul';
-import { buildParts, toonRamp } from './render';
+import { SHADOW_INTENSITY, buildParts, toonRamp } from './render';
 import { createGround } from './ground';
 import { createHorizon } from './horizon';
 import { createSigns } from './signs';
@@ -39,9 +39,6 @@ import { createSoundscape, type Soundscape } from './sound';
 import { R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 export const CONVERGE_EVENT = 'cit:converge';
-
-/** Third-person camera: metres behind and above the lion, and how far ahead it looks. */
-const CAM = { back: 6.4, up: 1.4, ahead: 10, lookUp: 4.4, fov: 47 }; // low, worm's-eye: buildings loom
 
 const LION = 1.6;
 const IDLE_INPUT = { forward: 0, turn: 0 } as const;
@@ -112,7 +109,7 @@ export default function Walk({ className }: { className?: string }) {
       const ramp = toonRamp(THREE);
 
       const scene = new THREE.Scene();
-      const sky = createSky(THREE, { top: hex('#4aa6b6'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
+      const sky = createSky(THREE, { top: hex('#5eb2bb'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
       scene.add(sky.mesh);
       const fog = new THREE.Fog(hex('#cfe6e2'), 70, 220);
       scene.fog = fog;
@@ -127,6 +124,7 @@ export default function Walk({ className }: { className?: string }) {
       Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 });
       sun.shadow.bias = -0.0006;
       sun.shadow.normalBias = 0.04;
+      sun.shadow.intensity = SHADOW_INTENSITY; // a cast shadow is the shade band, not a hole in the light
       scene.add(hemi, sun, sun.target);
 
       // ── World ──────────────────────────────────────────────────
@@ -359,10 +357,17 @@ export default function Walk({ className }: { className?: string }) {
       const lionX = new THREE.Vector3(), lionF = new THREE.Vector3(), lionU = new THREE.Vector3(), place = new THREE.Matrix4(), lionScale = new THREE.Vector3(LION, LION, LION);
       let first = true;
       let backEase: number = CAM.back;
+      const perch = createPerch(), probe = new THREE.Vector3(), probeDir: Vec3 = [0, 0, 0];
       let roll = 0;
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
       let lastText = '';
       const loopFwd = new THREE.Vector3();
+      // The sun: the street sun, or over the viewer's shoulder from orbit (sunToward in stage.ts).
+      const SUN = { up: 26, back: 22, left: 58 };
+      const SUN_DIST = Math.hypot(SUN.up, SUN.back, SUN.left);
+      const streetSun: [number, number, number] = [0, 0, 0], viewDir: [number, number, number] = [0, 0, 0], viewUp: [number, number, number] = [0, 0, 0], sunDir: [number, number, number] = [0, 0, 0];
+      const sunAt = new THREE.Vector3();
+      let sunW = 1;
       const tilt = { x: 0, y: 0 }, tiltTo = { x: 0, y: 0 };
       // The globe leans toward the cursor while it is the orb.
       const onHover = (e: PointerEvent) => {
@@ -438,15 +443,18 @@ export default function Walk({ className }: { className?: string }) {
         // Camera: behind and above, easing after the lion; it rises out of the ground as the world reveals.
         const lift = orbEl ? 0 : (1 - reveal) * 6;
         // Pull in when a building is behind the lion, so the camera never ends up inside a wall.
-        let back = CAM.back;
-        const camBlocked = (d: Vec3) => (climbable ? terrain.spansAt(d).some((s) => s.bottom < body.alt + CAM.up + 0.5 && s.top > body.alt + CAM.up - 0.5) : streetBlocked(d));
-        while (back > 2.5 && camBlocked(pos.clone().addScaledVector(fwd, -back).normalize().toArray() as Vec3)) back -= 0.75;
+        // Off the street (a roof, a wall it is climbing) the camera rises, backs off and looks down (camera.ts).
+        perchRig(body.alt, body.climbing, perch);
+        const camUp = CAM.up + perch.up;
+        let back = CAM.back + perch.back;
+        const camBlocked = (d: Vec3) => (climbable ? terrain.spansAt(d).some((s) => s.bottom < body.alt + camUp + 0.5 && s.top > body.alt + camUp - 0.5) : streetBlocked(d));
+        while (back > 2.5 && camBlocked(probe.copy(pos).addScaledVector(fwd, -back).normalize().toArray(probeDir))) back -= 0.75;
         backEase += (back - backEase) * Math.min(1, dt * 6);
         // Over the shoulder, with a small bob at the stride.
         // Portrait screens show far more sky than street: there the camera comes closer, rises a little and tips down.
         const tall = Math.min(1, Math.max(0, (1 - camera.aspect) / 0.5));
-        wantPos.copy(pos).addScaledVector(fwd, -backEase * (1 - 0.28 * tall)).addScaledVector(up, CAM.up + 0.9 * tall + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder * (1 - tall));
-        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead).addScaledVector(up, CAM.lookUp - 3.2 * tall).addScaledVector(right, FEEL.lookShoulder * (1 - tall));
+        wantPos.copy(pos).addScaledVector(fwd, -backEase * (1 - 0.28 * tall)).addScaledVector(up, camUp + 0.9 * tall + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder * (1 - tall));
+        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead + perch.ahead).addScaledVector(up, CAM.lookUp + perch.lookUp - 3.2 * tall).addScaledVector(right, FEEL.lookShoulder * (1 - tall));
         // Bank into turns.
         if (!first) roll = bankStep(roll, yawRate(lastFwd, game.heading, game.pos, dt), dt);
         lastFwd[0] = game.heading[0]; lastFwd[1] = game.heading[1]; lastFwd[2] = game.heading[2];
@@ -481,7 +489,10 @@ export default function Walk({ className }: { className?: string }) {
           camera.up.lerp(orbitUp, 1 - mix.turn).normalize();
           diveLook.set(0, 0, 0).lerp(camLook, mix.look);
           lookAt = diveLook;
-        }
+          orbitDir.toArray(viewDir);
+          orbitUp.toArray(viewUp);
+          sunW = mix.turn;
+        } else sunW = 1;
         camera.lookAt(lookAt);
         const fov = baseFov + FEEL.fovOpen * (stage === 'play' ? game.speed01 ?? game.moving : 0); // the view opens a little at a run
         const far = Math.max(700, camera.position.length() + R + 60);
@@ -523,7 +534,10 @@ export default function Walk({ className }: { className?: string }) {
 
         // The sun rides with you, low (~22°) from the left and a little behind: what you face stays lit (N·L ≈ 0.3),
         // left faces glow, right faces fall to teal shade, and long shadows stripe across the road.
-        sun.position.copy(pos).addScaledVector(up, 26).addScaledVector(fwd, -22).addScaledVector(right, -58);
+        // From orbit it comes over the viewer's shoulder instead, and swings round to this as the dive turns.
+        sunAt.copy(up).multiplyScalar(SUN.up).addScaledVector(fwd, -SUN.back).addScaledVector(right, -SUN.left).divideScalar(SUN_DIST).toArray(streetSun);
+        sunToward(sunDir, viewDir, viewUp, streetSun, sunW); // at w = 1 the view's own terms drop out
+        sun.position.set(sunDir[0], sunDir[1], sunDir[2]).multiplyScalar(SUN_DIST).add(pos);
         sun.target.position.copy(pos);
         hemi.position.copy(up);
 

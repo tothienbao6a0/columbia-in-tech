@@ -79,7 +79,9 @@ import {
   TOSS_FLY,
   TOSS_HAND,
   arc,
+  BANNER_TRIM,
   bannerAngles,
+  bannerTrim,
   busk,
   chain,
   clampToLead,
@@ -355,8 +357,10 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     up.set(0, 1, 0).applyQuaternion(tq);
     lanterns.push({ c: pos.clone().addScaledVector(up, 0.24), up: up.clone() });
   }
+  /** Flag panels and banner strips: how many boxes each cloth is cut into. */
+  const PANELS = 6, STRIPS = 3;
   /** A second banner on the other side of each lamp's post, hung from its own arm, free to sway. */
-  type Banner = { hinge: M4; arm: M4; w: number; h: number; d: number; s: number; o: number; seed: number };
+  type Banner = { hinge: M4; arm: M4; w: number; h: number; d: number; s: number; o: number; seed: number; trim: ReturnType<typeof bannerTrim> };
   const banners: Banner[] = [];
   const lampTops = new Set<number>();
   for (const pp of placed) {
@@ -389,7 +393,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     const postTop = top.clone().addScaledVector(out, -1).addScaledVector(up, 0.04);
     const arm = new THREE.Matrix4().makeBasis(ax, up, az).setPosition(postTop.addScaledVector(dir, armLen / 2));
     const at = streetOf(hingeAt.x, hingeAt.y, hingeAt.z, { s: 0, o: 0 });
-    banners.push({ hinge, arm: arm.scale(ts.set(armLen, 0.045, 0.045)), w: pp.part.size[0], h: pp.part.size[1], d: pp.part.size[2] + 0.01, s: at.s, o: at.o, seed: banners.length * 1.37 });
+    banners.push({ hinge, arm: arm.scale(ts.set(armLen, 0.045, 0.045)), w: pp.part.size[0], h: pp.part.size[1], d: pp.part.size[2] + 0.01, s: at.s, o: at.o, seed: banners.length * 1.37, trim: bannerTrim(pp.part.size[0], pp.part.size[1], STRIPS) });
     if (!lampTops.has(li)) {
       lampTops.add(li);
       addPerch(L.c.clone().addScaledVector(L.up, 0.42).addScaledVector(dir, 0.12));
@@ -466,7 +470,6 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const frameOf = (f: { origin: number[]; x: number[]; y: number[]; z: number[] }) =>
     new THREE.Matrix4().makeBasis(new THREE.Vector3(...f.x), new THREE.Vector3(...f.y), new THREE.Vector3(...f.z)).setPosition(f.origin[0], f.origin[1], f.origin[2]);
   const flags = PLAN.filter((p) => p.prop === 'flagpole').map((p, i) => ({ frame: frameOf(propFrame(p)), seed: i * 2.1 }));
-  const PANELS = 6, STRIPS = 3;
   const angles = new Float64Array(Math.max(PANELS, STRIPS)), links = new Float64Array(2 * Math.max(PANELS, STRIPS) + 2);
 
   const stackPl = find('steamStack');
@@ -900,7 +903,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     for (let i = 0; i < banners.length; i++) {
       const b = banners[i];
       if (!all && Math.abs(wrapDelta(b.s - lion.s)) > 45) {
-        cursor[BOX] += STRIPS + 2;
+        cursor[BOX] += 1 + STRIPS + BANNER_TRIM;
         continue;
       }
       bannerAngles(time, STRIPS, b.seed, angles);
@@ -911,7 +914,12 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
         const th = angles[k];
         const y = -(links[2 * k] + 0.5 * seg * Math.cos(th)), z = links[2 * k + 1] + 0.5 * seg * Math.sin(th);
         part(BOX, K.columbia, b.hinge, 0, y, z, b.w, seg + 0.012, b.d, -th);
-        if (k === 0) part(BOX, K.cream, b.hinge, 0, y + 0.08, z, b.w * 0.4, b.w * 0.4, b.d + 0.016, -th);
+      }
+      // Its trim rides the strips: up the strip is (0, cos θ, −sin θ) once turned by −θ about x.
+      for (let j = 0; j < BANNER_TRIM; j++) {
+        const t = b.trim[j], th = angles[t.k];
+        const y = -(links[2 * t.k] + 0.5 * seg * Math.cos(th)) + t.dy * Math.cos(th), z = links[2 * t.k + 1] + 0.5 * seg * Math.sin(th) - t.dy * Math.sin(th);
+        part(BOX, K.cream, b.hinge, t.dx, y, z, t.sw, t.sh, b.d + 0.016, -th);
       }
     }
 

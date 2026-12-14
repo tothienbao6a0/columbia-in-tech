@@ -5,6 +5,9 @@
  */
 export type V3 = readonly [number, number, number];
 
+/** Third-person camera: metres behind and above the lion, and how far ahead and how high it looks. Low, worm's-eye: buildings loom. */
+export const CAM = { back: 6.4, up: 1.4, ahead: 10, lookUp: 4.4, fov: 47 } as const;
+
 export const FEEL = {
   /** Over the shoulder: metres right of the lion for the camera, and for where it looks. */
   shoulder: 0.8,
@@ -36,3 +39,29 @@ export function bankStep(roll: number, rate: number, dt: number): number {
 
 /** Camera bob for the stride phase (radians) at a walking amount `moving` (0–1). */
 export const swayAt = (stride: number, moving: number) => Math.sin(stride * 2) * FEEL.sway * moving;
+
+/**
+ * The camera up off the street. From `PERCH.from` metres up to `PERCH.full` it rises, steps back and
+ * tips its gaze down over the edge; while climbing (`climbing` 0–1) it backs off the wall and rises a
+ * little, so the wall and the lion on it both read. The street camera looks up at the buildings: kept
+ * on a roof, that stared into the sky, and up against Low's drum it filled the frame with a blank wall
+ * or tucked behind the mane. Offsets add to CAM's; written into `out`, so the frame allocates nothing.
+ */
+export const PERCH = { from: 3, full: 12, back: 1.8, up: 3, ahead: 6, lookDown: 6.2, climbBack: 2.4, climbUp: 1.4, climbLookDown: 1.6 } as const;
+export type Perch = { back: number; up: number; ahead: number; lookUp: number };
+export const createPerch = (): Perch => ({ back: 0, up: 0, ahead: 0, lookUp: 0 });
+export function perchRig(alt: number, climbing: number, out: Perch): Perch {
+  const t = Math.min(1, Math.max(0, (alt - PERCH.from) / (PERCH.full - PERCH.from)));
+  const hi = t * t * (3 - 2 * t);
+  const c = Math.min(1, Math.max(0, climbing));
+  out.back = PERCH.back * hi + PERCH.climbBack * c;
+  out.up = PERCH.up * hi + PERCH.climbUp * c;
+  out.ahead = PERCH.ahead * hi;
+  out.lookUp = 0 - PERCH.lookDown * hi - PERCH.climbLookDown * c; // 0 −: no −0 on the street
+  return out;
+}
+
+/** The camera's gaze pitch (radians, + up) on flat ground for a rig: from (−back, up) to (ahead, lookUp). */
+export function gazePitch(rig: Perch): number {
+  return Math.atan2(CAM.lookUp + rig.lookUp - (CAM.up + rig.up), CAM.ahead + rig.ahead + CAM.back + rig.back);
+}

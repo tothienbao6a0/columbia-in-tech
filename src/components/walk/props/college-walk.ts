@@ -12,7 +12,8 @@
  * Rotations follow three.js's Euler XYZ (right-handed), the engine's own.
  */
 
-import { type Part, type Prop, type Tone, box, cone, cylinder, mulberry32, pyramid, sphere, torus } from '../kit';
+import { type Part, type Tone, box, cone, cylinder, mulberry32, pyramid, sphere, torus } from '../kit';
+import { PROUD, type SignSpot, type SignedProp } from '../signs-atlas';
 
 const PI = Math.PI;
 const PIECE = 3;
@@ -32,8 +33,12 @@ function strip(x: number, y: number, w: number, h: number, len: number, tone: To
  * A Columbia lamp post at (x, z), ~4.9 m: fluted iron base on a foot, collar
  * and taper, slender shaft, banner bracket with a scroll and the banner
  * toward `dir` (±1 in x), ladder arm with scrolled ends, square lantern.
+ * The banner hangs across the walk, so you see its faces as you walk it:
+ * both carry the painted Columbia banner (signs.ts), returned as `signs`.
  */
-function lampPost(x: number, z: number, dir: number): Part[] {
+export const BANNER = { out: 0.44, y: 1.96, w: 0.62, h: 1.32, t: 0.03 } as const;
+
+function lampPost(x: number, z: number, dir: number): { parts: Part[]; signs: SignSpot[] } {
   const p: Part[] = [
     cylinder(x, 0.05, z, 0.58, 0.12, 'iron'),
     cylinder(x, 0.17, z, 0.44, 0.8, 'iron'),
@@ -49,12 +54,16 @@ function lampPost(x: number, z: number, dir: number): Part[] {
     p.push(box(x + 0.22 * Math.cos(a), 0.24, z + 0.22 * Math.sin(a), 0.05, 0.66, 0.05, 'iron'));
   }
   // Banner bracket: two arms, a scroll under the top one, ball ends, the banner and its crown badge.
-  const bx = x + dir * 0.44;
+  const bx = x + dir * BANNER.out;
   p.push(box(x + dir * 0.42, 3.3, z, 0.84, 0.05, 0.05, 'iron'), box(x + dir * 0.42, 1.9, z, 0.84, 0.04, 0.04, 'iron'));
   p.push(sphere(x + dir * 0.86, 3.28, z, 0.09, 'iron'), sphere(x + dir * 0.86, 1.88, z, 0.07, 'iron'));
   p.push(ringXY(x + dir * 0.17, 3.16, z, 0.26, 0.025, 'iron'));
-  p.push(box(bx, 1.96, z, 0.62, 1.32, 0.03, 'columbia'));
-  p.push(box(bx, 2.82, z, 0.24, 0.24, 0.045, 'cream'), box(bx, 2.12, z, 0.5, 0.05, 0.04, 'cream'));
+  // The banner board; its crown, hem and trim are painted on its faces (a 3D badge and hem under the
+  // picture read as blank slabs: a teal-grey board with a tan square, the largest thing in the frame
+  // where the dive lands).
+  p.push(box(bx, BANNER.y, z, BANNER.w, BANNER.h, BANNER.t, 'columbia'));
+  const face = BANNER.t / 2 + PROUD;
+  const signs = ([1, -1] as const).map((s): SignSpot => ({ cell: 'banner', at: [bx, BANNER.y + BANNER.h / 2, z + s * face], size: [BANNER.w - 0.01, BANNER.h - 0.01], facing: s > 0 ? '+z' : '-z' }));
   // Ladder arm with scrolled ends just under the lantern.
   p.push(box(x, 3.62, z, 0.72, 0.05, 0.05, 'iron'));
   for (const s of [-1, 1]) p.push(ringXY(x + s * 0.3, 3.52, z, 0.2, 0.025, 'iron'));
@@ -64,7 +73,7 @@ function lampPost(x: number, z: number, dir: number): Part[] {
   p.push(box(x, 3.99, z, g, 0.48, g, 'glass'), box(x, 4.47, z, g + 0.14, 0.05, g + 0.14, 'iron'));
   p.push(pyramid(x, 4.52, z, g + 0.16, 0.26, g + 0.16, 'iron'), sphere(x, 4.76, z, 0.09, 'iron'), cone(x, 4.84, z, 0.04, 0.16, 'iron'));
   for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) p.push(box(x + (cx * g) / 2, 3.99, z + (cz * g) / 2, 0.035, 0.48, 0.035, 'iron'));
-  return p;
+  return { parts: p, signs };
 }
 
 /**
@@ -94,7 +103,7 @@ function bench(x: number, z: number, face: number): Part[] {
  * the reach the prop contract allows), ~14 m wide. The seed decides which
  * gaps between lamps get a bench.
  */
-export function collegeWalk(opts: { length: number; seed: number }): Prop {
+export function collegeWalk(opts: { length: number; seed: number }): SignedProp {
   const L = Math.min(44, Math.max(4, opts.length));
   const rnd = mulberry32(opts.seed * 2654435761 + 7);
   const parts: Part[] = [];
@@ -116,7 +125,13 @@ export function collegeWalk(opts: { length: number; seed: number }): Prop {
   // Lamps on both brick borders, banners leaning in over the walk.
   const n = Math.max(1, Math.round(L / 12));
   const lampZ = Array.from({ length: n }, (_, i) => (L * (i + 0.5)) / n);
-  for (const z of lampZ) for (const s of [-1, 1]) parts.push(...lampPost(s * 4.95, z, -s));
+  const signs: SignSpot[] = [];
+  for (const z of lampZ)
+    for (const s of [-1, 1]) {
+      const lamp = lampPost(s * 4.95, z, -s);
+      parts.push(...lamp.parts);
+      signs.push(...lamp.signs);
+    }
 
   // Benches on the lawn edge between lamps, facing the walk.
   for (let i = 1; i < n; i++) for (const s of [-1, 1]) if (rnd() < 0.75) parts.push(...bench(s * 6.15, (L * i) / n, -s));
@@ -129,5 +144,5 @@ export function collegeWalk(opts: { length: number; seed: number }): Prop {
   const hn = Math.max(2, Math.round(L / 0.5));
   for (const s of [-1, 1]) for (let i = 0; i < hn; i++) parts.push(ringYZ(s * 6.95, 0.02, (L * (i + 0.5)) / hn, 0.8, 0.028, 'iron'));
 
-  return { name: 'college-walk', parts, footprint: [7.2, Math.ceil(L * 10) / 10] };
+  return { name: 'college-walk', parts, footprint: [7.2, Math.ceil(L * 10) / 10], signs };
 }

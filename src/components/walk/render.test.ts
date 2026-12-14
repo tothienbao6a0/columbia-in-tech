@@ -6,6 +6,7 @@ import {
   FOLIAGE,
   MAT,
   RAMP,
+  SHADOW_INTENSITY,
   SURFACE,
   bendFor,
   buildParts,
@@ -63,6 +64,14 @@ describe('toon light ramp', () => {
     expect(halves).toBeLessThanOrEqual(2);
     // Light on a face turned away from the sun (N·L = 0 → coord 0.5) falls in shade.
     expect(rampTexel(Math.floor(0.5 * RAMP.size))).toBe(RAMP.shade);
+  });
+  it('casts shadows at the shade band, not black (a shadowed road read as a navy slab)', () => {
+    const luma = (c: readonly number[]) => (0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!) / 255;
+    // three: direct light × mix(1, shadow, intensity). A lit face in full shadow keeps 1 − intensity of it.
+    const inShadow = luma(RAMP.lit) * (1 - SHADOW_INTENSITY);
+    expect(inShadow).toBeCloseTo(luma(RAMP.shade), 6);
+    expect(SHADOW_INTENSITY).toBeGreaterThan(0.3);
+    expect(SHADOW_INTENSITY).toBeLessThan(0.7);
   });
 });
 

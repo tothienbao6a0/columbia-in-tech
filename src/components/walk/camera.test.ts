@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FEEL, bankStep, swayAt, yawRate, type V3 } from './camera';
+import { CAM, FEEL, PERCH, bankStep, createPerch, gazePitch, perchRig, swayAt, yawRate, type V3 } from './camera';
 
 const up: V3 = [0, 1, 0];
 const fwd: V3 = [0, 0, -1];
@@ -27,5 +27,36 @@ describe('camera feel', () => {
   it('sways only while walking, within a couple of centimetres', () => {
     expect(swayAt(1.3, 0)).toBe(0);
     for (let s = 0; s < 7; s += 0.1) expect(Math.abs(swayAt(s, 1))).toBeLessThanOrEqual(FEEL.sway + 1e-12);
+  });
+});
+
+describe('the camera off the street', () => {
+  it('changes nothing on the street', () => {
+    expect(perchRig(0, 0, createPerch())).toEqual({ back: 0, up: 0, ahead: 0, lookUp: 0 });
+    expect(perchRig(PERCH.from, 0, createPerch())).toEqual({ back: 0, up: 0, ahead: 0, lookUp: 0 });
+    expect(gazePitch(createPerch())).toBeGreaterThan(0); // at street level it looks up at the buildings
+  });
+  it('on a roof, rises and looks down over the edge instead of into the sky', () => {
+    const roof = perchRig(15, 0, createPerch());
+    expect(roof.up).toBeCloseTo(PERCH.up, 9);
+    expect(gazePitch(roof)).toBeLessThan(-0.15); // tipped down, ~−15°
+    expect(gazePitch(roof)).toBeGreaterThan(-0.5); // not at its own feet
+    // Eases in: no jump at any height on the way up.
+    const r = createPerch();
+    let prev = gazePitch(perchRig(0, 0, r));
+    for (let a = 0.25; a <= 16; a += 0.25) {
+      const g = gazePitch(perchRig(a, 0, r));
+      expect(Math.abs(g - prev)).toBeLessThan(0.03);
+      prev = g;
+    }
+  });
+  it('backs off a wall it climbs, and lower its gaze toward the lion', () => {
+    const climb = perchRig(1, 1, createPerch());
+    expect(CAM.back + climb.back).toBeGreaterThan(CAM.back + 2);
+    expect(gazePitch(climb)).toBeLessThan(gazePitch(createPerch()));
+  });
+  it('writes into the rig it is given', () => {
+    const r = createPerch();
+    expect(perchRig(8, 0.5, r)).toBe(r);
   });
 });

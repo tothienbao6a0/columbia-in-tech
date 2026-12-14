@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STAGE, diveMix, fogAt, lerpLog, orbLife, orbitDistance } from './stage';
+import { ORBIT_SUN, STAGE, diveMix, fogAt, lerpLog, orbLife, orbitDistance, sunToward } from './stage';
 
 describe('hero stages', () => {
   it('puts the camera where the planet fills the orb', () => {
@@ -58,5 +58,26 @@ describe('hero stages', () => {
     const f = fogAt(d - 130);
     expect(f.near).toBeGreaterThan(d - 130); // the near face of the planet is clear
     expect(STAGE.fill).toBeLessThan(1);
+  });
+  it('lights the face of the orb you see, then hands over to the street sun', () => {
+    // Camera on +z looking at the centre, screen-up +y: screen-left is −x.
+    const view = [0, 0, 1] as const, up = [0, 1, 0] as const;
+    const street = [0.8, 0.39, -0.33].map((v, _, a) => v / Math.hypot(...a)) as unknown as [number, number, number];
+    const out: [number, number, number] = [0, 0, 0];
+    const key = sunToward(out, view, up, street, 0);
+    expect(Math.hypot(...key)).toBeCloseTo(1, 9);
+    expect(key[2]).toBeGreaterThan(0.5); // toward the viewer: the face of the disc is lit (the street sun left it in shade)
+    expect(key[1]).toBeGreaterThan(0); // from above
+    expect(key[0]).toBeLessThan(0); // from the left
+    expect(key[1] / key[2]).toBeCloseTo(ORBIT_SUN.up, 9);
+    // The disc's centre takes N·L = key.z: on the ramp's lit band (coord 0.5 + 0.5·N·L past 0.62).
+    expect(0.5 + 0.5 * key[2]).toBeGreaterThan(0.62);
+    expect(sunToward(out, view, up, street, 1)).toEqual(street.map((v) => expect.closeTo(v, 9)));
+    const mid = [...sunToward(out, view, up, street, 0.5)];
+    expect(Math.hypot(...mid)).toBeCloseTo(1, 9);
+    // Opposite lights cannot blend to nothing: it falls back to the street sun.
+    const k0 = [...sunToward(out, view, up, street, 0)];
+    const opposite = k0.map((v) => -v) as [number, number, number];
+    expect(sunToward(out, view, up, opposite, 0.5)).toEqual(opposite);
   });
 });

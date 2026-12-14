@@ -42,7 +42,7 @@ import {
   type SignedProp,
   type Street,
 } from './signs-atlas';
-import { K, LOOP, type Placement, type Vec3 } from './world';
+import { K, LOOP, R, type Placement, type Vec3 } from './world';
 
 type Three = typeof THREE_NS;
 
@@ -173,20 +173,41 @@ function framePoint(f: SignFrame, p: readonly number[]): Vec3 {
   return [0, 1, 2].map((i) => f.origin[i]! + (f.x[i]! * p[0]! + f.y[i]! * p[1]! + f.z[i]! * p[2]!) * k) as Vec3;
 }
 
+/**
+ * The frame a sign stands in. Rigid props: the prop's own. Bent strips: the frame a part standing
+ * where the sign is gets there (render.ts partMatrix): its base pushed onto the sphere, stood up along
+ * the local up, x kept along the strip. Origin at the planet's surface under the sign's (x, z).
+ */
+export function signFrame(frame: SignFrame, spot: SignSpot): SignFrame {
+  if (!frame.bent) return frame;
+  const flat = [0, 1, 2].map((i) => frame.origin[i]! + frame.x[i]! * spot.at[0] + frame.z[i]! * spot.at[2]) as Vec3;
+  const l = Math.hypot(...flat) || 1;
+  const y = flat.map((c) => c / l) as Vec3;
+  const d = frame.x[0] * y[0] + frame.x[1] * y[1] + frame.x[2] * y[2];
+  const xr = frame.x.map((c, i) => c - y[i]! * d) as Vec3;
+  const xl = Math.hypot(...xr) || 1;
+  const x = xr.map((c) => c / xl) as Vec3;
+  const z: Vec3 = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  return { origin: y.map((c) => c * R) as Vec3, x, y, z };
+}
+
 /** A sign spot stood on its prop's frame. */
 export function quadFor(frame: SignFrame, spot: SignSpot): SignQuad {
   const { u, v, n } = facingAxes(spot.facing);
   const [w, h] = spot.size;
-  const at = (a: number, b: number) => framePoint(frame, [0, 1, 2].map((i) => spot.at[i]! + u[i]! * a * w * 0.5 + v[i]! * b * h * 0.5));
-  const normal = [0, 1, 2].map((i) => frame.x[i]! * n[0] + frame.y[i]! * n[1] + frame.z[i]! * n[2]) as Vec3;
+  const f = signFrame(frame, spot);
+  // On a bent strip the sign's own frame sits under it: offsets are from the sign's (x, z).
+  const ox = frame.bent ? spot.at[0] : 0, oz = frame.bent ? spot.at[2] : 0;
+  const at = (a: number, b: number) =>
+    framePoint(f, [0, 1, 2].map((i) => spot.at[i]! - (i === 0 ? ox : i === 2 ? oz : 0) + u[i]! * a * w * 0.5 + v[i]! * b * h * 0.5));
+  const normal = [0, 1, 2].map((i) => f.x[i]! * n[0] + f.y[i]! * n[1] + f.z[i]! * n[2]) as Vec3;
   return { cell: spot.cell, corners: [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], normal };
 }
 
-/** Every sign in the world, as quads. Rigid props only: no signs ride on the bent strips. */
+/** Every sign in the world, as quads (on bent strips too: College Walk's banners). */
 export function signQuads(placed: readonly { pl: Placement; prop: Prop; frame: SignFrame }[] = placedProps()): SignQuad[] {
   const out: SignQuad[] = [];
   for (const { pl, prop, frame } of placed) {
-    if (frame.bent) continue;
     for (const spot of spotsFor(pl, prop)) out.push(quadFor(frame, spot));
   }
   return out;

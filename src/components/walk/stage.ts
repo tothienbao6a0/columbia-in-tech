@@ -20,10 +20,11 @@ export const STAGE = {
   appearSeconds: 0.9,
   /**
    * In orbit the camera looks along the loop's axis, from the sunny side, raised this far (radians)
-   * toward the lion. The loop is then the planet's silhouette: every building stands on the rim in
-   * profile, and the planet turns like a globe as the courier walks.
+   * toward the lion. The loop then wraps the top of the globe as a band (College Walk's lawns, Low on
+   * the rim in profile) and the planet turns like a globe as the courier walks. At 0.32 the band sank
+   * into the rim and the face of the orb was only the polar city: a generic town, not Morningside.
    */
-  tilt: 0.32,
+  tilt: 0.62,
   /** The planet fills this fraction of the orb's radius. */
   fill: 0.84,
 } as const;
@@ -90,6 +91,39 @@ export function orbLife(time: number, appear: number, cx: number, cy: number) {
     pitch: 0.07 * Math.sin(time * 0.45) - cy * 0.3,
     yaw: 0.14 * Math.sin(time * 0.27 + 1.3) + cx * 0.32,
   };
+}
+
+type V3 = readonly [number, number, number];
+
+/**
+ * The light on the orb. The street sun is low and rides with the lion, raking across the street from its
+ * left; seen from orbit that left most of the face of the disc in teal shade and the planet read as a dark,
+ * muddy coin. From orbit the key comes over the viewer's left shoulder instead (`up` and `left` are its
+ * components along the view's up and left, the rest toward the viewer), so the face you see is lit and
+ * the terminator wraps the lower right limb like a globe's.
+ */
+export const ORBIT_SUN = { up: 0.8, left: 0.65 } as const;
+
+/**
+ * The direction toward the sun, into `out`: the orbit key (`w` = 0) for a camera at `view` (unit, planet
+ * centre to camera) with screen-up `viewUp`, swung to `street` (unit, the street sun) by `w` = 1. Writes, so
+ * the frame loop allocates nothing.
+ */
+export function sunToward(out: [number, number, number], view: V3, viewUp: V3, street: V3, w: number): [number, number, number] {
+  // left = view × viewUp (the camera looks along −view).
+  const lx = view[1] * viewUp[2] - view[2] * viewUp[1];
+  const ly = view[2] * viewUp[0] - view[0] * viewUp[2];
+  const lz = view[0] * viewUp[1] - view[1] * viewUp[0];
+  const k = clamp01(w), a = (1 - k) / Math.hypot(1, ORBIT_SUN.up, ORBIT_SUN.left);
+  out[0] = (view[0] + viewUp[0] * ORBIT_SUN.up + lx * ORBIT_SUN.left) * a + street[0] * k;
+  out[1] = (view[1] + viewUp[1] * ORBIT_SUN.up + ly * ORBIT_SUN.left) * a + street[1] * k;
+  out[2] = (view[2] + viewUp[2] * ORBIT_SUN.up + lz * ORBIT_SUN.left) * a + street[2] * k;
+  const len = Math.hypot(out[0], out[1], out[2]);
+  if (len < 1e-6) return ((out[0] = street[0]), (out[1] = street[1]), (out[2] = street[2]), out);
+  out[0] /= len;
+  out[1] /= len;
+  out[2] /= len;
+  return out;
 }
 
 /** Fog that keeps its look at street level but never swallows the planet seen from altitude `alt` metres. */

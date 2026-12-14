@@ -30,6 +30,8 @@ import {
   frisbee,
   glance,
   isBanner,
+  BANNER_TRIM,
+  bannerTrim,
   isLantern,
   leafAt,
   leafFall,
@@ -123,6 +125,31 @@ describe('flags and banners', () => {
     }
     expect(bottom).toBeGreaterThan(top);
     expect(bottom).toBeLessThan(0.2);
+  });
+
+  it("dresses the swaying banner like the painted one: hems and a crown, each on one strip", () => {
+    for (const [w, h] of [[0.62, 1.32], [0.46, 0.92]] as const) {
+      const strips = 3, seg = h / strips;
+      const trim = bannerTrim(w, h, strips);
+      expect(trim.length).toBe(BANNER_TRIM);
+      for (const t of trim) {
+        expect(t.k).toBeGreaterThanOrEqual(0);
+        expect(t.k).toBeLessThan(strips);
+        // Inside its strip (swings with it, never across a seam) and inside the cloth.
+        expect(Math.abs(t.dy) + t.sh / 2).toBeLessThanOrEqual(seg / 2 + 1e-9);
+        expect(Math.abs(t.dx) + t.sw / 2).toBeLessThanOrEqual(w / 2 + 1e-9);
+      }
+      const top = (t: (typeof trim)[number]) => t.k * seg + (seg / 2 - t.dy); // depth of a piece's centre from the banner's top
+      const hems = trim.filter((t) => t.sw === w);
+      expect(hems.map(top).sort((a, b) => a - b)[0]).toBeLessThan(0.15 * h);
+      expect(hems.map(top).sort((a, b) => b - a)[0]).toBeGreaterThan(0.8 * h);
+      // A crown: three points over a band, centred across the banner.
+      const points = trim.filter((t) => t.sw < 0.1 * w);
+      expect(points.length).toBe(3);
+      expect(points.reduce((a, t) => a + t.dx, 0)).toBeCloseTo(0, 9);
+      const band = trim.find((t) => t.sw > 0.3 * w && t.sw < w)!;
+      for (const pt of points) expect(top(pt)).toBeLessThan(top(band));
+    }
   });
 });
 

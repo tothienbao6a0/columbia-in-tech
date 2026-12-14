@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { K, onLoop, type Vec3 } from './world';
 import { placedProps } from './layout';
+import { framePoint } from './render';
+import { BANNER } from './props/college-walk';
 import {
   ATLAS_PAD,
   ATLAS_SIZE,
@@ -166,9 +168,30 @@ describe('the signs on Morningside', () => {
       const n = cross(sub(br, bl), sub(tl, bl));
       expect(dot(n, q.normal) / len(n)).toBeCloseTo(1, 6);
       expect(len(q.normal)).toBeCloseTo(1, 6);
-      const c = [0, 1, 2].map((i) => frame.origin[i]! + (frame.x[i]! * spot.at[0] + frame.y[i]! * spot.at[1] + frame.z[i]! * spot.at[2]) * k);
+      // Where the renderer puts that point of the prop (render.ts framePoint: rigid, or bent onto the curve).
+      const c = framePoint(frame, spot.at);
       const mid = [0, 1, 2].map((i) => (bl[i]! + tr[i]!) / 2);
       expect(Math.hypot(mid[0]! - c[0]!, mid[1]! - c[1]!, mid[2]! - c[2]!)).toBeLessThan(1e-9);
+    }
+  });
+
+  it("hangs the painted banner on College Walk's lamps, on the bent strip where the boards are drawn", () => {
+    const walk = all.filter((a) => a.pl.prop === 'collegeWalk');
+    // The walk is laid as a bent strip; its banner boards were blank slabs before (signs skipped bent strips).
+    expect(walk.length).toBeGreaterThan(0);
+    expect(walk.every((a) => a.frame.bent && a.spot.cell === 'banner')).toBe(true);
+    const quads = signQuads();
+    for (const { frame, spot } of walk) {
+      const q = quadFor(frame, spot);
+      const mid = [0, 1, 2].map((i) => (q.corners[0][i]! + q.corners[2][i]!) / 2);
+      const c = framePoint(frame, spot.at);
+      expect(Math.hypot(mid[0]! - c[0]!, mid[1]! - c[1]!, mid[2]! - c[2]!)).toBeLessThan(1e-9);
+      expect(len(sub(q.corners[1], q.corners[0]))).toBeCloseTo(BANNER.w - 0.01, 6);
+      // Upright: the picture's up is the local up under it, so the banner hangs plumb on the curve.
+      const upV = sub(q.corners[3], q.corners[0]);
+      const radial = c.map((v) => v / len(c as Vec3));
+      expect(dot(upV, radial as Vec3) / len(upV)).toBeCloseTo(1, 6);
+      expect(quads.some((qq) => qq.corners.every((p, k) => p.every((v, i) => Math.abs(v - q.corners[k]![i]!) < 1e-9)))).toBe(true);
     }
   });
 

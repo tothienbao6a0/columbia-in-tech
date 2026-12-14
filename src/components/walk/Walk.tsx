@@ -13,6 +13,7 @@
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
+import { FEEL, bankStep, swayAt, yawRate } from './camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
 import { RULES, createGame, stepGame, type Input } from './game';
@@ -25,6 +26,7 @@ import { createSoul } from './soul';
 import { buildParts, toonRamp } from './render';
 import { createGround } from './ground';
 import { createHorizon } from './horizon';
+import { createSigns } from './signs';
 import { createSky } from './sky';
 import SoundToggle from './SoundToggle';
 import { createSoundscape, type Soundscape } from './sound';
@@ -87,7 +89,7 @@ export default function Walk({ className }: { className?: string }) {
         iron: hex('#38423f'),
         slate: hex('#76818c'),
         paving: hex('#cfc8b8'),
-        asphalt: hex('#66767a'),
+        asphalt: hex('#7c8783'), // warm, lighter: the road read as a flat slate slab
         leaf: hex('#8fb08e'),
         leafDeep: hex('#5e8a78'),
         grass: hex('#9dbb94'),
@@ -110,8 +112,8 @@ export default function Walk({ className }: { className?: string }) {
       const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.1, 700);
 
       // ── Light: a morning sun and sky that travel with you ──────
-      const hemi = new THREE.HemisphereLight(hex('#cfe7e3'), hex('#9c9a8a'), 0.45);
-      const sun = new THREE.DirectionalLight(hex('#fff2dc'), 2.4);
+      const hemi = new THREE.HemisphereLight(hex('#bfe3e6'), hex('#b89a78'), 0.45) // cool sky, warm bounce off stone and brick;
+      const sun = new THREE.DirectionalLight(hex('#ffd6a0'), 2.6) // a low morning sun;
       sun.castShadow = true;
       sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
       Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 });
@@ -143,6 +145,10 @@ export default function Walk({ className }: { className?: string }) {
       scene.add(soul.group);
       parts.group.traverse((o) => o.layers.enable(INK_LAYER));
       scene.add(parts.group);
+      // Hand-painted signs (banners, street blades, the subway plate, ghost signs): one atlas, one draw.
+      const signs = createSigns(THREE, ramp, { anisotropy: renderer.capabilities.getMaxAnisotropy() });
+      signs.group.traverse((o) => o.layers.enable(INK_LAYER));
+      scene.add(signs.group);
 
       // ── Letters ────────────────────────────────────────────────
       const letterDirs = LETTERS.map((l) => onLoop(l.s, l.offset).dir);
@@ -201,6 +207,7 @@ export default function Walk({ className }: { className?: string }) {
       // ── Ink and sizing ─────────────────────────────────────────
       const inkPass = createInk(THREE, inkColor, small ? 2 : 4);
       let redraw = () => {}; // the loop is defined below; resize may run before it exists
+      let baseFov: number = CAM.fov; // set by resize (portrait widens it); before resize, which runs at once
       const resize = () => {
         const w = host.clientWidth || 1, h = host.clientHeight || 1;
         renderer.setSize(w, h, false);
@@ -208,7 +215,8 @@ export default function Walk({ className }: { className?: string }) {
         camera.aspect = w / h;
         // Narrow screens keep a ~62° horizontal view (capped), so phones see the street, not just the lion.
         const hfov = 62 * (Math.PI / 180);
-        camera.fov = w >= h ? CAM.fov : Math.min(78, (2 * Math.atan(Math.tan(hfov / 2) / (w / h)) * 180) / Math.PI);
+        baseFov = w >= h ? CAM.fov : Math.min(78, (2 * Math.atan(Math.tan(hfov / 2) / (w / h)) * 180) / Math.PI);
+        camera.fov = baseFov;
         camera.updateProjectionMatrix();
         // setSize clears the canvas; with reduced motion nothing else redraws it.
         if (reduced) redraw();
@@ -309,6 +317,8 @@ export default function Walk({ className }: { className?: string }) {
       let hudKey = '';
       let first = true;
       let backEase: number = CAM.back;
+      let roll = 0;
+      const lastFwd: [number, number, number] = [0, 0, 0];
       const touch = window.matchMedia('(hover: none)').matches;
       const pushHud = () => {
         if (reduced) return;
@@ -360,25 +370,33 @@ export default function Walk({ className }: { className?: string }) {
         let back = CAM.back;
         while (back > 2.5 && isBlocked(pos.clone().addScaledVector(fwd, -back).normalize().toArray() as Vec3)) back -= 0.75;
         backEase += (back - backEase) * Math.min(1, dt * 6);
-        wantPos.copy(pos).addScaledVector(fwd, -backEase).addScaledVector(up, CAM.up + lift);
-        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead).addScaledVector(up, CAM.lookUp);
+        // Over the shoulder, with a small bob at the stride.
+        wantPos.copy(pos).addScaledVector(fwd, -backEase).addScaledVector(up, CAM.up + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder);
+        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead).addScaledVector(up, CAM.lookUp).addScaledVector(right, FEEL.lookShoulder);
+        // Bank into turns.
+        if (!first) roll = bankStep(roll, yawRate(lastFwd, game.heading, game.pos, dt), dt);
+        lastFwd[0] = game.heading[0]; lastFwd[1] = game.heading[1]; lastFwd[2] = game.heading[2];
         const k = first ? 1 : 1 - Math.exp(-dt * 4);
         first = false;
         camPos.lerp(wantPos, k);
         camLook.lerp(wantLook, k);
         camera.position.copy(camPos);
-        camera.up.copy(up);
+        camera.up.copy(up).addScaledVector(right, -roll).normalize();
         camera.lookAt(camLook);
+        const fov = baseFov + FEEL.fovOpen * (game.speed01 ?? game.moving); // the view opens a little at a run
+        if (Math.abs(camera.fov - fov) > 0.01) {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
         horizon.update(clock, dt, camera, up);
         ground.update?.(clock);
         sky.mesh.position.copy(camera.position);
         sky.uniforms.uUp.value.copy(up);
         sky.uniforms.uTime.value = clock;
 
-        // The sun rides with you: low from behind-left, so faces read and shadows fall long.
-        // The sun rides with you, low over your left shoulder (~33° up): what you face is lit, sides fall to teal shade,
-        // and lamp and tree shadows stripe across the walk toward the camera.
-        sun.position.copy(pos).addScaledVector(up, 40).addScaledVector(fwd, -24).addScaledVector(right, -55);
+        // The sun rides with you, low (~22°) from the left and a little behind: what you face stays lit (N·L ≈ 0.3),
+        // left faces glow, right faces fall to teal shade, and long shadows stripe across the road.
+        sun.position.copy(pos).addScaledVector(up, 26).addScaledVector(fwd, -22).addScaledVector(right, -58);
         sun.target.position.copy(pos);
         hemi.position.copy(up);
 
@@ -438,6 +456,7 @@ export default function Walk({ className }: { className?: string }) {
         horizon.dispose();
         ground.dispose();
         parts.dispose();
+        signs.dispose();
         life.dispose();
         soul.dispose();
         lion.dispose();

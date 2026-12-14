@@ -10,6 +10,7 @@
 
 import { type Part, type Prop, type Shape, type Tone, box, cylinder, cone, dome, mulberry32, sphere, torus } from '../kit';
 import type { Canopy, CanopyPart } from '../render';
+import { PROUD, type SignedProp } from '../signs-atlas';
 
 const TAU = Math.PI * 2;
 
@@ -258,8 +259,13 @@ export function hedge(length: number): Prop {
 
 /* ── Lamp post ───────────────────────────────────────────────────── */
 
-/** A campus lamp post, ~4.85 m: fluted iron base, ringed shaft, a scrolled crown, a glass lantern under a cream cap, and a Columbia-blue banner. */
-export function lampPost(): Prop {
+/**
+ * A campus lamp post, ~4.85 m: fluted iron base, ringed shaft, a scrolled
+ * crown, a glass lantern under a cream cap, and a Columbia-blue banner
+ * hung toward the road on two arms, so it faces along the street. Both
+ * faces of the banner carry the crown picture (signs.ts).
+ */
+export function lampPost(): SignedProp {
   const parts: Part[] = [];
   // Fluted base on a stepped foot.
   parts.push(cylinder(0, 0, 0, 0.46, 0.06, 'iron'), cylinder(0, 0.06, 0, 0.4, 0.06, 'iron'), cylinder(0, 0.12, 0, 0.32, 1.0, 'iron'));
@@ -285,14 +291,17 @@ export function lampPost(): Prop {
     parts.push(plate(0.15 * Math.cos(a), 4.03, 0.15 * Math.sin(a), 0.03, 0.48, 0.03, 'iron', a));
   }
   parts.push(cylinder(0, 4.51, 0, 0.36, 0.04, 'iron'), dome(0, 4.55, 0, 0.44, 'cream', 0.65), cone(0, 4.66, 0, 0.14, 0.14, 'cream'), sphere(0, 4.78, 0, 0.07, 'iron'));
-  // Banner: two arms with ball ends, the blue banner, a cream hem and a small crown.
-  for (const y of [2.3, 3.2]) parts.push(box(0.33, y, 0, 0.55, 0.03, 0.03, 'iron'), sphere(0.6, y - 0.02, 0, 0.06, 'iron'));
-  parts.push(box(0.36, 2.28, 0, 0.46, 0.92, 0.02, 'columbia'));
-  parts.push(box(0.36, 2.36, 0, 0.46, 0.05, 0.026, 'cream'));
-  parts.push(box(0.36, 2.82, 0, 0.14, 0.08, 0.026, 'cream'));
-  for (const dx of [-0.05, 0, 0.05]) parts.push(sphere(0.36 + dx, 2.89, 0, 0.035, 'cream'));
+  // Banner: two arms with ball ends reaching toward the road, the blue banner, a cream hem and a small crown.
+  const bz = -0.36, by = 2.28, bw = 0.46, bh = 0.92;
+  for (const y of [2.3, 3.2]) parts.push(box(0, y, -0.33, 0.03, 0.03, 0.55, 'iron'), sphere(0, y - 0.02, -0.6, 0.06, 'iron'));
+  parts.push(box(0, by, bz, 0.02, bh, bw, 'columbia'));
+  parts.push(box(0, 2.36, bz, 0.026, 0.05, bw, 'cream'));
+  parts.push(box(0, 2.82, bz, 0.026, 0.08, 0.14, 'cream'));
+  for (const dz of [-0.05, 0, 0.05]) parts.push(sphere(0, 2.89, bz + dz, 0.035, 'cream'));
+  const face = 0.01 + PROUD; // the banner's face, plus the picture's stand-off (clear of the hem and crown)
+  const signs = (['+x', '-x'] as const).map((facing) => ({ cell: 'banner' as const, at: [facing === '+x' ? face : -face, by + bh / 2, bz] as [number, number, number], size: [bw - 0.01, bh - 0.01] as [number, number], facing }));
 
-  return { name: 'lamp-post', parts, footprint: [0.7, 0.3] };
+  return { name: 'lamp-post', parts, footprint: [0.3, 0.7], signs };
 }
 
 /* ── Bench ───────────────────────────────────────────────────────── */
@@ -392,7 +401,7 @@ export function bikeRack(n: number): Prop {
  * railings with a band of rings on three sides, green globe lamps on the two
  * mouth posts, and a cream station sign with the red 1-train disc.
  */
-export function subwayEntrance(): Prop {
+export function subwayEntrance(): SignedProp {
   const parts: Part[] = [];
   const hx = 0.95; // railing line, each side
   const z0 = -2.0; // mouth
@@ -438,8 +447,13 @@ export function subwayEntrance(): Prop {
   parts.push(box(0, 1.06, z1 + 0.015, 1.06, 0.34, 0.02, 'iron'), box(0, 1.09, z1, 1.0, 0.28, 0.03, 'cream'));
   parts.push(lean(-0.36, 1.23, z1 - 0.015, 0.16, 0.012, 'red', Math.PI / 2, -Math.PI / 2));
   parts.push(box(0.08, 1.24, z1 - 0.018, 0.55, 0.035, 0.008, 'iron'), box(0.0, 1.15, z1 - 0.018, 0.4, 0.03, 0.008, 'iron'));
+  // The station's name on it, both sides (signs.ts): in front of the disc and lettering, behind on the frame.
+  const signs: SignedProp['signs'] = [
+    { cell: 'subway', at: [0, 1.23, z1 - 0.027 - 0.004], size: [0.99, 0.27], facing: '-z' },
+    { cell: 'subway', at: [0, 1.23, z1 + 0.025 + PROUD], size: [0.99, 0.27], facing: '+z' },
+  ];
 
-  return { name: 'subway-entrance', parts, footprint: [1.15, 2.3] };
+  return { name: 'subway-entrance', parts, footprint: [1.15, 2.3], signs };
 }
 
 /* ── Halal cart ──────────────────────────────────────────────────── */

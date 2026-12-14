@@ -20,6 +20,12 @@
  * Kerbs, the lawn's edges, beds, manholes, drains and crosswalk bars are
  * outlined in drawn ink lines (INK), crisp near and fading with distance.
  *
+ * The horizon: the eye is ~1.6 m over a 130 m planet, so the ground ends
+ * ~20 m off. Its last metres, seen at grazing angles, melt toward the
+ * horizon colour (MELT, after the light, so shade and sun melt alike), into
+ * the street layer's hazed feet (horizon.ts), and the ink pass leaves the
+ * limb itself unlined (ink.ts): a soft band, not the edge of a table.
+ *
  * Coordinates: s (metres along the loop) and offset (metres right of it).
  * The pure functions below are the same plan the shader draws, so it can be
  * checked without a GPU (ground.test.ts).
@@ -61,7 +67,46 @@ export type GroundColors = {
   waterDeep?: THREE_NS.Color;
   /** The drawn lines on kerbs, edges and outlines. Default: the scene's ink, #2a3236. */
   ink?: THREE_NS.Color;
+  /** What the ground's last metres melt toward at its horizon. Default: the scene's fog, #cfe6e2. */
+  horizon?: THREE_NS.Color;
 };
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The horizon melt: by g = dot(direction to the eye, the ground's up), 1 at
+ * the limb (g = 0), gone by g = `width`. From the walking camera that is the
+ * last ~6 m before the horizon; the lion's feet and everything near are
+ * untouched. `strength` keeps a hint of the ground's own colour.
+ */
+export const MELT = { width: 0.07, strength: 0.75 } as const;
+
+/** How far (0–1) the ground's colour has melted toward the horizon colour at grazing g. */
+export const horizonMelt = (g: number) => MELT.strength * (1 - smoothstep(0, MELT.width, g));
+
+/** g for the ground `d` metres away (along the surface) from an eye `h` metres up a sphere of radius `r`. */
+export function grazing(d: number, h: number, r: number): number {
+  const a = d / r;
+  const px = r * Math.sin(a), py = r * Math.cos(a);
+  const ex = -px, ey = r + h - py;
+  return (ex * Math.sin(a) + ey * Math.cos(a)) / Math.hypot(ex, ey);
+}
+
+/**
+ * Asphalt hairlines (sealed cracks, half-width `crack` in noise units, and
+ * the utility cuts' tar seams, `seam` metres): box-filtered at their true
+ * width they fade by ~4 m at the camera's grazing angle. Within `near`
+ * metres of the eye they hold at least `minPx` of the pixel's footprint
+ * (each side), easing back to their true width by `far`.
+ */
+export const ASPHALT = { crack: 0.006, seam: 0.035, near: 6, far: 9, minPx: 0.5 } as const;
+
+/** A hairline's drawn half-width: `half` at its true size, held to `minPx` of footprint `w` near the eye (`eye` metres). */
+export const hairline = (half: number, w: number, eye: number) =>
+  Math.max(half, ASPHALT.minPx * w * (1 - smoothstep(ASPHALT.near, ASPHALT.far, eye)));
 
 // ── The plan (metres) ────────────────────────────────────────────────
 
@@ -391,6 +436,8 @@ vec2 gJx, gJy;
 float gWS, gWO, gWI;
 // Two broad noise fields (metres-scale shapes, never pixel-scale) and their footprints.
 float nA, wA, nB, wB, nC, wC;
+// Metres from the eye.
+float gEye;
 
 int kindAt(float s) {
 ${spans.map((sp) => `  if (s < ${f(sp.to)}) return ${KIND_ID[sp.kind]};`).join('\n')}
@@ -411,6 +458,10 @@ float over(float d, float w) { return clamp(d / max(w, 1e-5) + 0.5, 0.0, 1.0); }
 /** How much of a detail repeating every P survives at footprint w. */
 float keep(float w, float P) { return 1.0 - smoothstep(0.2 * P, 0.6 * P, w); }
 float rep(float x, float P) { return abs(x - P * floor(x / P + 0.5)); }
+/** A hairline's drawn half-width (hairline() in ground.ts): held to a fraction of the footprint near the eye. */
+float hairline(float h, float w) { return max(h, ${f(ASPHALT.minPx)} * w * (1.0 - smoothstep(${f(ASPHALT.near)}, ${f(ASPHALT.far)}, gEye))); }
+/** The horizon melt (horizonMelt() in ground.ts) at g = dot(to the eye, up). */
+float groundMelt(float g) { return ${f(MELT.strength)} * (1.0 - smoothstep(0.0, ${f(MELT.width)}, g)); }
 /**
  * A drawn ink line along d = 0, ${f(INK.px)} px wide (w = metres per pixel across it).
  * It eases out before lines P metres apart can merge, and with distance, so far
@@ -610,10 +661,10 @@ vec3 street(float s, float off) {
     vec2 hs = vec2(1.0 + 2.0 * h21(vec2(cell, 9.0)), 0.7 + 0.8 * h21(vec2(cell, 11.0)));
     vec2 e = hs - abs(p - cen);
     col = mix(col, c_patch, over(e.x, gWS) * over(e.y, gWO));
-    float seam = max(band(e.x, 0.035, gWS) * over(e.y + 0.035, gWO), band(e.y, 0.035, gWO) * over(e.x + 0.035, gWS));
+    float seam = max(band(e.x, hairline(${f(ASPHALT.seam)}, gWS), gWS) * over(e.y + 0.035, gWO), band(e.y, hairline(${f(ASPHALT.seam)}, gWO), gWO) * over(e.x + 0.035, gWS));
     col = mix(col, c_patch * 0.72, seam);
   }
-  col = mix(col, c_asphalt * 0.74, band(nC - 0.5, 0.006, wC) * over(nA - 0.5, wA) * 0.8);
+  col = mix(col, c_asphalt * 0.74, band(nC - 0.5, hairline(${f(ASPHALT.crack)}, wC), wC) * over(nA - 0.5, wA) * 0.8);
   col = mix(col, c_asphalt * 0.88, band(o - ${f(Rd.lane + 0.2)}, 0.02, gWO));
 
   // Markings: double ochre centre line and lane dashes, stopping short of the ladder crosswalks.
@@ -744,6 +795,7 @@ vec3 surface(int kind, float s, float sC, float off) {
 `;
 
   const body = /* glsl */ `{
+  gEye = length(vViewPosition);
   vec3 n = normalize(vPlanet);
   float s = mod(atan(n.x, n.z) * ${f(LOOP / (2 * Math.PI))}, L);
   float sC = s > 0.5 * L ? s - L : s;
@@ -773,7 +825,11 @@ vec3 surface(int kind, float s, float sC, float off) {
   diffuseColor.rgb = col;
 }`;
 
-  return { decl, body };
+  // After the light and the fog: the last metres before the limb melt toward the horizon colour.
+  const melt = /* glsl */ `
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, c_horizon, groundMelt(dot(normalize(vViewPosition), normalize(vNormal))));`;
+
+  return { decl, body, melt };
 }
 
 /** The optional colours, from the required ones where they belong to them. */
@@ -791,6 +847,7 @@ function resolveColors(THREE: Three, c: GroundColors): Record<string, THREE_NS.C
     waterLight: c.water.clone().lerp(hex('#ffffff'), 0.32),
     waterDeep: c.water.clone().lerp(hex('#1f3b4a'), 0.35),
     ink: hex('#2a3236'),
+    horizon: hex('#cfe6e2'),
   };
   const out: Record<string, THREE_NS.Color> = { ...defaults };
   for (const [k, v] of Object.entries(c)) if (v) out[k] = v;
@@ -805,7 +862,7 @@ export function createGround(THREE: Three, ramp: THREE_NS.Texture, c: GroundColo
     uTime: { value: 0 },
     ...Object.fromEntries(names.map((k) => ['c_' + k, { value: colors[k] }])),
   };
-  const { decl, body } = groundShader(names);
+  const { decl, body, melt } = groundShader(names);
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -813,7 +870,8 @@ export function createGround(THREE: Three, ramp: THREE_NS.Texture, c: GroundColo
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlanet = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${decl}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${body}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${body}`)
+      .replace('#include <fog_fragment>', `#include <fog_fragment>\n${melt}`);
   };
   mat.customProgramCacheKey = () => 'morningside-ground';
   const geo = new THREE.SphereGeometry(LOOP / (2 * Math.PI), 256, 128);

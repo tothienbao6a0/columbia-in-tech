@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BEDS, G, INK, campusSpan, centred, crossBars, crossings, groundShader, hexCell, herringbone, kindBoundaries, kindSpans, rep, sdRoundBox, surfaceAt, zoneKind } from './ground';
-import { K, LOOP, ZONES, wrap, zoneAt } from './world';
+import { ASPHALT, BEDS, G, INK, MELT, campusSpan, centred, crossBars, crossings, grazing, groundShader, hairline, hexCell, herringbone, horizonMelt, kindBoundaries, kindSpans, rep, sdRoundBox, surfaceAt, zoneKind } from './ground';
+import { horizonDip } from './horizon-motion';
+import { K, LOOP, R, ZONES, wrap, zoneAt } from './world';
 
 describe('ground plan', () => {
   it('splits the loop into campus, street and river, matching the zones', () => {
@@ -182,9 +183,9 @@ describe('surfaceAt', () => {
 
 describe('ground shader', () => {
   it('writes every constant as a GLSL literal', () => {
-    const names = ['paving', 'joint', 'lawn', 'lawnDeep', 'asphalt', 'marking', 'sidewalk', 'kerb', 'gravel', 'water', 'brick', 'centre', 'patch', 'iron', 'soil', 'flower', 'flowerAlt', 'hex', 'waterLight', 'waterDeep', 'ink'];
-    const { decl, body } = groundShader(names);
-    const all = decl + body;
+    const names = ['paving', 'joint', 'lawn', 'lawnDeep', 'asphalt', 'marking', 'sidewalk', 'kerb', 'gravel', 'water', 'brick', 'centre', 'patch', 'iron', 'soil', 'flower', 'flowerAlt', 'hex', 'waterLight', 'waterDeep', 'ink', 'horizon'];
+    const { decl, body, melt } = groundShader(names);
+    const all = decl + body + melt;
     expect(all).not.toMatch(/undefined|NaN|Infinity/);
     for (const k of names) expect(decl).toContain(`uniform vec3 c_${k};`);
     // Every colour the shader reads is declared.
@@ -290,3 +291,53 @@ describe('ink lines', () => {
   });
 });
 
+
+describe('the horizon melt', () => {
+  const eye = 1.6; // the walking camera's height over the ground
+  const limb = R * horizonDip(R, eye); // metres along the ground to its horizon (the dip is also the arc's angle)
+
+  it('reaches zero grazing exactly at the horizon', () => {
+    expect(grazing(limb, eye, R)).toBeCloseTo(0, 6);
+    expect(grazing(0.001, eye, R)).toBeCloseTo(1, 3); // straight down
+  });
+
+  it('melts only the last metres before the horizon, fully at the limb', () => {
+    const h = limb;
+    expect(horizonMelt(grazing(h, eye, R))).toBeCloseTo(MELT.strength);
+    expect(horizonMelt(grazing(h - 2, eye, R))).toBeGreaterThan(0.5);
+    // The lion (6.4 m ahead) and the street around it keep their colour.
+    expect(horizonMelt(grazing(6.4, eye, R))).toBe(0);
+    expect(horizonMelt(grazing(h - 8, eye, R))).toBe(0);
+    let last = 0;
+    for (let d = 1; d <= h; d += 0.25) {
+      const m = horizonMelt(grazing(d, eye, R));
+      expect(m).toBeGreaterThanOrEqual(last);
+      last = m;
+    }
+  });
+
+  it('applies after the light, from the view and the surface normal', () => {
+    const { decl, melt } = groundShader(['horizon']);
+    expect(decl).toContain(`smoothstep(0.0, ${MELT.width}, g)`);
+    expect(melt).toContain('mix(gl_FragColor.rgb, c_horizon, groundMelt(dot(normalize(vViewPosition), normalize(vNormal))))');
+  });
+});
+
+describe('asphalt hairlines', () => {
+  it('hold at least part of a pixel near the eye, and their true width beyond', () => {
+    const w = 0.05; // a grazing footprint, metres per pixel
+    expect(hairline(ASPHALT.crack, w, 3)).toBeCloseTo(ASPHALT.minPx * w);
+    expect(hairline(ASPHALT.crack, w, ASPHALT.near)).toBeCloseTo(ASPHALT.minPx * w);
+    expect(hairline(ASPHALT.crack, w, ASPHALT.far)).toBe(ASPHALT.crack);
+    expect(hairline(ASPHALT.crack, w, 30)).toBe(ASPHALT.crack);
+    // Never thinner than they really are.
+    expect(hairline(ASPHALT.seam, 0.001, 2)).toBe(ASPHALT.seam);
+  });
+
+  it('draws the cracks and the cuts\' seams with them', () => {
+    const { decl, body } = groundShader(['asphalt', 'patch']);
+    expect(decl).toContain(`band(nC - 0.5, hairline(${ASPHALT.crack}, wC), wC)`);
+    expect(decl).toContain(`band(e.x, hairline(${ASPHALT.seam}, gWS), gWS)`);
+    expect(body).toContain('gEye = length(vViewPosition);');
+  });
+});

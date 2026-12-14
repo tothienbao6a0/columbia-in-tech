@@ -10,6 +10,15 @@
  * can tell foliage from solids. Between two foliage pixels only a real depth
  * gap (another tree, a limb through the crown) inks; the seams between the
  * clumps of one crown do not, so a tree is drawn as one silhouette.
+ *
+ * The ground writes its normal at a third length (`groundLength`) so the
+ * composite can leave the planet's own limb uninked: the eye is so close to
+ * so small a planet that its horizon is ~20 m off, and inked it read as a
+ * heavy bar under the sky, the edge of a table. The ground melts into the
+ * street layer there instead (ground.ts, horizon.ts). Objects standing on
+ * the ground keep every line. The street layer itself (a backdrop ~200 m
+ * off, beyond anything on the planet) gets a light outline: thinner and
+ * paler than anything nearer.
  */
 import { GROUND_RADIUS, NEAR_FADE_GLSL } from './fade';
 import type * as THREE_NS from 'three';
@@ -33,6 +42,26 @@ export const INK = {
   leafSplit: 0.75,
   leafGap: [1.5, 3.0],
   skyDepth: 0.99999,
+  /**
+   * Stored normal lengths past the solids' 1: the ground's, and the street
+   * backdrop's; a decoded length above `groundSplit` is ground, above
+   * `backdropSplit` backdrop. Only unfiltered texels are classified.
+   */
+  groundLength: 1.5,
+  groundSplit: 1.25,
+  backdropLength: 2.0,
+  backdropSplit: 1.75,
+  /** A vertex inks as ground within this many metres of the planet's radius, its normal pointing out of it. */
+  groundHeight: 0.05,
+  groundRadial: 0.995,
+  /**
+   * A vertex this many metres above the planet's radius is the street
+   * backdrop (horizon.ts STREET rides ~90 m up, 200 m out); nothing standing
+   * on the planet is half as tall.
+   */
+  backdropHeight: 50,
+  /** The backdrop's line opacity (nearer lines run to 1; the sky side of any silhouette has `fadeFloor`). */
+  backdropAlpha: 0.5,
   fadeNear: 60,
   fadeFar: 200,
   fadeFloor: 0.3,
@@ -57,7 +86,67 @@ export const isLeaf = (length: number) => length < INK.leafSplit;
 /** Is this colour-target depth (0–1) empty sky, which keeps its own colour? */
 export const isSky = (depth: number, hasGeometry: boolean) => !hasGeometry && depth >= INK.skyDepth;
 
+/** Does a vertex `height` m above the planet's radius, its unit normal `radial` along the outward radius, ink as ground? */
+export const inksAsGround = (height: number, radial: number) => Math.abs(height) < INK.groundHeight && radial > INK.groundRadial;
+
+/** Does a stored normal of this decoded length belong to the ground? */
+export const isGround = (length: number) => length > INK.groundSplit && length <= INK.backdropSplit;
+
+/** Does a stored normal of this decoded length belong to the street backdrop? */
+export const isBackdrop = (length: number) => length > INK.backdropSplit;
+
+/** A normal-pass texel as the composite reads it: view depth (0 = nothing drawn) and decoded normal length. */
+export type Texel = { depth: number; length: number };
+
+/**
+ * The opacity of an edge already found between a pixel `c` and its
+ * neighbour `s`, as the composite weighs it: none where the nearer side is
+ * the ground (its limb against the sky, the street or anything beyond; or
+ * ground against ground, which only parts at grazing depth jumps), the
+ * backdrop's light line where the nearer side is the street backdrop, and
+ * the pixel's own distance fade otherwise. Objects standing on the ground
+ * are the nearer side, so they keep their lines.
+ */
+export function lineAlpha(c: Texel, s: Texel, fade: number): number {
+  const cFront = c.depth > 0 && (s.depth <= 0 || c.depth <= s.depth);
+  const ground = (t: Texel) => t.depth > 0 && isGround(t.length);
+  if (!cFront && ground(c)) return s.depth > 0 && s.depth < c.depth && !ground(s) ? fade : 0;
+  const front = cFront ? c : s;
+  if (ground(front)) return 0;
+  return front.depth > 0 && isBackdrop(front.length) ? INK.backdropAlpha : fade;
+}
+
+/**
+ * The composite's grade, for geometry only (the painted sky keeps its
+ * colour): a touch more saturation, shadows pushed toward teal (weighted by
+ * darkness, so highlights stay warm), highlights warmed. Linear colour.
+ */
+export const GRADE = {
+  saturation: 1.04,
+  shadowMul: [0.78, 0.95, 1.04],
+  shadowLift: [0.0, 0.05, 0.07],
+  /** Linear luminance over which the shadow push fades out. */
+  shadow: [0.04, 0.32],
+  warm: [1.03, 1.0, 0.95],
+  /** Linear luminance over which the warmth fades in. */
+  highlight: [0.35, 0.8],
+} as const;
+const LUMA = [0.2126, 0.7152, 0.0722] as const;
+
+/** The grade on one linear colour, as the composite applies it. */
+export function grade(rgb: readonly [number, number, number]): [number, number, number] {
+  const l0 = rgb[0] * LUMA[0] + rgb[1] * LUMA[1] + rgb[2] * LUMA[2];
+  const c = rgb.map((v) => l0 + (v - l0) * GRADE.saturation);
+  const dark = 1 - smooth(GRADE.shadow[0], GRADE.shadow[1], l0);
+  const warm = smooth(GRADE.highlight[0], GRADE.highlight[1], l0);
+  return c.map((v, k) => {
+    const shaded = v + (v * GRADE.shadowMul[k] + GRADE.shadowLift[k] - v) * dark;
+    return shaded + (shaded * GRADE.warm[k] - shaded) * warm;
+  }) as [number, number, number];
+}
+
 const f = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+const v3 = (a: readonly number[]) => `vec3(${a.map(f).join(', ')})`;
 
 export const NORMAL_VERTEX = /* glsl */ `
 ${BEND_GLSL}
@@ -65,6 +154,8 @@ varying vec3 vViewN;
 varying float vDepth;
 varying float vLeaf;
 varying float vHeight;
+varying float vGround;
+varying float vBackdrop;
 void main() {
   vec3 p = position;
   vec3 n = normal;
@@ -88,7 +179,11 @@ void main() {
     vLeaf = 1.0;
   }
   vDepth = -view.z;
-  vHeight = length((modelMatrix * local).xyz) - ${GROUND_RADIUS.toFixed(1)};
+  vec3 wpos = (modelMatrix * local).xyz;
+  vHeight = length(wpos) - ${GROUND_RADIUS.toFixed(1)};
+  // The planet's surface: on its radius, facing out of it (props' low faces stand off it or face sideways).
+  vGround = abs(vHeight) < ${f(INK.groundHeight)} && dot(normalize(mat3(modelMatrix) * n), normalize(wpos)) > ${f(INK.groundRadial)} ? 1.0 : 0.0;
+  vBackdrop = vHeight > ${f(INK.backdropHeight)} ? 1.0 : 0.0;
   gl_Position = projectionMatrix * view;
 }
 `;
@@ -98,10 +193,12 @@ varying vec3 vViewN;
 varying float vDepth;
 varying float vLeaf;
 varying float vHeight;
+varying float vGround;
+varying float vBackdrop;
 ${NEAR_FADE_GLSL}
 void main() {
   if (nearFaded(vDepth, vHeight)) discard; // matches the colour pass: no outline of what dissolved
-  float len = vLeaf > 0.5 ? ${f(INK.leafLength)} : 1.0;
+  float len = vLeaf > 0.5 ? ${f(INK.leafLength)} : vGround > 0.5 ? ${f(INK.groundLength)} : vBackdrop > 0.5 ? ${f(INK.backdropLength)} : 1.0;
   gl_FragColor = vec4(normalize(vViewN) * len * 0.5 + 0.5, vDepth);
 }
 `;
@@ -120,8 +217,14 @@ uniform vec3 uInk;
 uniform float uWidth;
 varying vec2 vUv;
 
-float edgeAt(vec4 c, vec2 o) {
-  vec4 s = texture2D(uNormal, vUv + o * uTexel * uWidth);
+float gFade; // this pixel's line opacity, from its own distance
+
+/* What an unfiltered texel is, by its stored normal's length (isGround, isBackdrop in ink.ts). */
+float len2(vec4 t) { vec3 n = t.xyz * 2.0 - 1.0; return dot(n, n); }
+bool groundAt(vec4 t) { float l = len2(t); return t.a > 0.0 && l > ${f(INK.groundSplit ** 2)} && l <= ${f(INK.backdropSplit ** 2)}; }
+bool backdropAt(vec4 t) { return t.a > 0.0 && len2(t) > ${f(INK.backdropSplit ** 2)}; }
+
+float rawEdge(vec4 c, vec4 s) {
   if ((c.a > 0.0) != (s.a > 0.0)) return 1.0;            // silhouette against the sky
   if (c.a <= 0.0) return 0.0;
   float near = min(c.a, s.a);
@@ -139,33 +242,51 @@ float edgeAt(vec4 c, vec2 o) {
   return max(de, smoothstep(${INK.normalEdge} * 0.7, ${INK.normalEdge} * 1.4, nd));
 }
 
-float uW;
-float edgeAtW(vec4 c, vec2 o) { return edgeAt(c, o * uW); }
+/**
+ * The edge toward the neighbour k texels along dir, times its line's opacity (lineAlpha in ink.ts):
+ * none where the nearer side is the ground, light where it is the street backdrop.
+ */
+float edgeAt(vec4 c, vec2 dir, float k) {
+  vec4 s = texture2D(uNormal, vUv + dir * uTexel * k);
+  float e = rawEdge(c, s);
+  if (e <= 0.0) return 0.0;
+  vec4 fr = c;
+  if (!(c.a > 0.0 && (s.a <= 0.0 || c.a <= s.a))) {
+    // The neighbour reads nearer. The tap blends two texels (and the sky's clear value with them),
+    // so look at it unfiltered: the texel at the tap's far end, where a neighbouring region lies.
+    fr = texture2D(uNormal, (floor(vUv / uTexel + dir * ceil(k - 0.01)) + 0.5) * uTexel);
+    // Over the ground, only something truly nearer that is not ground (an object standing on it) inks.
+    if (groundAt(c)) return fr.a > 0.0 && fr.a < c.a && !groundAt(fr) ? e * gFade : 0.0;
+  }
+  if (groundAt(fr)) return 0.0; // the planet's own limb
+  return e * (backdropAt(fr) ? ${f(INK.backdropAlpha)} : gFade);
+}
 
-/* A gentle grade: a touch less saturation, shadows lifted toward teal, highlights warmed. */
+/* The grade (grade() in ink.ts): a touch more saturation, shadows pushed toward teal, highlights warmed. */
 vec3 grade(vec3 c) {
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, 0.88);
-  return mix(c * vec3(0.86, 0.97, 1.0) + vec3(0.02, 0.04, 0.05), c * vec3(1.03, 1.0, 0.95), smoothstep(0.15, 0.7, l));
+  float l = dot(c, ${v3(LUMA)});
+  c = mix(vec3(l), c, ${f(GRADE.saturation)});
+  c = mix(c, c * ${v3(GRADE.shadowMul)} + ${v3(GRADE.shadowLift)}, 1.0 - smoothstep(${f(GRADE.shadow[0])}, ${f(GRADE.shadow[1])}, l));
+  return mix(c, c * ${v3(GRADE.warm)}, smoothstep(${f(GRADE.highlight[0])}, ${f(GRADE.highlight[1])}, l));
 }
 
 void main() {
   vec4 color = texture2D(uColor, vUv);
   vec4 c = texture2D(uNormal, vUv);
-  // Lines are heavier up close and settle to the base width with distance.
-  float near = c.a > 0.0 ? c.a : 1e4;
-  uW = mix(1.9, 1.0, smoothstep(8.0, 60.0, near));
-  float e = 0.0;
-  e = max(e, edgeAtW(c, vec2(1.0, 0.0)));
-  e = max(e, edgeAtW(c, vec2(-1.0, 0.0)));
-  e = max(e, edgeAtW(c, vec2(0.0, 1.0)));
-  e = max(e, edgeAtW(c, vec2(0.0, -1.0)));
+  // Lines are heavier up close and settle to the base width with distance; the backdrop and the sky take the base.
+  float near = c.a > 0.0 && !backdropAt(c) ? c.a : 1e4;
+  float k = mix(1.9, 1.0, smoothstep(8.0, 60.0, near)) * uWidth;
   // Lines thin toward the horizon but never vanish (landmarks stay drawn).
-  float fade = max(${INK.fadeFloor.toFixed(2)}, 1.0 - smoothstep(${INK.fadeNear.toFixed(1)}, ${INK.fadeFar.toFixed(1)}, near));
+  gFade = max(${INK.fadeFloor.toFixed(2)}, 1.0 - smoothstep(${INK.fadeNear.toFixed(1)}, ${INK.fadeFar.toFixed(1)}, near));
+  float e = 0.0;
+  e = max(e, edgeAt(c, vec2(1.0, 0.0), k));
+  e = max(e, edgeAt(c, vec2(-1.0, 0.0), k));
+  e = max(e, edgeAt(c, vec2(0.0, 1.0), k));
+  e = max(e, edgeAt(c, vec2(0.0, -1.0), k));
   // The painted sky keeps its saturation: only geometry is graded.
   bool sky = c.a <= 0.0 && texture2D(uDepth, vUv).r >= ${INK.skyDepth};
   vec3 base = sky ? color.rgb : grade(color.rgb);
-  gl_FragColor = vec4(mix(base, uInk, e * fade * ${INK.opacity.toFixed(2)}), 1.0);
+  gl_FragColor = vec4(mix(base, uInk, e * ${INK.opacity.toFixed(2)}), 1.0);
   #include <colorspace_fragment>
 }
 `;

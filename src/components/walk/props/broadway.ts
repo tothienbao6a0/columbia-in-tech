@@ -4,6 +4,7 @@
  * Every prop is deterministic for its seed.
  */
 import { box, cone, cylinder, mulberry32, sphere, steps, torus, wedge, type Part, type Prop, type Tone } from '../kit';
+import { PROUD, flyerCell, shopCell, type SignSpot, type SignedProp } from '../signs-atlas';
 
 type Rng = () => number;
 const pick = <T>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length) % xs.length] as T;
@@ -95,11 +96,24 @@ function windowOn(parts: Part[], f: Face, u: number, y: number, w: number, h: nu
     parts.push(onFace(f, u + w * 0.12, y, 0.66, 0.44, 0.58, 'cream'));
     parts.push(onFace(f, u + w * 0.12, y + 0.08, 0.5, 0.26, 0.6, 'granite'));
   } else if (o.flowers) {
-    parts.push(onFace(f, u, y, w + 0.1, 0.24, 0.34, 'bark'));
-    for (const s of [-0.3, 0, 0.3]) {
-      const [x, z] = facePoint(f, u + s * w, 0.2);
-      parts.push(sphere(x, y + 0.14, z, 0.4, s === 0 ? 'leaf' : 'leafDeep', 0.8));
-    }
+    windowBox(parts, f, u, y, w);
+  }
+}
+
+/**
+ * A window box of red geraniums on the sill at (u, y): a wooden trough, two
+ * leafy mounds, red flower heads above them. `out` is how far proud of the
+ * wall plane the window's reveal is (the box stands on the sill in front of it).
+ */
+function windowBox(parts: Part[], f: Face, u: number, y: number, w: number, out = 0) {
+  parts.push(fbox(f, u, y, out + 0.15, w + 0.1, 0.24, 0.38, 'bark'));
+  for (const s of [-0.25, 0.25]) {
+    const [x, z] = facePoint(f, u + s * w, out + 0.2);
+    parts.push(sphere(x, y + 0.14, z, 0.46, 'leafDeep', 0.75));
+  }
+  for (const s of [-0.34, 0, 0.3]) {
+    const [x, z] = facePoint(f, u + s * w, out + 0.24);
+    parts.push(sphere(x, y + 0.36, z, 0.17, 'red', 0.85));
   }
 }
 
@@ -381,6 +395,9 @@ export function brownstoneRow(opts: { seed: number; houses?: number }): Prop {
 
 /* ── Pre-war apartment ────────────────────────────────────────────── */
 
+/** The painted panel on a pre-war apartment's party wall (u along the wall, y its foot, w × h metres). */
+export const GHOST_PANEL = { u: 0, y: 18, w: 13, h: 6 } as const;
+
 /**
  * A 12-storey pre-war apartment house on a Broadway corner: two rusticated
  * limestone storeys with shops and a canopied lobby, eight brick storeys over
@@ -393,10 +410,16 @@ export function brownstoneRow(opts: { seed: number; houses?: number }): Prop {
  * `G` proud of the body over one sheet of glass and one set of sash bars,
  * so every window reads as a recessed opening with a two-over-two sash
  * for a fraction of the parts per-window reveals would cost.
+ *
+ * Its signs (signs.ts): a fake-script board over each shop, a faded ghost
+ * sign on the blank party wall, and a number on the lobby's cartouche
+ * only when the real one is known (`houseNumber`: Wien Hall's 411). A few
+ * windows on the lower brick storeys keep red geraniums in a window box.
  */
-export function prewarApartment(opts: { seed: number }): Prop {
+export function prewarApartment(opts: { seed: number; houseNumber?: number }): SignedProp {
   const r = mulberry32(opts.seed);
   const parts: Part[] = [];
+  const signs: SignSpot[] = [];
   const W = 30, D = 22, hx = W / 2, hz = D / 2;
   const yB = 8, sh = 3, nUp = 8, yM = yB + nUp * sh; // 32
   const G = 0.3; // depth of the window reveals in the brick storeys
@@ -453,7 +476,8 @@ export function prewarApartment(opts: { seed: number }): Prop {
     parts.push(onFace(FB, xc, 3.06, 5.4, 0.36, 0.03, 'glass')); // transom
     parts.push(onFace(FB, xc, 3.42, 5.5, 0.32, 0.3, 'iron')); // shutter box
     parts.push(onFace(FB, xc, 3.78, 5.4, 0.72, 0.13, 'cream')); // sign band
-    parts.push(onFace(FB, xc, 3.88, 4.6, 0.52, 0.17, pick(r, boards))); // the shop's board, blank
+    parts.push(onFace(FB, xc, 3.88, 4.6, 0.52, 0.17, pick(r, boards))); // the shop's board
+    signs.push({ cell: shopCell(opts.seed * 3 + i), at: [xc, 4.14, FB.plane - 0.17 - PROUD], size: [4.3, 0.42], facing: '-z' });
     let at: Tone = pick(r, ['columbia', 'leafDeep', 'cream', 'iron', 'columbia', 'leafDeep'] as const);
     if (!redUsed && r() < 0.2) { at = 'red'; redUsed = true; }
     const zw = FB.plane;
@@ -468,6 +492,7 @@ export function prewarApartment(opts: { seed: number }): Prop {
   parts.push(onFace(SB, -8.2, 3.06, 4.6, 0.36, 0.03, 'glass'));
   parts.push(onFace(SB, -8.2, 3.78, 5.2, 0.72, 0.13, 'cream'));
   parts.push(onFace(SB, -8.2, 3.88, 4.4, 0.52, 0.17, pick(r, boards)));
+  signs.push({ cell: shopCell(opts.seed * 3 + 4), at: [SB.plane - 0.17 - PROUD, 4.14, -8.2], size: [4.1, 0.42], facing: '-x' });
   parts.push(onFace(SB, -5.6, 0, 0.6, 4.6, 0.25, 'limestone'));
   // Side street: service door, barred windows, the standpipe.
   parts.push(onFace(SB, 0.5, 0, 1.3, 2.6, 0.08, 'iron'));
@@ -488,6 +513,7 @@ export function prewarApartment(opts: { seed: number }): Prop {
   }
   parts.push(onFace(FB, 0, 4.9, 3.8, 0.7, 0.52, 'limestone'));
   parts.push(onFace(FB, 0, 5.6, 1.4, 0.55, 0.3, 'limestone')); // cartouche
+  if (opts.houseNumber === 411) signs.push({ cell: 'number:411', at: [0, 5.875, FB.plane - 0.3 - PROUD], size: [1.2, 0.41], facing: '-z' });
   for (const du of [-0.55, 0.55]) {
     parts.push(onFace(FB, du, 0.2, 1.0, 2.9, 0.05, 'bronze'));
     parts.push(onFace(FB, du, 0.45, 0.7, 2.3, 0.08, 'glass'));
@@ -533,6 +559,7 @@ export function prewarApartment(opts: { seed: number }): Prop {
 
   // What lives on the windows: projecting sills and lintels, a few air conditioners, drawn shades.
   let acLeft = 12, shadeLeft = 10; // capped so the part budget holds for every seed
+  const bare: [number, number][] = []; // front windows low enough to see from the street, with nothing on them
   for (const [k, y] of rows.entries()) {
     const top = k === nUp - 1;
     for (const [f, cols] of [[F, frontCols], [S, sideCols]] as const) {
@@ -547,9 +574,16 @@ export function prewarApartment(opts: { seed: number }): Prop {
         } else if (r() < 0.14 && shadeLeft-- > 0) {
           const fr = 0.3 + r() * 0.4;
           parts.push(onFace(f, u, y + wh * (1 - fr), ww, wh * fr, 0.06, 'cream'));
-        }
+        } else if (f === F && k < 4) bare.push([u, y]);
       }
     }
+  }
+
+  // Red geraniums in three of them (their own random stream, so the rest of the building is as it was).
+  const rg = mulberry32(opts.seed * 31 + 7);
+  for (let i = 0; i < 3 && bare.length; i++) {
+    const [u, y] = bare.splice(Math.floor(rg() * bare.length), 1)[0]!;
+    windowBox(parts, F, u, y, ww, G);
   }
 
   // Main cornice: architrave, frieze, modillions, dentil course, corona, cap, parapet.
@@ -631,13 +665,11 @@ export function prewarApartment(opts: { seed: number }): Prop {
     for (const lz of [zc - 1.92, zc - 1.48]) parts.push(box(xw0 - 1.12, yM - sh, lz, 0.05, sh + 2.6, 0.05, 'iron'));
   }
 
-  // The blank party wall carries a faded painted sign.
-  parts.push(onFace(P, 0, 18, 13, 6, 0.02, 'cream'));
-  parts.push(onFace(P, -1.2, 21.6, 9.5, 1.1, 0.04, 'brick'));
-  parts.push(onFace(P, -2.4, 19.6, 6.5, 0.7, 0.04, 'brick'));
-  parts.push(onFace(P, 0, 18.6, 11, 0.25, 0.04, 'brick'));
+  // The blank party wall carries a faded painted sign: the panel here, its lettering a ghost sign (signs.ts).
+  parts.push(onFace(P, GHOST_PANEL.u, GHOST_PANEL.y, GHOST_PANEL.w, GHOST_PANEL.h, 0.02, 'cream'));
+  signs.push({ cell: 'ghost:panel', at: [P.plane + 0.02 + PROUD, GHOST_PANEL.y + GHOST_PANEL.h / 2, GHOST_PANEL.u], size: [GHOST_PANEL.w - 0.1, GHOST_PANEL.h - 0.1], facing: '+x' });
 
-  return { name: 'prewar-apartment', parts, footprint: [hx + 1.4, hz + 3.7] };
+  return { name: 'prewar-apartment', parts, footprint: [hx + 1.4, hz + 3.7], signs };
 }
 
 /* ── Broadway storefronts ─────────────────────────────────────────── */
@@ -649,9 +681,14 @@ export function prewarApartment(opts: { seed: number }): Prop {
  * cheeks, blade signs, gooseneck lamps, a bodega's produce stand and flower
  * buckets on one, a planter or A-frame on the others, and a roofline of
  * stepped parapets, condensers, bulkheads, aerials and dishes.
+ *
+ * Its signs (signs.ts): fake-script lettering on every board, flyers on the
+ * windows' posters, a ghost sign on each end wall of the row.
  */
-export function storefronts(opts: { seed: number; shops?: number }): Prop {
+export function storefronts(opts: { seed: number; shops?: number }): SignedProp {
   const r = mulberry32(opts.seed);
+  const signs: SignSpot[] = [];
+  const heights: number[] = [];
   const n = Math.max(2, Math.min(6, Math.round(opts.shops ?? 3 + Math.floor(r() * 3))));
   const W = 6, D = 12, zf = -D / 2;
   const F: Face = { axis: 'z', plane: zf, sign: -1 };
@@ -674,6 +711,7 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
     const xw = (wl + wr) / 2, ww = Math.abs(wr - wl);
 
     parts.push(box(cx, 0, 0, W, h, D, body));
+    heights.push(h);
     for (const s of [-1, 1]) {
       parts.push(onFace(F, cx + s * 2.8, 0, 0.4, 4.4, 0.2, pil));
       parts.push(onFace(F, cx + s * 2.8, 4.4, 0.55, 0.2, 0.28, pil));
@@ -683,7 +721,11 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
     parts.push(onFace(F, xw, 0.55, ww, 2.45, 0.03, 'glass'));
     parts.push(onFace(F, xw, 0.55, ww + 0.08, 0.07, 0.09, frame));
     for (const m of r() < 0.5 ? [0] : [-1 / 6, 1 / 6]) parts.push(onFace(F, xw + m * ww * 2, 0.55, 0.07, 2.45, 0.07, frame));
-    if (r() < 0.7) parts.push(onFace(F, xw + (r() - 0.5) * ww * 0.6, 1.3, 0.45, 0.6, 0.05, 'cream')); // poster
+    if (r() < 0.7) {
+      const px = xw + (r() - 0.5) * ww * 0.6;
+      parts.push(onFace(F, px, 1.3, 0.45, 0.6, 0.05, 'cream')); // poster
+      signs.push({ cell: flyerCell(opts.seed + i * 5), at: [px, 1.6, zf - 0.05 - PROUD], size: [0.43, 0.58], facing: '-z' });
+    }
     parts.push(onFace(F, cx, 3.0, 5.2, 0.07, 0.08, frame));
     parts.push(onFace(F, cx, 3.07, 5.2, 0.38, 0.03, 'glass'));
     // Door, push bar, step.
@@ -702,6 +744,7 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
     const board: Tone = pick(r, ['iron', 'columbia', 'leafDeep', 'bronze', 'brick', 'cream'] as const);
     parts.push(onFace(F, cx, 3.85, 5.5, 0.8, 0.14, board === 'cream' ? 'iron' : 'cream'));
     parts.push(onFace(F, cx, 3.95, 5.1, 0.6, 0.18, board));
+    signs.push({ cell: shopCell(opts.seed * 5 + i * 7), at: [cx, 4.25, zf - 0.18 - PROUD], size: [4.8, 0.48], facing: '-z' });
     parts.push(onFace(F, cx, 4.63, 5.6, 0.07, 0.22, board === 'cream' ? 'iron' : 'cream')); // top moulding
     for (const s of [-1, 1]) {
       // Gooseneck lamps over the sign.
@@ -787,7 +830,13 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
     }
   }
 
-  return { name: 'broadway-storefronts', parts, footprint: [(n * W) / 2 + 0.2, -zf + 2.5] };
+  // Ghost signs on the row's two end walls, under their rooflines.
+  for (const [i, s] of [[0, -1], [n - 1, 1]] as const) {
+    const h = heights[i]!, gh = Math.min(2.6, h - 2.6);
+    signs.push({ cell: 'ghost:wall', at: [s * ((n * W) / 2 + PROUD), h - 0.9 - gh / 2, 0.6], size: [7, gh], facing: s > 0 ? '+x' : '-x' });
+  }
+
+  return { name: 'broadway-storefronts', parts, footprint: [(n * W) / 2 + 0.2, -zf + 2.5], signs };
 }
 
 /* ── Riverside edge ───────────────────────────────────────────────── */

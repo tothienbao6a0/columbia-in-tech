@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HALLS, HUB, LANDMARK_SPOTS, LETTERS, PLAN, isBlocked } from './layout';
+import { crossings } from './ground';
+import { HALLS, HUB, LANDMARK_SPOTS, LAUNDRY, LETTERS, PARKED, PLAN, isBlocked, placedProps } from './layout';
+import { TRAFFIC } from './life-motion';
 import * as LANDMARKS from './props/landmarks';
 import { K, LOOP, groundAt, onLoop, zoneAt } from './world';
 
@@ -121,5 +123,86 @@ describe('landmark spots', () => {
     expect(zoneAt(L.morningsideStairs.s * K)).toBe('morningside');
     expect(zoneAt(L.stJohnTheDivine.s * K)).toBe('morningside');
     expect(L.stJohnTheDivine.offset).toBeLessThan(0);
+  });
+});
+
+describe('warm details on the street', () => {
+  const placed = placedProps();
+  const cars = placed.filter((p) => p.pl.prop === 'parkedCar');
+  const raw = (s: number) => s / K;
+  /** World point of a prop-frame point. */
+  const world = (f: (typeof placed)[number]['frame'], p: number[]) => [0, 1, 2].map((i) => f.origin[i]! + (f.x[i]! * p[0]! + f.y[i]! * p[1]! + f.z[i]! * p[2]!) * (f.scale ?? 1));
+  /** A world point in a prop's own (unscaled) frame. */
+  const local = (f: (typeof placed)[number]['frame'], w: number[]) => {
+    const d = w.map((v, i) => v - f.origin[i]!), k = f.scale ?? 1;
+    return [f.x, f.y, f.z].map((a) => (a[0]! * d[0]! + a[1]! * d[1]! + a[2]! * d[2]!) / k);
+  };
+
+  it('parks five cars, one a yellow cab, along the kerbs of Broadway’s and Amsterdam’s blocks', () => {
+    expect(cars.length).toBe(5);
+    expect(cars.filter((c) => c.pl.opts?.cab).length).toBe(1);
+    expect(PARKED.length).toBe(5);
+    for (const c of cars) {
+      expect(['broadway', 'morningside']).toContain(zoneAt(c.pl.s));
+      // Nose along the road, the kerb side 0.25 m off the kerb at |offset| 6, on asphalt.
+      const along = onLoop(c.pl.s, c.pl.offset).forward;
+      expect(Math.abs(c.frame.x.reduce((a, v, i) => a + v * along[i]!, 0))).toBeGreaterThan(0.99);
+      const outer = Math.abs(c.pl.offset) + c.prop.footprint[1] - 0.1;
+      expect(outer).toBeGreaterThan(5.6);
+      expect(outer).toBeLessThan(6);
+      for (const ds of [-2.3, 0, 2.3]) expect(groundAt(c.pl.s + ds, c.pl.offset)).toBe('asphalt');
+    }
+  });
+
+  it('parks nowhere near a crosswalk or a hydrant, and well inside the traffic’s U-turns', () => {
+    for (const c of cars) {
+      for (const x of crossings()) expect(Math.abs(c.pl.s - x)).toBeGreaterThan(8);
+      for (const h of PLAN.filter((p) => p.prop === 'hydrant')) expect(Math.hypot(c.pl.s - h.s, c.pl.offset - h.offset)).toBeGreaterThan(5);
+      const track = TRAFFIC.find(({ track: t }) => c.pl.s > t.a && c.pl.s < t.b)!.track;
+      expect(Math.min(c.pl.s - track.a, track.b - c.pl.s)).toBeGreaterThan(22);
+    }
+  });
+
+  it('sets the cones and sawhorse in the parking lane by the sidewalk shed, clear of the sidewalk', () => {
+    const shed = PLAN.find((p) => p.prop === 'sidewalkShed')!;
+    const works = PLAN.filter((p) => p.prop === 'trafficCone' || p.prop === 'sawhorse');
+    expect(works.length).toBe(3);
+    for (const w of works) {
+      expect(Math.sign(w.offset)).toBe(Math.sign(shed.offset));
+      expect(Math.abs(w.s - shed.s)).toBeLessThan((shed.opts!.length! / 2) + 5);
+      expect(groundAt(w.s, w.offset + Math.sign(w.offset) * 0.3)).toBe('asphalt');
+    }
+  });
+
+  it('lays the puddles on the asphalt, apart from the parked cars', () => {
+    const puddles = PLAN.filter((p) => p.prop === 'puddle');
+    expect(puddles.length).toBe(2);
+    for (const p of puddles) {
+      for (const [ds, dof] of [[-1, 0], [1, 0], [0, -0.6], [0, 0.6]]) expect(groundAt(p.s + ds, p.offset + dof)).toBe('asphalt');
+      for (const c of cars) expect(Math.hypot(p.s - c.pl.s, p.offset - c.pl.offset)).toBeGreaterThan(4);
+    }
+  });
+
+  it('strings the laundry line from one apartment’s fire escape to the next one’s party wall', () => {
+    const line = placed.find((p) => p.pl.prop === 'laundryLine')!;
+    expect(raw(line.pl.s)).toBeCloseTo(LAUNDRY.s);
+    const apt = (s: number) => placed.find((p) => p.pl.prop === 'prewarApartment' && Math.abs(raw(p.pl.s) - s) < 1e-6)!;
+    const east = apt(138), west = apt(157);
+    const ends = [-LAUNDRY.length / 2, LAUNDRY.length / 2].map((x) => world(line.frame, [x, LAUNDRY.height, 0]));
+    // One end at the outer rail of 138's fire escapes (x = −15.3 − 1.15 in its frame), within a landing's length; the other on 157's party wall (x = 15).
+    const [a, b] = [local(east.frame, ends[1]!), local(west.frame, ends[0]!)];
+    expect(Math.abs(a[0]! + 16.45)).toBeLessThan(0.2);
+    expect(Math.abs(Math.abs(a[2]!) - 4.05)).toBeLessThan(2.4);
+    expect(Math.abs(b[0]! - 15)).toBeLessThan(0.2);
+    // Below the ghost sign (its foot at y 18 of the building), above the limestone base (8).
+    for (const p of [a, b]) {
+      expect(p[1]!).toBeGreaterThan(8);
+      expect(p[1]!).toBeLessThan(18 - 1.6);
+    }
+  });
+
+  it('keeps the letters, the hub and the walkers’ ground clear of everything new', () => {
+    for (const l of [...LETTERS, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
+    for (const c of cars) expect(isBlocked(onLoop(c.pl.s, c.pl.offset).dir)).toBe(true); // a parked car is solid
   });
 });

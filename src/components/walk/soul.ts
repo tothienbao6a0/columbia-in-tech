@@ -16,6 +16,7 @@
  * PLAN and buildWorld) rather than placed by coordinates, so it follows the
  * plan when the plan moves. How anything moves lives in soul-motion.ts.
  */
+import { withRim } from './rim';
 import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
 import { G } from './ground';
@@ -521,6 +522,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const stack = stackPl ? frameOf(propFrame(stackPl)) : null;
   const rim = Math.max(...steamStack().parts.filter((p) => p.tone !== 'cream').map((p) => p.at[1] + p.size[1]));
   const nPuffs = stack ? (small ? 5 : 7) : 0;
+  const STEAM_SEEN = 70; // metres along the loop from the stack
   const puffColor = Array.from({ length: nPuffs }, (_, i) => col(C.steam[i % C.steam.length]));
 
   /* ── The frame ──────────────────────────────────────────────────── */
@@ -927,11 +929,16 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     }
 
     // ── Steam: puffs leave the stack, rise, lean downwind, swell and dissolve.
-    if (stack)
+    // Only near the stack: from across the planet the puffs float loose in the sky.
+    if (stack) {
+      const away = Math.abs(wrapDelta(lion.s - stackPl!.s));
+      const show = away < STEAM_SEEN ? 1 : 0;
       for (let i = 0; i < nPuffs; i++) {
         puffAt(time + (i * 4.6) / nPuffs, i * 1.618, pf);
-        part(PUFF, puffColor[i], stack, 0.02 + pf.drift, rim + pf.rise, pf.side, pf.size, pf.size * 0.86, pf.size);
+        const sz = pf.size * show;
+        part(PUFF, puffColor[i], stack, 0.02 + pf.drift, rim + pf.rise, pf.side, sz, sz * 0.86, sz);
       }
+    }
 
     if (meshes) for (let i = 0; i < meshes.length; i++) meshes[i].instanceMatrix.needsUpdate = true;
   }
@@ -966,7 +973,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   group.name = 'soul';
   const material = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = withNearFade(shader.fragmentShader);
+    shader.fragmentShader = withRim(withNearFade(shader.fragmentShader), 0.3);
   };
   material.customProgramCacheKey = () => 'morningside-soul';
   const segs = small ? 10 : 14;

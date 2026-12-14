@@ -21,6 +21,10 @@
  * Flat cel silhouettes in four hazy tones (farther is paler, toward the
  * fog and sky), lighter still toward their feet where the haze lies. Basic
  * materials, no fog, never on the ink layer: atmosphere, not foreground.
+ *
+ * In front of them, the street layer (STREET): the neighbourhood's own
+ * roofs, trees and towers, the middle distance between the ground's
+ * horizon and the city, in toon colours, lightly outlined by the ink pass.
  */
 import type * as THREE_NS from 'three';
 import {
@@ -38,16 +42,19 @@ import {
   hash01,
   horizonDip,
   horizonFrame,
+  loopPosition,
   occurrence,
   occurrenceState,
   planeBasis,
   planePoint,
   planeTrack,
+  promenadeWeight,
   trackState,
   wingBeat,
   writeContrail,
 } from './horizon-motion';
-import { R } from './world';
+import { INK_LAYER } from './ink';
+import { LOOP, R, ZONES } from './world';
 
 type Three = typeof THREE_NS;
 export type Rgb = readonly [number, number, number];
@@ -90,12 +97,17 @@ export type SkylineLayer = { name: LayerName; distance: number; positions: Float
 
 /** Accumulates flat triangles on a cylinder `d` metres round the eye; shapes are given in degrees. */
 class Sketch {
-  private readonly pos: number[] = [];
-  private readonly col: number[] = [];
+  readonly pos: number[] = [];
+  readonly col: number[] = [];
+  /** Metres nearer than `d` the next shapes stand: coplanar shapes of different tones would z-fight. */
+  inset = 0;
   constructor(
     private readonly d: number,
-    private readonly tone: Rgb,
+    /** The colour of the next shapes. */
+    public tone: Rgb,
     private readonly haze: Rgb,
+    private readonly hazeTop = HAZE_TOP,
+    private readonly hazeBase = HAZE_BASE,
   ) {}
 
   private m(deg: number) {
@@ -104,9 +116,9 @@ class Sketch {
 
   /** A vertex at bearing b, u degrees to its right (on the flat face there), y degrees up. */
   private v(b: number, u: number, y: number) {
-    const r = b * DEG, s = Math.sin(r), c = Math.cos(r), uu = this.m(u);
-    this.pos.push(s * this.d + c * uu, this.m(y), -c * this.d + s * uu);
-    const h = HAZE_BASE * (1 - Math.min(1, Math.max(0, y / HAZE_TOP)));
+    const r = b * DEG, s = Math.sin(r), c = Math.cos(r), uu = this.m(u), d = this.d - this.inset;
+    this.pos.push(s * d + c * uu, this.m(y), -c * d + s * uu);
+    const h = this.hazeBase * (1 - Math.min(1, Math.max(0, y / this.hazeTop)));
     for (let k = 0; k < 3; k++) this.col.push(this.tone[k] + (this.haze[k] - this.tone[k]) * h);
   }
 
@@ -123,7 +135,7 @@ class Sketch {
   rect(b: number, w: number, y0: number, y1: number, u = 0) {
     const l = u - w / 2, r = u + w / 2;
     let a = y0;
-    for (const cut of [0, HAZE_TOP, y1]) {
+    for (const cut of [0, this.hazeTop, y1]) {
       if (cut <= a || cut > y1) continue;
       this.poly(b, [l, a, r, a, r, cut, l, cut]);
       a = cut;
@@ -138,7 +150,12 @@ class Sketch {
   /** A ground-standing band following the circle from b0 to b1, its top sloping from t0 to t1. */
   band(b0: number, b1: number, t0: number, t1 = t0) {
     this.quadOnCircle(b0, b1, -EXT, -EXT, 0, 0);
-    this.quadOnCircle(b0, b1, 0, 0, t0, t1);
+    const hz = this.hazeTop;
+    if (t0 > hz && t1 > hz) {
+      // Split where the haze stops, so the colour bends there as it does in `rect`.
+      this.quadOnCircle(b0, b1, 0, 0, hz, hz);
+      this.quadOnCircle(b0, b1, hz, hz, t0, t1);
+    } else this.quadOnCircle(b0, b1, 0, 0, t0, t1);
   }
 
   /** A ribbon following the circle: centre line y0 → y1, `thick` degrees tall. */
@@ -295,6 +312,261 @@ function smoothRamp(v: number, a: number, b: number) {
   return t * t * (3 - 2 * t);
 }
 
+// ── The street layer, pure ───────────────────────────────────────────────
+
+/**
+ * The middle distance. The eye stands ~1.6 m over a 130 m planet, so the
+ * ground's own horizon is ~20 m away and the far skyline 220 m+: without
+ * this, wide shots end in a hard ground edge under empty sky. This layer
+ * is Morningside's own near neighbourhood, drawn at the size a street
+ * 50–90 m off would have (rooftops 1.5–2.6° tall, water towers ~1.2°), in
+ * the scene's toon colours, only lightly hazed: so the view reads in three
+ * planes, mid (this), far city, haze.
+ *
+ * It rides with the camera like the far layers, but nearer (200 m: behind
+ * anything that stands on the planet, in front of the far skyline, so it
+ * never cuts a prop), and it is drawn on the ink layer, where ink.ts gives
+ * it a light, thin outline. Its feet fade toward the fog, as the ground's
+ * last metres do (ground.ts), so ground and street meet in a soft band.
+ *
+ * Bearings as the far panorama (0 north, forward along the loop is south):
+ * low brownstone roofs south, under Midtown; the cathedral south-east;
+ * Morningside Park's canopy and Harlem's roofs with a spire east; Riverside
+ * Church and Grant's Tomb north-west; low roofs and trees north, under the
+ * bridge; Claremont's roofs with a spire, then Riverside Park's canopy, west.
+ * On the Riverside promenade the west opens to the river and the Palisades,
+ * and the east becomes Riverside Park's slope and Riverside Drive's wall
+ * (`promenadeWeight`): those shapes sink below the horizon and rise again.
+ */
+export const STREET = {
+  /** Metres from the eye. */
+  distance: 200,
+  /** How far every colour moves toward the fog: a little air, still clearly nearer than the city. */
+  haze: 0.18,
+  /**
+   * The feet fade toward the fog up to `hazeTop` degrees, by `hazeBase` at the base line: at the
+   * ground's limb (0.45° up) about as far as the ground's own last metres (ground.ts MELT), so they meet.
+   */
+  hazeTop: 1.3,
+  hazeBase: 0.95,
+  /** Degrees a hidden variant sinks: its tallest shape goes below the horizon. */
+  sink: 6,
+  /** Metres over which the variants trade places at each end of the Riverside zone. */
+  blend: 26,
+  /** Bearing windows (degrees) where the street stays low so the far landmarks show over it. */
+  midtownWindow: { from: 148, to: 212, top: 2.3 },
+  bridgeWindow: { from: 324, to: 362, top: 1.45 },
+  /** Open over the river on the promenade. */
+  riverWindow: { from: 216, to: 292 },
+} as const;
+
+/** The fog the street hazes toward, as Walk.tsx's scene fog. */
+export const STREET_FOG = '#cfe6e2';
+
+/** The scene's own palette (Walk.tsx), deepened a little: hazed, every tone stays darker than the nearest far layer. */
+export const STREET_TONES = {
+  canopy: '#557f6c',
+  canopyLit: '#6e977c',
+  brownstone: '#8a5e4c',
+  brick: '#9a6656',
+  limestone: '#9c8670',
+  stone: '#8f8c84',
+  timber: '#6e5b45',
+  copper: '#6d9686',
+} as const;
+export type StreetTone = keyof typeof STREET_TONES;
+
+/** Which shapes show where: always, away from the promenade, or only on it. */
+export const STREET_GROUPS = ['always', 'inland', 'promenade'] as const;
+export type StreetGroup = (typeof STREET_GROUPS)[number];
+
+export type StreetLayer = {
+  distance: number;
+  positions: Float32Array;
+  colors: Float32Array;
+  /** Each vertex faces the eye, for the ink pass's normal target. */
+  normals: Float32Array;
+  /** Vertex ranges per group, in STREET_GROUPS order, contiguous. */
+  ranges: { group: StreetGroup; start: number; count: number }[];
+};
+
+type Tones = Record<StreetTone, Rgb>;
+
+/** Insets (metres) by shape kind, so overlapping shapes never z-fight; small enough that the ink sees one plane. */
+const INSET = { row: 0, church: 0.25, tree: 0.5, treeAlt: 0.75, front: 1.0 } as const;
+
+function blob(s: Sketch, b: number, cy: number, r: number) {
+  const pts: number[] = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    pts.push(Math.cos(a) * r, cy + Math.sin(a) * r * 0.86);
+  }
+  s.poly(b, pts);
+  s.rect(b, r * 1.8, -EXT, cy);
+}
+
+/** Tree masses from b0 to b1: overlapping rounded crowns topping out between lo and hi, two greens. */
+function canopy(s: Sketch, t: Tones, b0: number, b1: number, lo: number, hi: number, seed: number, front = 0) {
+  for (let b = b0, k = 0; b < b1; k++) {
+    const r = 0.55 + 0.5 * hash01(k, seed);
+    const top = lo + (hi - lo) * hash01(k, seed + 1);
+    const lit = hash01(k, seed + 2) < 0.45;
+    s.tone = lit ? t.canopyLit : t.canopy;
+    s.inset = front + (k % 2 ? INSET.treeAlt : INSET.tree);
+    blob(s, Math.min(b1, b + r * 0.7), top - r * 0.86, r);
+    b += r * (0.9 + 0.5 * hash01(k, seed + 3));
+  }
+}
+
+/** A water tower standing on a roof at `roof`, twice the far layer's: legs, barrel, conical cap. */
+function streetWaterTower(s: Sketch, t: Tones, b: number, roof: number, u = 0) {
+  s.tone = t.timber;
+  s.rect(b, 0.06, roof, roof + 0.32, u - 0.24);
+  s.rect(b, 0.06, roof, roof + 0.32, u + 0.24);
+  s.rect(b, 0.62, roof + 0.32, roof + 0.92, u);
+  s.poly(b, [u - 0.36, roof + 0.92, u + 0.36, roof + 0.92, u, roof + 1.2]);
+}
+
+const FACADES: StreetTone[] = ['brownstone', 'brick', 'limestone', 'brick'];
+
+/**
+ * A run of pre-war roofs from b0 to b1: brownstones and apartment houses
+ * of hashed widths and heights in [lo, hi], each with a cornice, some
+ * carrying a water tower (`towers` of them), chimneys or a stair bulkhead.
+ */
+function rows(s: Sketch, t: Tones, b0: number, b1: number, lo: number, hi: number, seed: number, towers: number, front = 0) {
+  for (let b = b0, k = 0; b < b1; k++) {
+    const e = Math.min(b1, b + 1.3 + 2.2 * hash01(k, seed));
+    const h = lo + (hi - lo) * hash01(k, seed + 1);
+    const face = t[FACADES[Math.floor(hash01(k, seed + 2) * FACADES.length)]];
+    const w = e - b, mid = (b + e) / 2;
+    s.inset = front + INSET.row;
+    s.tone = face;
+    s.band(b, e, h);
+    // Cornice: a darker lip, a touch wider than the front.
+    s.tone = [face[0] * 0.82, face[1] * 0.82, face[2] * 0.82];
+    s.rect(mid, w + 0.08, h - 0.02, h + 0.07);
+    const roof = h + 0.07, pick = hash01(k, seed + 3);
+    if (w > 1.2 && pick < towers) streetWaterTower(s, t, mid + (hash01(k, seed + 4) - 0.5) * w * 0.5, roof);
+    else if (pick < towers + 0.35) {
+      s.tone = face;
+      for (const u of [-0.32, 0.3]) s.rect(mid, 0.11, roof, roof + 0.3, u * w);
+    } else if (w > 0.9) {
+      s.tone = t.stone;
+      s.rect(mid, 0.5, roof, roof + 0.26, (hash01(k, seed + 5) - 0.5) * w * 0.4);
+    }
+    b = e;
+  }
+}
+
+/** A church tower and spire: body, belfry, needle, with pinnacles at the belfry's corners. */
+function spire(s: Sketch, t: Tones, b: number, body: number, w: number) {
+  s.inset = INSET.church;
+  s.tone = t.stone;
+  s.rect(b, w, -EXT, body);
+  s.rect(b, w * 0.8, body, body + w * 1.1);
+  const top = body + w * 1.1;
+  for (const u of [-0.4, 0.4]) s.poly(b, [u * w - 0.05, top, u * w + 0.05, top, u * w, top + w * 0.6]);
+  s.tone = t.copper;
+  s.poly(b, [-w * 0.34, top, w * 0.34, top, 0, top + w * 3.6]);
+}
+
+/** Riverside Church: a long nave and its tall square Gothic tower, crowned with pinnacles. */
+function riversideChurch(s: Sketch, t: Tones, b: number) {
+  s.inset = INSET.church;
+  s.tone = t.stone;
+  s.band(b - 4.6, b - 0.5, 2.4);
+  s.poly(b - 2.55, [-2.05, 2.4, 2.05, 2.4, 0, 2.95]);
+  s.rect(b, 1.15, -EXT, 4.0);
+  s.rect(b, 0.95, 4.0, 4.8);
+  for (const u of [-0.41, -0.14, 0.14, 0.41]) s.poly(b, [u - 0.07, 4.8, u + 0.07, 4.8, u, 5.2]);
+}
+
+/** Grant's Tomb: a temple base, a colonnaded drum, a stepped conical roof. */
+function grantsTomb(s: Sketch, t: Tones, b: number) {
+  s.inset = INSET.church;
+  s.tone = t.limestone;
+  s.rect(b, 1.9, -EXT, 1.55);
+  s.rect(b, 1.2, 1.55, 2.25);
+  s.poly(b, [-0.7, 2.25, 0.7, 2.25, 0.38, 2.58, -0.38, 2.58]);
+  s.poly(b, [-0.38, 2.58, 0.38, 2.58, 0, 2.9]);
+}
+
+/** The cathedral (St. John the Divine): a long, high nave under a steep roof, its west front's two square towers. */
+function cathedral(s: Sketch, t: Tones, b0: number, b1: number) {
+  s.inset = INSET.church;
+  s.tone = t.stone;
+  s.band(b0, b1 - 2.4, 2.6);
+  const mid = (b0 + b1 - 2.4) / 2, half = (b1 - 2.4 - b0) / 2;
+  s.poly(mid, [-half, 2.6, half, 2.6, half - 0.7, 3.3, -half + 0.7, 3.3]);
+  for (const tb of [b1 - 2.1, b1 - 0.6]) {
+    s.rect(tb, 1.0, -EXT, 3.9);
+    for (const u of [-0.38, 0.38]) s.poly(tb, [u - 0.07, 3.9, u + 0.07, 3.9, u, 4.3]);
+  }
+  s.rect(b1 - 1.35, 0.6, -EXT, 3.3);
+}
+
+/** The street layer as flat triangles in the backdrop frame (x east, y up, z south), grouped by variant. */
+export function buildStreet(tones: Tones, fog: Rgb): StreetLayer {
+  const t = Object.fromEntries(
+    Object.entries(tones).map(([k, c]) => [k, c.map((v, i) => v + (fog[i] - v) * STREET.haze) as unknown as Rgb]),
+  ) as Tones;
+  const sketch = () => new Sketch(STREET.distance, t.stone, fog, STREET.hazeTop, STREET.hazeBase);
+  const always = sketch(), inland = sketch(), prom = sketch();
+  const M = STREET.midtownWindow, B = STREET.bridgeWindow;
+
+  // South: low brownstone roofs and a few street trees under Midtown; the cathedral south-east.
+  rows(always, t, 140, M.to + 2, 1.3, 1.85, 41, 0);
+  canopy(always, t, 157, 161, 1.6, 2.15, 43, INSET.front);
+  canopy(always, t, 193, 196.5, 1.6, 2.2, 45, INSET.front);
+  cathedral(always, t, 128, 142);
+  // North-west and north: Riverside Church, Grant's Tomb, trees; low roofs under the bridge.
+  canopy(always, t, 294, 324, 1.6, 2.4, 47);
+  riversideChurch(always, t, 308);
+  grantsTomb(always, t, 317.5);
+  rows(always, t, B.from - 1, B.to, 0.95, 1.05, 49, 0);
+  canopy(always, t, 338, 346, 1.1, 1.4, 51, INSET.front);
+  rows(always, t, B.to - 360, 26, 1.5, 2.4, 53, 0.4);
+
+  // Inland only. East: Morningside Park's canopy, then Harlem's roofs with a spire.
+  canopy(inland, t, 24, 97, 2.0, 3.0, 61);
+  rows(inland, t, 95, 129, 1.5, 2.4, 63, 0.4);
+  spire(inland, t, 108, 2.7, 0.45);
+  // West: Claremont's roofs and a spire, then Riverside Park's canopy down to the river.
+  rows(inland, t, M.to + 1, 238, 1.5, 2.4, 65, 0.35);
+  spire(inland, t, 226, 2.6, 0.42);
+  canopy(inland, t, 236, 296, 1.7, 2.5, 67);
+
+  // The promenade only: Riverside Park's slope east, then Riverside Drive's tall wall of apartment houses.
+  canopy(prom, t, 24, 72, 1.9, 2.8, 71, INSET.front);
+  rows(prom, t, 70, 129, 2.2, 3.0, 73, 0.45, INSET.front);
+
+  const parts = [always, inland, prom];
+  const n = parts.reduce((a, p) => a + p.pos.length, 0);
+  const positions = new Float32Array(n), colors = new Float32Array(n), normals = new Float32Array(n);
+  const ranges: StreetLayer['ranges'] = [];
+  let o = 0;
+  parts.forEach((p, g) => {
+    positions.set(p.pos, o);
+    colors.set(p.col, o);
+    ranges.push({ group: STREET_GROUPS[g], start: o / 3, count: p.pos.length / 3 });
+    o += p.pos.length;
+  });
+  for (let i = 0; i < n; i += 3) {
+    const x = positions[i], z = positions[i + 2], l = Math.hypot(x, z) || 1;
+    normals[i] = -x / l, normals[i + 1] = 0, normals[i + 2] = -z / l;
+  }
+  return { distance: STREET.distance, positions, colors, normals, ranges };
+}
+
+/** Writes each street vertex's height: its base height, less how far its group has sunk (metres). */
+export function sinkStreet(base: Float32Array, out: Float32Array, ranges: StreetLayer['ranges'], sunk: Record<StreetGroup, number>): void {
+  for (const r of ranges) {
+    const d = sunk[r.group];
+    for (let v = r.start, end = r.start + r.count; v < end; v++) out[v * 3 + 1] = base[v * 3 + 1] - d;
+  }
+}
+
 // ── Sky life colours ─────────────────────────────────────────────────────
 
 const BIRD = '#5e6d76';
@@ -340,6 +612,29 @@ export function createHorizon(THREE: Three, opts: { small: boolean }) {
     group.add(mesh);
     return { mesh, distance: l.distance };
   });
+
+  // The street: one mesh, also on the ink layer (ink.ts outlines it lightly). Its two variants
+  // trade places by sinking on the CPU, only while you walk into or out of Riverside, so the
+  // ink pass (which overrides the material) always sees the same shapes as the colour pass.
+  const streetTones = Object.fromEntries(Object.entries(STREET_TONES).map(([k, v]) => [k, rgb(v)])) as Record<StreetTone, Rgb>;
+  const st = buildStreet(streetTones, rgb(STREET_FOG));
+  const streetBase = st.positions.slice();
+  const streetGeo = new THREE.BufferGeometry();
+  const streetPos = new THREE.BufferAttribute(st.positions, 3).setUsage(THREE.DynamicDrawUsage);
+  streetGeo.setAttribute('position', streetPos);
+  streetGeo.setAttribute('color', new THREE.BufferAttribute(st.colors, 3));
+  streetGeo.setAttribute('normal', new THREE.BufferAttribute(st.normals, 3));
+  geos.push(streetGeo);
+  const street = new THREE.Mesh(streetGeo, skyMat);
+  street.name = 'horizon-street';
+  street.frustumCulled = false;
+  street.layers.enable(INK_LAYER);
+  group.add(street);
+  const sinkM = STREET.distance * Math.tan(STREET.sink * DEG);
+  const sunk: Record<StreetGroup, number> = { always: 0, inland: 0, promenade: 0 };
+  const dynStart = st.ranges[1].start, dynCount = st.positions.length / 3 - dynStart;
+  const riverside = ZONES.find((z) => z.name === 'riverside')!;
+  let shown = NaN;
 
   // Birds: flock and gulls share one dynamic mesh of face-on glyphs, alpha per vertex.
   const maxFlock = opts.small ? FLOCK.smallMax : FLOCK.max;
@@ -435,6 +730,17 @@ export function createHorizon(THREE: Three, opts: { small: boolean }) {
       group.position.copy(camera.position);
       const dip = horizonDip(R, Math.max(0.05, len - R));
       for (let i = 0; i < layers.length; i++) layers[i].mesh.position.y = -baseDrop(layers[i].distance, dip);
+      street.position.y = -baseDrop(STREET.distance, dip);
+      const prom = promenadeWeight(loopPosition(camera.position, R), riverside.from, riverside.to, LOOP, STREET.blend);
+      if (!(Math.abs(prom - shown) < 1e-4)) {
+        shown = prom;
+        sunk.inland = prom * sinkM;
+        sunk.promenade = (1 - prom) * sinkM;
+        sinkStreet(streetBase, st.positions, st.ranges, sunk);
+        streetPos.clearUpdateRanges();
+        streetPos.addUpdateRange(dynStart * 3, dynCount * 3);
+        streetPos.needsUpdate = true;
+      }
 
       camera.getWorldDirection(look);
       local.set(look.dot(east), look.dot(upC), look.dot(south));

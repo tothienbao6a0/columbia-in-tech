@@ -13,6 +13,7 @@
  * - idle: breathing, a blink every few seconds, an ear flick now and then,
  *   a slow look around and a lazy tail swish.
  */
+import { withRim } from './rim';
 import type * as THREE_NS from 'three';
 import { INK_LAYER } from './ink';
 
@@ -32,7 +33,14 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: { coat:
     disposables.push(d);
     return d;
   };
-  const toon = (c: THREE_NS.Color) => keep(new THREE.MeshToonMaterial({ color: c, gradientMap: ramp }));
+  const toon = (c: THREE_NS.Color) => {
+    const m = new THREE.MeshToonMaterial({ color: c, gradientMap: ramp });
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = withRim(shader.fragmentShader, 0.45); // morning light catching the mane's edge
+    };
+    m.customProgramCacheKey = () => 'morningside-lion';
+    return keep(m);
+  };
 
   // ── Palette ──────────────────────────────────────────────────
   const coat = toon(colors.coat);

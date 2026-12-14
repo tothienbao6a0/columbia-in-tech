@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Logo from '@/components/Logo';
@@ -9,13 +10,24 @@ import { nav, site } from '@/data/site';
 export default function SiteHeader() {
   const path = usePathname() || '/';
   const isActive = (href: string) => path.startsWith(href);
+  // Over the home hero the painted sky shows through; the frosted fade arrives once the page scrolls.
+  const home = path === '/';
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!home) return;
+    const on = () => setScrolled(window.scrollY > window.innerHeight * 0.5);
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [home]);
+  const wash = !home || scrolled;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50">
       {/* Soft frosted fade so the header stays legible over any section. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-background/75 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-background/75 backdrop-blur-xl transition-opacity duration-300 [mask-image:linear-gradient(to_bottom,black_45%,transparent)] ${wash ? 'opacity-100' : 'opacity-0'}`}
       />
       <div className="shell relative flex h-18 items-center justify-between gap-4 pt-1">
         <Link href="/" className="rounded-xl" aria-label={`${site.name} home`}>

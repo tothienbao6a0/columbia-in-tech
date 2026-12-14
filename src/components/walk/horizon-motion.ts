@@ -86,6 +86,39 @@ export function bearingOf(v: V3): number {
   return b < 0 ? b + TAU : b;
 }
 
+/**
+ * Where sky life may fly: never above `ceiling` (radians over eye level).
+ * The home page's headline sits over the hero from ~15% to ~40% of the way
+ * down the frame, which in the walking camera (looking ~8° up, 47° fov) is
+ * ~13–25° above eye level, so birds and the plane keep to the band between
+ * the skyline's tops (a few degrees under eye level) and this ceiling.
+ */
+export const SKY_LIFE = { ceiling: 10 * DEG } as const;
+
+/** Loop position s (metres, [0, LOOP)) under a planet-space point: the street plan's own s (world.ts toStreet), allocation-free. */
+export function loopPosition(p: V3, radius: number): number {
+  const loop = TAU * radius;
+  const s = Math.atan2(p.x, p.z) * radius;
+  return ((s % loop) + loop) % loop;
+}
+
+/**
+ * The street layer's two variants (horizon.ts STREET): inland the river
+ * side (west) has Riverside Park and Claremont's roofs in front of the
+ * Hudson; on the promenade the river opens to the Palisades and the land
+ * side (east) becomes Riverside Park's slope and Riverside Drive's wall.
+ * This is how much of the promenade variant shows at loop position s: 1
+ * inside [from, to], 0 well outside, easing over `blend` metres centred on
+ * each end so the shapes sink and rise as you walk, never pop.
+ */
+export function promenadeWeight(s: number, from: number, to: number, loop: number, blend: number): number {
+  const w = (x: number) => ((x % loop) + loop) % loop;
+  const into = Math.min(w(s - from), w(to - s)); // metres inside, if inside
+  const out = Math.min(w(from - s), w(s - to)); // metres outside, if outside
+  const inside = w(s - from) <= w(to - from);
+  return smoothstep(-blend / 2, blend / 2, inside ? into : -out);
+}
+
 // ── Timing ───────────────────────────────────────────────────────────────
 
 /** Deterministic hash of two integers to [0, 1). */
@@ -144,13 +177,14 @@ const _c0: V3 = { x: 0, y: 0, z: 0 }, _c1: V3 = { x: 0, y: 0, z: 0 };
 /**
  * The flock's centre at progress u of a crossing: a lazy arc across the
  * sky, centred near `aim` (the bearing the camera faced when it began),
- * 6–20° above eye level, sweeping 60–100° of bearing.
+ * low over the skyline (2–7° above eye level, under the headline; see
+ * SKY_LIFE), sweeping 60–100° of bearing.
  */
 export function flockCenter(cycle: number, u: number, aim: number, out: V3): V3 {
   const dir = hash01(cycle, 2) < 0.5 ? -1 : 1;
   const sweep = (60 + 40 * hash01(cycle, 3)) * DEG;
   const b = aim + (hash01(cycle, 1) - 0.5) * 30 * DEG + dir * sweep * (u - 0.5);
-  const e0 = (6 + 8 * hash01(cycle, 4)) * DEG, e1 = (6 + 12 * hash01(cycle, 5)) * DEG;
+  const e0 = (2 + 4 * hash01(cycle, 4)) * DEG, e1 = (2 + 4.5 * hash01(cycle, 5)) * DEG;
   const e = e0 + (e1 - e0) * u + 0.8 * DEG * Math.sin(u * TAU * 1.5 + hash01(cycle, 7) * TAU);
   const d = FLOCK.distance * (0.85 + 0.3 * hash01(cycle, 6));
   bearingDir(b, e, out);
@@ -208,14 +242,14 @@ export const GULLS = {
 
 /**
  * Lone gull k: wheels in a slow, wide circle over the river side, drifting
- * along the river, 2–8° above eye level, 42–62 m out.
+ * along the river, 0.5–4.5° above eye level, 42–62 m out.
  */
 export function gullAt(k: number, cycle: number, u: number, pos: V3, heading: V3): void {
   const s = 300 + k * 17;
   const tt = u * GULLS.schedules[k % GULLS.count].duration;
   const cb = GULLS.bearing + (hash01(cycle, s) - 0.5) * GULLS.spread;
   const d = 42 + 20 * hash01(cycle, s + 1);
-  const ce = (2 + 6 * hash01(cycle, s + 2)) * DEG;
+  const ce = (0.5 + 4 * hash01(cycle, s + 2)) * DEG;
   bearingDir(cb, ce, pos);
   const r = 6 + 6 * hash01(cycle, s + 3);
   const spin = (hash01(cycle, s + 4) < 0.5 ? -1 : 1) * (0.22 + 0.12 * hash01(cycle, s + 5));
@@ -273,14 +307,15 @@ export const trackState = (): Track => ({ origin: { x: 0, y: 0, z: 0 }, dir: { x
 
 /**
  * A crossing's straight, level track: its middle near `aim`, 240 m out and
- * 60–85 m up (so 14–20° above eye level), flying within 25° of square on
- * to the line of sight. `origin` is the middle; `dir` the unit heading.
+ * 17–30 m up (so 4–7° above eye level at its nearest, lower toward its
+ * ends: low over the skyline, under the headline), flying within 25° of
+ * square on to the line of sight. `origin` is the middle; `dir` the unit heading.
  */
 export function planeTrack(cycle: number, aim: number, out: Track): Track {
   const mb = aim + (hash01(cycle, 1) - 0.5) * 50 * DEG;
   const side = hash01(cycle, 2) < 0.5 ? -1 : 1;
   const tb = mb + side * (90 + (hash01(cycle, 3) - 0.5) * 50) * DEG;
-  const alt = 60 + 25 * hash01(cycle, 4);
+  const alt = 17 + 13 * hash01(cycle, 4);
   out.origin.x = Math.sin(mb) * PLANE.pass;
   out.origin.y = alt;
   out.origin.z = -Math.cos(mb) * PLANE.pass;

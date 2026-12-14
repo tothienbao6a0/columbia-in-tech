@@ -11,6 +11,7 @@
  * counts the parts and fixes their colours. How anything moves lives in
  * life-motion.ts; this file only poses and places.
  */
+import { withRim } from './rim';
 import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
 import { INK_LAYER } from './ink';
@@ -551,7 +552,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const material = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
   // People and traffic that pass between the camera and the lion dissolve rather than fill the frame.
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = withNearFade(shader.fragmentShader);
+    shader.fragmentShader = withRim(withNearFade(shader.fragmentShader), 0.3);
   };
   material.customProgramCacheKey = () => 'morningside-life';
   const segs = small ? 10 : 14;

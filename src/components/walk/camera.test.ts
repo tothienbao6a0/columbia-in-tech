@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { FEEL, bankStep, swayAt, yawRate, type V3 } from './camera';
+
+const up: V3 = [0, 1, 0];
+const fwd: V3 = [0, 0, -1];
+const right: V3 = [-fwd[2] * up[1] + fwd[1] * up[2], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]]; // fwd × up = (1,0,0)
+
+describe('camera feel', () => {
+  it('reads a turn toward the right as positive and its size per second', () => {
+    const a = 0.1;
+    const next: V3 = [fwd[0] * Math.cos(a) + right[0] * Math.sin(a), 0, fwd[2] * Math.cos(a) + right[2] * Math.sin(a)];
+    expect(yawRate(fwd, next, up, 0.1)).toBeCloseTo(1, 5);
+    const left: V3 = [-next[0], 0, next[2]];
+    expect(yawRate(fwd, left, up, 0.1)).toBeCloseTo(-1, 5);
+    expect(yawRate(fwd, fwd, up, 0.016)).toBeCloseTo(0, 9);
+    expect(yawRate(fwd, next, up, 0)).toBe(0);
+  });
+  it('banks into a turn, eases there, and never past the cap', () => {
+    let roll = 0;
+    for (let i = 0; i < 300; i++) roll = bankStep(roll, 1, 1 / 60);
+    expect(roll).toBeCloseTo(-FEEL.bank, 3);
+    for (let i = 0; i < 300; i++) roll = bankStep(roll, 50, 1 / 60);
+    expect(roll).toBeCloseTo(-FEEL.maxBank, 3);
+    for (let i = 0; i < 600; i++) roll = bankStep(roll, 0, 1 / 60);
+    expect(Math.abs(roll)).toBeLessThan(1e-4);
+  });
+  it('sways only while walking, within a couple of centimetres', () => {
+    expect(swayAt(1.3, 0)).toBe(0);
+    for (let s = 0; s < 7; s += 0.1) expect(Math.abs(swayAt(s, 1))).toBeLessThanOrEqual(FEEL.sway + 1e-12);
+  });
+});

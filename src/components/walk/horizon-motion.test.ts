@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PANORAMA, buildSkyline, type LayerName, type Rgb } from './horizon';
+import { LAYERS, PANORAMA, STREET, STREET_GROUPS, STREET_TONES, buildSkyline, buildStreet, sinkStreet, type LayerName, type Rgb, type StreetGroup, type StreetTone } from './horizon';
 import {
   DEG,
   FLOCK,
   GULLS,
   PLANE,
+  SKY_LIFE,
   baseDrop,
   bearingDir,
   bearingOf,
@@ -17,17 +18,19 @@ import {
   horizonDip,
   horizonDistance,
   horizonFrame,
+  loopPosition,
   occurrence,
   occurrenceState,
   planeBasis,
   planePoint,
   planeTrack,
+  promenadeWeight,
   trackState,
   wingBeat,
   writeContrail,
   type V3,
 } from './horizon-motion';
-import { R, groundAt, onLoop } from './world';
+import { LOOP, R, ZONES, groundAt, onLoop, toStreet } from './world';
 
 const v = (x = 0, y = 0, z = 0): V3 => ({ x, y, z });
 const dot = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -197,19 +200,30 @@ describe('the flock', () => {
     }
   });
 
-  it('crosses the sky above the horizon, through where the camera looked', () => {
+  it('crosses the sky low over the skyline, through where the camera looked', () => {
     const p = v();
     for (let c = 0; c < 20; c++) {
       for (let u = 0; u <= 1; u += 0.1) {
         flockCenter(c, u, aim, p);
-        expect(elevation(p)).toBeGreaterThan(4 * DEG);
-        expect(elevation(p)).toBeLessThan(22 * DEG);
+        expect(elevation(p)).toBeGreaterThan(1 * DEG);
+        expect(elevation(p)).toBeLessThan(8 * DEG);
         expect(len(p)).toBeGreaterThan(55);
         expect(len(p)).toBeLessThan(95);
       }
       flockCenter(c, 0.5, aim, p);
       expect(angleBetween(bearingOf(p), aim)).toBeLessThan(16 * DEG);
     }
+  });
+
+  it('never flies a bird up into the headline', () => {
+    const p = v(), h = v();
+    for (let c = 0; c < 40; c++)
+      for (let u = 0; u <= 1; u += 0.05)
+        for (let i = 0; i < FLOCK.max; i++) {
+          flockBird(i, c, c * 7.3 + u * 20, u, aim, p, h);
+          expect(elevation(p)).toBeLessThan(SKY_LIFE.ceiling - 0.5 * DEG); // room for the wings
+          expect(elevation(p)).toBeGreaterThan(0);
+        }
   });
 
   it('keeps a loose formation: together, not stacked, and moving smoothly', () => {
@@ -271,7 +285,7 @@ describe('the gulls', () => {
           gullAt(k, c, u, p, h);
           expect(angleBetween(bearingOf(p), 270 * DEG)).toBeLessThan(40 * DEG);
           expect(elevation(p)).toBeGreaterThan(-1 * DEG);
-          expect(elevation(p)).toBeLessThan(15 * DEG);
+          expect(elevation(p)).toBeLessThan(SKY_LIFE.ceiling - 1 * DEG);
           expect(len(h)).toBeCloseTo(1);
         }
   });
@@ -280,7 +294,7 @@ describe('the gulls', () => {
 describe('the plane', () => {
   const aim = 170 * DEG;
 
-  it('flies a straight, level track at a steady pace, high and across the view', () => {
+  it('flies a straight, level track at a steady pace, low over the skyline and across the view', () => {
     const t = trackState(), a = v(), b = v(), c = v();
     for (let cycle = 0; cycle < 20; cycle++) {
       planeTrack(cycle, aim, t);
@@ -292,8 +306,15 @@ describe('the plane', () => {
       expect(b.x).toBeCloseTo((a.x + c.x) / 2);
       expect(b.z).toBeCloseTo((a.z + c.z) / 2);
       expect(angleBetween(bearingOf(b), aim)).toBeLessThan(26 * DEG);
-      expect(elevation(b)).toBeGreaterThan(13 * DEG);
-      expect(elevation(b)).toBeLessThan(21 * DEG);
+      expect(elevation(b)).toBeGreaterThan(3.5 * DEG);
+      expect(elevation(b)).toBeLessThan(7.5 * DEG);
+      // Under the headline, and over the skyline's tops, all the way along.
+      for (let u = 0; u <= 1; u += 0.05) {
+        planePoint(t, u, c);
+        expect(elevation(c)).toBeLessThan(SKY_LIFE.ceiling - 1 * DEG);
+        expect(elevation(c)).toBeGreaterThan(1 * DEG);
+      }
+      planePoint(t, 1, c);
       expect(PLANE.length / PLANE.schedule.duration).toBeLessThan(16); // slow
       // Within 25° of square to the line of sight at its middle.
       expect(Math.abs(dot(t.dir, b) / len(b))).toBeLessThan(Math.sin(26 * DEG));
@@ -331,5 +352,194 @@ describe('the plane', () => {
     expect(dot(v(last.x - head.x, 0, last.z - head.z), t.dir)).toBeCloseTo(-(PLANE.gap + PLANE.trail) * PLANE.length, 0);
     expect(rgba[3]).toBeGreaterThan(rgba[segs * 8 + 3]);
     expect([...pos].every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('the street layer', () => {
+  const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+  const fog = hex('#cfe6e2');
+  const tones = Object.fromEntries(Object.entries(STREET_TONES).map(([k, h]) => [k, hex(h)])) as Record<StreetTone, Rgb>;
+  const layer = buildStreet(tones, fog);
+  const deg = (y: number) => y / STREET.distance / DEG;
+  type Tri = { b: number[]; y: number[] };
+  const tris = (groups: StreetGroup[]): Tri[] => {
+    const out: Tri[] = [];
+    for (const r of layer.ranges) {
+      if (!groups.includes(r.group)) continue;
+      for (let i = r.start; i < r.start + r.count; i += 3) {
+        const b: number[] = [], y: number[] = [];
+        for (let k = 0; k < 3; k++) {
+          const o = (i + k) * 3;
+          b.push(bearingOf(v(layer.positions[o], 0, layer.positions[o + 2])) / DEG);
+          y.push(deg(layer.positions[o + 1]));
+        }
+        if (Math.max(...b) - Math.min(...b) > 180) for (let k = 0; k < 3; k++) if (b[k] < 180) b[k] += 360;
+        out.push({ b, y });
+      }
+    }
+    return out;
+  };
+  /** The silhouette's top (degrees over the base line) at a bearing: the highest point of any triangle under it. */
+  const topAt = (ts: Tri[], bearing: number) => {
+    let top = -Infinity;
+    for (const t of ts)
+      for (const x of [bearing, bearing + 360]) {
+        for (let k = 0; k < 3; k++) {
+          const a = k, c = (k + 1) % 3;
+          const [b0, b1, y0, y1] = [t.b[a], t.b[c], t.y[a], t.y[c]];
+          if ((x < Math.min(b0, b1)) || (x > Math.max(b0, b1))) continue;
+          const y = b1 === b0 ? Math.max(y0, y1) : y0 + ((y1 - y0) * (x - b0)) / (b1 - b0);
+          top = Math.max(top, y);
+        }
+      }
+    return top;
+  };
+  const inland = tris(['always', 'inland']), promenade = tris(['always', 'promenade']);
+  const sweep = (from: number, to: number, step = 0.25) => {
+    const out: number[] = [];
+    for (let b = from; b < to; b += step) out.push(b);
+    return out;
+  };
+
+  it('stands in its ring just past the ground, nearer than the far skyline, from below the base line up', () => {
+    expect(STREET.distance).toBeLessThan(Math.min(...Object.values(LAYERS).map((l) => l.distance)));
+    expect(layer.positions.length % 9).toBe(0);
+    expect(layer.colors.length).toBe(layer.positions.length);
+    expect(layer.normals.length).toBe(layer.positions.length);
+    for (let i = 0; i < layer.positions.length; i += 3) {
+      const d = Math.hypot(layer.positions[i], layer.positions[i + 2]);
+      expect(d).toBeGreaterThan(STREET.distance - 2); // insets keep it one plane for the ink: < 1% of its distance
+      expect(d).toBeLessThan(STREET.distance + 1.5);
+      expect(deg(layer.positions[i + 1])).toBeGreaterThanOrEqual(-4.01);
+      expect(deg(layer.positions[i + 1])).toBeLessThan(STREET.sink);
+    }
+    expect([...layer.colors].every((c) => c >= 0 && c <= 1)).toBe(true);
+  });
+
+  it('keeps its groups contiguous, in order', () => {
+    expect(layer.ranges.map((r) => r.group)).toEqual([...STREET_GROUPS]);
+    let next = 0;
+    for (const r of layer.ranges) {
+      expect(r.start).toBe(next);
+      expect(r.count % 3).toBe(0);
+      next += r.count;
+    }
+    expect(next).toBe(layer.positions.length / 3);
+  });
+
+  it('faces every triangle and normal toward the eye (the ink pass draws front faces only)', () => {
+    const P = layer.positions, N = layer.normals;
+    for (let i = 0; i < P.length; i += 9) {
+      const ax = P[i + 3] - P[i], ay = P[i + 4] - P[i + 1], az = P[i + 5] - P[i + 2];
+      const bx = P[i + 6] - P[i], by = P[i + 7] - P[i + 1], bz = P[i + 8] - P[i + 2];
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      expect(nx * P[i] + ny * P[i + 1] + nz * P[i + 2]).toBeLessThanOrEqual(1e-6); // counter-clockwise seen from the origin
+    }
+    for (let i = 0; i < N.length; i += 3) {
+      expect(Math.hypot(N[i], N[i + 1], N[i + 2])).toBeCloseTo(1);
+      expect(N[i + 1]).toBe(0);
+      expect(N[i] * P[i] + N[i + 2] * P[i + 2]).toBeLessThan(0);
+    }
+  });
+
+  /** Tall enough to read over the ground's limb (HORIZON.margin, 0.45°, over the base line), lower under the bridge. */
+  const least = (b: number) => (b >= STREET.bridgeWindow.from || b <= STREET.bridgeWindow.to - 360 ? 0.9 : 1.2);
+
+  it('fills the middle distance all the way round, inland', () => {
+    for (const b of sweep(0, 360)) expect(topAt(inland, b), `bearing ${b}`).toBeGreaterThan(least(b));
+  });
+
+  it('opens over the river on the promenade, and fills the rest', () => {
+    const W = STREET.riverWindow;
+    for (const b of sweep(0, 360)) {
+      const top = topAt(promenade, b);
+      if (b > W.from && b < W.to) expect(top, `bearing ${b}`).toBe(-Infinity);
+      else if (b < W.from - 2 || b > W.to + 2) expect(top, `bearing ${b}`).toBeGreaterThan(least(b));
+    }
+  });
+
+  it('stays low under Midtown and the bridge, so they show over it', () => {
+    const M = STREET.midtownWindow, B = STREET.bridgeWindow;
+    for (const ts of [inland, promenade]) {
+      for (const b of sweep(M.from, M.to)) expect(topAt(ts, b), `bearing ${b}`).toBeLessThan(M.top);
+      for (const b of sweep(B.from + 2, B.to)) expect(topAt(ts, b % 360), `bearing ${b}`).toBeLessThan(B.top);
+    }
+    // The far landmarks it must not hide: the Empire State and Chrysler, and the bridge deck (1.5° over the base line).
+    expect(M.from).toBeLessThan(PANORAMA.chrysler - 5);
+    expect(M.to).toBeGreaterThan(PANORAMA.oneWtc + 5);
+    expect(B.top).toBeLessThan(1.5);
+    expect(B.from).toBeLessThan(PANORAMA.gwb.west - 5);
+    expect(B.to).toBeGreaterThan(PANORAMA.gwb.east + 5);
+  });
+
+  it('raises its towers where they stand: Riverside Church north-west, the cathedral south-east, two spires', () => {
+    const always = tris(['always']), inl = tris(['inland']);
+    const peak = (ts: Tri[], b: number) => Math.max(...sweep(b - 0.5, b + 0.5, 0.02).map((x) => topAt(ts, x)));
+    expect(peak(always, 308)).toBeGreaterThan(5); // the tower's pinnacles
+    expect(peak(always, 308)).toBeGreaterThan(Math.max(...sweep(296, 300).map((x) => topAt(always, x))) + 2);
+    expect(peak(always, 139.9)).toBeGreaterThan(4);
+    expect(peak(always, 141.4)).toBeGreaterThan(4);
+    expect(peak(inl, 108)).toBeGreaterThan(4.5);
+    expect(peak(inl, 226)).toBeGreaterThan(4.5);
+  });
+
+  it('reads as a nearer plane: every tone darker than the nearest far layer, even hazed', () => {
+    const luma = (c: Rgb) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const far = luma(hex(LAYERS.near.tone));
+    for (const [k, c] of Object.entries(tones)) {
+      const hazed = c.map((x, i) => x + (fog[i] - x) * STREET.haze) as unknown as Rgb;
+      expect(luma(hazed), k).toBeLessThan(far - 0.03);
+    }
+    // Its feet fade toward the fog, where the ground's last metres melt to (ground.ts).
+    let feet = 0, n = 0;
+    for (let i = 0; i < layer.positions.length; i += 3) if (deg(layer.positions[i + 1]) <= 0) (feet += luma([layer.colors[i], layer.colors[i + 1], layer.colors[i + 2]])), n++;
+    expect(feet / n).toBeGreaterThan(far);
+  });
+
+  it('sinks a hidden group wholly below the base line, and only that group', () => {
+    const base = layer.positions.slice(), out = layer.positions.slice();
+    const sink = STREET.distance * Math.tan(STREET.sink * DEG);
+    sinkStreet(base, out, layer.ranges, { always: 0, inland: sink, promenade: 0 });
+    for (const r of layer.ranges)
+      for (let vtx = r.start; vtx < r.start + r.count; vtx++) {
+        const y = out[vtx * 3 + 1];
+        if (r.group === 'inland') expect(deg(y)).toBeLessThan(0);
+        else expect(y).toBe(base[vtx * 3 + 1]);
+      }
+    sinkStreet(base, out, layer.ranges, { always: 0, inland: 0, promenade: sink });
+    const prom = layer.ranges.find((r) => r.group === 'promenade')!;
+    for (let vtx = prom.start; vtx < prom.start + prom.count; vtx++) expect(deg(out[vtx * 3 + 1])).toBeLessThan(0);
+  });
+});
+
+describe('where you are on the loop', () => {
+  it('reads the street plan’s s from a planet-space point', () => {
+    for (let s = 0; s < LOOP; s += 37.3) {
+      const f = onLoop(s, 3);
+      const p = v(f.dir[0] * (R + 1.6), f.dir[1] * (R + 1.6), f.dir[2] * (R + 1.6));
+      expect(loopPosition(p, R)).toBeCloseTo(toStreet(f.dir).s, 6);
+    }
+  });
+
+  it('shows the promenade variant on Riverside, the inland one elsewhere, easing at the ends', () => {
+    const rz = ZONES.find((z) => z.name === 'riverside')!;
+    const w = (s: number) => promenadeWeight(s, rz.from, rz.to, LOOP, STREET.blend);
+    expect(w((rz.from + rz.to) / 2)).toBe(1);
+    expect(w(rz.from - STREET.blend)).toBe(0);
+    expect(w(rz.to + STREET.blend)).toBe(0);
+    expect(w(0)).toBe(0);
+    expect(w(rz.from)).toBeCloseTo(0.5);
+    expect(w(rz.to)).toBeCloseTo(0.5);
+    let last = -1;
+    for (let s = rz.from - STREET.blend; s <= rz.from + STREET.blend; s += 0.5) {
+      expect(w(s)).toBeGreaterThanOrEqual(last);
+      last = w(s);
+    }
+    // A zone across the loop's seam.
+    const seam = (s: number) => promenadeWeight(s, LOOP - 30, 40, LOOP, 10);
+    expect(seam(0)).toBe(1);
+    expect(seam(LOOP - 10)).toBe(1);
+    expect(seam(200)).toBe(0);
+    expect(seam(LOOP - 30)).toBeCloseTo(0.5);
   });
 });

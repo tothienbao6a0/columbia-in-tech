@@ -16,6 +16,7 @@ import { brownstoneRow, prewarApartment, riversideEdge, storefronts } from './pr
 import { bench, bikeRack, halalCart, hedge, hydrant, lampPost, newsBox, planeTree, subwayEntrance, trashCan } from './props/street';
 import { grantsTomb, morningsideStairs, riversideChurch, stJohnTheDivine, stPaulsChapel, tomsRestaurant } from './props/landmarks';
 import { bikeDock, busShelter, cafeTables, flagpole, foodTruck, mailbox, planter, sidewalkShed, steamStack, streetSign, sundial, thinker, trafficLight } from './props/extra';
+import { laundryLine, parkedCar, puddle, sawhorse, trafficCone } from './props/details';
 import type { PlacedPart } from './render';
 import { K, LOOP, R, norm, onLoop, propFrame, zoneAt, type Placement, type Vec3 } from './world';
 
@@ -47,7 +48,7 @@ const MAKERS: Record<string, Maker> = {
   collegeGate: () => collegeGate(),
   collegeWalk: (pl) => collegeWalk({ length: pl.opts?.length ?? 40, seed: pl.seed ?? 1 }),
   brownstoneRow: (pl) => brownstoneRow({ seed: pl.seed ?? 1, ...(pl.opts ?? {}) }),
-  prewarApartment: (pl) => prewarApartment({ seed: pl.seed ?? 1 }),
+  prewarApartment: (pl) => prewarApartment({ seed: pl.seed ?? 1, ...(pl.opts ?? {}) }),
   storefronts: (pl) => storefronts({ seed: pl.seed ?? 1, ...(pl.opts ?? {}) }),
   riversideEdge: (pl) => riversideEdge(pl.opts?.length ?? 40),
   planeTree: (pl) => planeTree(pl.seed ?? 1),
@@ -73,12 +74,18 @@ const MAKERS: Record<string, Maker> = {
   foodTruck: () => foodTruck(),
   planter: (pl) => planter(pl.seed ?? 1),
   steamStack: () => steamStack(),
+  parkedCar: (pl) => parkedCar({ paint: pl.opts?.paint ?? 0, cab: !!pl.opts?.cab }),
+  trafficCone: () => trafficCone(),
+  sawhorse: () => sawhorse(),
+  laundryLine: (pl) => laundryLine(pl.opts?.length ?? 6, pl.opts?.height ?? 8, pl.seed ?? 1),
+  puddle: (pl) => puddle(pl.seed ?? 1),
 };
 
 /** Props that are scenery, not walls: the lion walks past (trees block only at the trunk). */
 const SOFT = new Set([
   'collegeWalk', 'riversideEdge', 'hedge', 'collegeGate', 'lampPost', 'bench', 'hydrant', 'trashCan', 'bikeRack', 'newsBox',
   'sundial', 'flagpole', 'mailbox', 'streetSign', 'trafficLight', 'sidewalkShed', 'bikeDock', 'cafeTables', 'planter', 'steamStack',
+  'trafficCone', 'sawhorse', 'laundryLine', 'puddle',
 ]);
 /** Only big buildings get a base under them; small props sit on the ground as they are. */
 const PLINTH_AREA = 60;
@@ -157,6 +164,28 @@ export const LANDMARK_SPOTS = {
 /** Inside a landmark's reserved box (raw s, metres offset)? */
 const inSpot = (s: number, offset: number) =>
   Object.values(LANDMARK_SPOTS).some(({ box: b }) => s >= b.s0 && s <= b.s1 && offset >= b.o0 && offset <= b.o1);
+
+/**
+ * Cars parked along 116th's kerbs, raw plan units like RAW: the front
+ * wheels toward the traffic's way (nose +x). Each stands ≥ 20 m inside its
+ * traffic track's ends (life-motion.ts TRAFFIC), clear of the crosswalks
+ * and the hydrants, with its outer side 0.25 m off the kerb (offset ±6).
+ */
+export const PARKED: Placement[] = [
+  { prop: 'parkedCar', s: 98, offset: 4.85, opts: { paint: 0 } }, // by Barnard, west of Broadway
+  { prop: 'parkedCar', s: 104, offset: -4.85, opts: { cab: 1 } }, // a yellow cab waiting across the street
+  { prop: 'parkedCar', s: 175, offset: 4.85, opts: { paint: 1 } }, // toward Riverside Drive
+  { prop: 'parkedCar', s: 412, offset: 4.85, opts: { paint: 3 } }, // between Morningside Drive and Amsterdam
+  { prop: 'parkedCar', s: 430, offset: -4.85, opts: { paint: 2 } }, // just short of Amsterdam
+];
+
+/**
+ * A pulley laundry line strung across the gap between the two pre-war
+ * apartments on 116th's south side west of Claremont (raw s 138 and 157):
+ * from the first one's fire escape to the second one's blank party wall,
+ * over the back of the gap, below the ghost sign. Raw plan units.
+ */
+export const LAUNDRY = { s: 147.84, offset: -23, length: 7.3, height: 8.8 } as const;
 
 /**
  * The plan, zone by zone, s increasing. The loop is W 116th St carried
@@ -240,6 +269,13 @@ const RAW: Placement[] = [
   { prop: 'steamStack', s: 160, offset: 4.4 },
   { prop: 'bikeDock', s: 165, offset: -9.2, opts: { n: 8 } },
   { prop: 'trafficLight', s: 198, offset: 7.6 },
+  // Street-name blades at Claremont and Riverside Drive, a puddle in the gutter, the laundry line across the gap behind.
+  { prop: 'streetSign', s: 132.5, offset: -7.4, seed: 3 },
+  { prop: 'streetSign', s: 193.5, offset: 7.4, seed: 4 },
+  { prop: 'puddle', s: 146, offset: -5, seed: 1 },
+  { prop: 'laundryLine', s: LAUNDRY.s, offset: LAUNDRY.offset, seed: 2, opts: { length: LAUNDRY.length, height: LAUNDRY.height } },
+  // Parked at the kerbs (clear of the crosswalks, the hydrants and the traffic swinging past): by Barnard, and toward Riverside Drive.
+  ...PARKED.filter((p) => zoneAt(p.s * K) === 'broadway'),
 
   // Riverside: the loop turns south down the promenade. The wall along the Hudson (right, west), the park inland (left).
   // Laid in reverse (each piece starts at its far end) so the wall's river side faces right, onto the Hudson;
@@ -268,7 +304,7 @@ const RAW: Placement[] = [
   { prop: 'streetSign', s: 391, offset: -7.4, seed: 2 },
   // 116th between Morningside Drive and Amsterdam: the President's House and Wien Hall north, apartments south.
   HALLS.presidentsHouse,
-  { prop: 'prewarApartment', s: 419, offset: 20, seed: 13 }, // Wien Hall, 411 W 116th
+  { prop: 'prewarApartment', s: 419, offset: 20, seed: 13, opts: { houseNumber: 411 } }, // Wien Hall, 411 W 116th
   { prop: 'prewarApartment', s: 399, offset: -20, seed: 10 },
   { prop: 'stJohnTheDivine', s: 424, offset: -36, scale: 0.5 }, // LANDMARK_SPOTS.stJohnTheDivine
   ...streetRow(386, 446, 10, 9, 'planeTree', 170),
@@ -277,6 +313,13 @@ const RAW: Placement[] = [
   { prop: 'sidewalkShed', s: 419, offset: 9.6, opts: { length: 18 } },
   { prop: 'planter', s: 432, offset: 7.6, seed: 3 },
   { prop: 'mailbox', s: 410, offset: -7.4 },
+  // Works by the sidewalk shed: a sawhorse and cones in the parking lane at its west end. A puddle, parked cars, Amsterdam's blade.
+  { prop: 'sawhorse', s: 423.5, offset: 5.55 },
+  { prop: 'trafficCone', s: 425.5, offset: 5.5 },
+  { prop: 'trafficCone', s: 426.8, offset: 5.35 },
+  { prop: 'puddle', s: 402, offset: 5, seed: 2 },
+  { prop: 'streetSign', s: 436, offset: -7.4, seed: 5 },
+  ...PARKED.filter((p) => zoneAt(p.s * K) === 'morningside'),
   // Amsterdam Avenue (crosswalk s ≈ 439): the Hungarian Pastry Shop on its west side at 111th, tables out front.
   { prop: 'storefronts', s: 446, offset: -15, seed: 12, opts: { shops: 2 } },
   { prop: 'cafeTables', s: 446, offset: -9.6, opts: { n: 3 } },
@@ -354,6 +397,9 @@ export function isBlocked(p: Vec3): boolean {
   }
   return false;
 }
+
+/** Every placement with its prop and the frame it stands in, as buildWorld draws them (signs.ts pastes on these). */
+export const placedProps = (): readonly { pl: Placement; prop: Prop; frame: PlacedPart['frame'] }[] => resolved();
 
 /** For tests: where a placement stands on the street plan. */
 export const placementAt = (pl: Placement) => onLoop(pl.s, pl.offset);

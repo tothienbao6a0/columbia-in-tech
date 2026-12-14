@@ -5,7 +5,7 @@
  * roll back and count up only when the band starts fully below the fold, so
  * anyone who can already see the real numbers never watches them flip.
  */
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Stat } from '@/data/site';
 import { formatStat, shouldCountUp, tickerFrame } from '@/lib/count';
 
@@ -65,16 +65,11 @@ export default function StatTicker({ stats }: { stats: Stat[] }) {
   }, [stats]);
 
   return (
-    <dl ref={rootRef} className="mx-auto grid max-w-xs gap-y-12 sm:max-w-none sm:grid-cols-2 sm:gap-x-6 lg:grid-cols-4">
+    <dl ref={rootRef} className="grid grid-cols-2 gap-x-8 gap-y-12 sm:gap-y-16">
       {stats.map((stat, i) => (
-        <div
-          key={stat.label}
-          className="flex flex-col items-center text-center [container-type:inline-size]"
-          data-reveal
-          style={{ '--reveal-delay': `${i * 80}ms` } as CSSProperties}
-        >
-          <dt className="order-last mt-2 text-sm text-muted-foreground">{stat.label}</dt>
-          <dd className="display whitespace-nowrap text-[clamp(1.75rem,18cqi,4.25rem)] tabular-nums">
+        <div key={stat.label} className="flex flex-col">
+          <dt className="order-last mt-3 text-[0.95rem] text-muted-foreground">{stat.label}</dt>
+          <dd className="display t-2 whitespace-nowrap tabular-nums">
             <span className="sr-only">{formatStat(stat)}</span>
             <span
               aria-hidden="true"

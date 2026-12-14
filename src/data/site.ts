@@ -28,6 +28,68 @@ export const nav = [
 ];
 
 /**
+ * Page copy: headlines, row labels and the few short lines around the data.
+ * A headline's `accent` is its ending phrase, set in the quieter color.
+ * Facts, people and numbers stay in the exports below.
+ */
+export const pages = {
+  home: {
+    heroAccent: "what's next.",
+    introLabel: 'Who we are',
+    glanceLabel: 'At a glance',
+    // Pairs with `stats` by position: 2–4 words each.
+    statLabels: ['On the letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
+    companiesLabel: 'Where members lead',
+    joinLabel: 'Join',
+    joinAccent: "you're in.",
+  },
+  membership: {
+    label: 'Membership',
+    title: 'Join Columbia in Tech.',
+    accent: 'in Tech.',
+    whoLabel: 'Who can join',
+    whoLead: 'Undergraduate alumni of',
+    gradPrompt: 'Graduate alumni?',
+    gradLink: 'Write to us',
+    getLabel: 'What you get',
+    joinLabel: 'Sign up',
+    helpLabel: 'Help',
+    helpPrompt: 'Want to help?',
+    volunteer: 'Volunteer',
+    partner: 'partner with us',
+  },
+  initiatives: {
+    label: 'Initiatives',
+    title: "Programs for what's next.",
+    accent: "what's next.",
+    fellowship: {
+      label: 'Hsing Fellowship',
+      numbers: ['Fellows', 'Speakers', 'Dinners'],
+      cohort: (years: string) => `Cohort 0, ${years}`,
+      cta: 'Express interest',
+      mentorsLabel: 'Mentors',
+      inMemory: 'In memory of',
+    },
+    grants: { label: 'CIT Grants', cta: 'Send a proposal', subject: 'CIT Grant proposal' },
+    council: { label: 'Alumni Council' },
+    events: { label: 'Events' },
+    other: { label: 'Also' },
+    archive: { label: 'At the table' },
+  },
+  about: {
+    label: 'About',
+    accent: 'not built in isolation.',
+    teamLabel: 'Run by',
+    partnersLabel: 'With',
+    partnersCta: 'Partner with us',
+    whereLabel: 'Where',
+    storiesLabel: 'In their words',
+  },
+  footer: { line: "Where Columbia builds what's next.", accent: "what's next." },
+  notFound: { label: 'Not found', title: 'Lost?', line: 'No page here.' },
+};
+
+/**
  * Sign-up. `action` is the endpoint the join form posts to (e.g. the MailerLite
  * embedded-form URL). While it is null the form falls back to composing an
  * email to the team, so the flow still works end to end.

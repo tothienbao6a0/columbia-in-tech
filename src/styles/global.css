@@ -44,6 +44,8 @@
   --color-columbia: var(--columbia);
   --color-columbia-deep: var(--columbia-deep);
   --color-columbia-ink: var(--columbia-ink);
+  --color-heading: var(--heading);
+  --color-accent-ink: var(--accent-ink);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -78,21 +80,26 @@
 :root {
   /* Ground: warm white. Surfaces are fills, never outlines. */
   --background: oklch(0.987 0.004 85);
-  --foreground: oklch(0.17 0.006 260);
+  --foreground: oklch(0.19 0.012 260);
   --surface: oklch(0.962 0.006 85); /* soft card */
   --surface-2: oklch(0.935 0.008 85); /* inset / hover */
   --ink: oklch(0.17 0.012 260); /* dark card */
+
+  /* Type colors. Headings are a navy-black, the accent a slate blue: the
+     hero's palette, carried down the page. */
+  --heading: oklch(0.22 0.04 260);
+  --accent-ink: oklch(0.5 0.06 252); /* ~5.6:1 on ground */
 
   --card: var(--surface);
   --card-foreground: var(--foreground);
   --popover: oklch(0.995 0.002 85);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.17 0.006 260);
+  --primary: oklch(0.21 0.035 260);
   --primary-foreground: oklch(0.985 0.004 85);
   --secondary: var(--surface);
   --secondary-foreground: var(--foreground);
   --muted: var(--surface);
-  --muted-foreground: oklch(0.47 0.01 260); /* ~6.9:1 on ground */
+  --muted-foreground: oklch(0.47 0.012 260); /* ~6.9:1 on ground */
   --accent: var(--surface-2);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.55 0.2 27);
@@ -159,24 +166,61 @@
 @layer components {
   /* Page width. */
   .shell {
-    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+    @apply mx-auto w-full max-w-[78rem] px-5 sm:px-8 lg:px-12;
   }
 
-  /* Display type: tight, medium weight. */
+  /*
+   * Display type: Allo at its display optical size, a touch sharper than the
+   * text cut (ROND 55) so headlines read serious; tight, in the heading ink.
+   */
   .display {
-    font-weight: 500;
+    font-weight: 520;
+    font-variation-settings: 'ROND' 55;
     letter-spacing: -0.045em;
     line-height: 0.98;
+    color: var(--heading);
   }
 
-  /* The accent phrase: same face, quieter color. */
-  .accent {
+  /* Two display sizes, fluid from 375px to 1440px. That is the whole scale. */
+  .t-1 {
+    font-size: clamp(2.6rem, 1.7rem + 4vw, 5.25rem);
+    line-height: 0.96;
+  }
+  .t-2 {
+    font-size: clamp(2.1rem, 1.6rem + 2.2vw, 3.5rem);
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  /* The voice of a page: statement paragraphs, large and calm. */
+  .say {
+    font-size: clamp(1.3rem, 1.12rem + 0.75vw, 1.75rem);
+    line-height: 1.36;
+    letter-spacing: -0.022em;
+    color: var(--heading);
+    max-width: 30em;
+  }
+  .say + .say {
+    margin-top: 1.1em;
+  }
+
+  /* Supporting text. */
+  .note {
+    font-size: 1.0625rem;
+    line-height: 1.6;
     color: var(--muted-foreground);
+    max-width: 36em;
+  }
+
+  /* The accent phrase: same face, quieter color. Last, so it
+     wins over .say and .display. */
+  .accent {
+    color: var(--accent-ink);
   }
 
   /* Small label: same face, small, muted. */
   .label {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 500;
     letter-spacing: -0.005em;
     color: var(--muted-foreground);
@@ -187,17 +231,28 @@
     background: var(--surface);
     border-radius: 1.75rem;
   }
+
+  /* A link's underline draws in on hover (on the element or its .group). */
+  .link-line {
+    background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+    transition: background-size 450ms var(--ease-out-soft);
+  }
+  .link-line:hover,
+  .group:hover .link-line,
+  .group:focus-visible .link-line {
+    background-size: 100% 1px;
+  }
 }
 
 /* Scroll reveal: progressive. Content is visible without JS. */
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
-  filter: blur(4px);
+  transform: translateY(14px);
+  filter: blur(3px);
   transition:
-    opacity 900ms var(--ease-out-soft),
-    transform 900ms var(--ease-out-soft),
-    filter 900ms var(--ease-out-soft);
+    opacity 800ms var(--ease-out-soft),
+    transform 1000ms var(--ease-out-soft),
+    filter 800ms var(--ease-out-soft);
   transition-delay: var(--reveal-delay, 0ms);
 }
 

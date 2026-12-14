@@ -19,7 +19,8 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
 
 - Rules and tokens: `docs/design.md`. Primitives: `src/styles/global.css`.
   `src/app/layout.tsx` renders the header, footer and scroll reveal for every
-  route; section openers use `SectionIntro`. Server components by default;
+  route; pages below the home hero are built from `src/components/Doc.tsx`
+  (label column + text column; see `docs/design.md`). Server components by default;
   `'use client'` only where a component needs state, effects or the browser.
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:

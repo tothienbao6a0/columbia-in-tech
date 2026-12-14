@@ -1,0 +1,143 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import type { Person } from '@/data/site';
+import { personLine } from '@/lib/people';
+import { cn } from '@/lib/utils';
+import Arrow from './Arrow';
+
+/*
+ * The site's one layout. Every page below the home hero is a document: a
+ * narrow column of small labels on the left, the text on the right, and a
+ * lot of space between. One vertical axis for every page, so the site reads
+ * as one voice. No cards, no grids of tiles.
+ */
+
+const GRID = 'grid gap-y-5 md:grid-cols-12 md:gap-x-8';
+const LABEL = 'label md:col-span-3';
+const BODY = 'min-w-0 md:col-span-9 lg:col-span-7';
+
+/** The page: rows held apart by space. */
+export function Doc({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('shell flex flex-col gap-24 pb-8 sm:gap-36', className)}>{children}</div>;
+}
+
+/** The page's opening: its name as the label, the headline, one line under it. */
+export function Title({ label, title, lede }: { label: string; title: ReactNode; lede?: ReactNode }) {
+  return (
+    <header className={cn(GRID, 'pt-36 sm:pt-48 lg:pt-56')}>
+      <p className={cn(LABEL, 'animate-rise md:pt-[0.9em]')}>{label}</p>
+      <div className={BODY}>
+        <h1 id="page-title" className="display t-1 animate-rise max-w-[14ch] [animation-delay:60ms]">
+          {title}
+        </h1>
+        {lede && <div className="mt-8 animate-rise [animation-delay:140ms] sm:mt-10">{lede}</div>}
+      </div>
+    </header>
+  );
+}
+
+/** One idea: a small label and the text. Without a label the text keeps its column. */
+export function Row({ label, id, children }: { label?: string; id?: string; children: ReactNode }) {
+  const headingId = id && label ? `${id}-label` : undefined;
+  return (
+    <section id={id} aria-labelledby={headingId} className={cn(GRID, 'scroll-mt-28')} data-reveal>
+      {label ? (
+        <h2 id={headingId} className={cn(LABEL, 'md:pt-[0.5em]')}>
+          {label}
+        </h2>
+      ) : (
+        <div className="hidden md:col-span-3 md:block" />
+      )}
+      <div className={BODY}>{children}</div>
+    </section>
+  );
+}
+
+/** The voice of the page: a statement paragraph in the heading ink. */
+export function Say({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn('say', className)}>{children}</p>;
+}
+
+/** Supporting text: smaller and muted. */
+export function Note({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn('note', className)}>{children}</p>;
+}
+
+/** A plain text link with an arrow that leans the way it goes. Site paths use client navigation. */
+export function More({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
+  const className = 'group inline-flex items-center gap-2 font-medium text-heading';
+  const body = (
+    <>
+      <span className="link-line">{children}</span>
+      <Arrow
+        dir={external ? 'out' : href.startsWith('#') ? 'down' : 'right'}
+        className="transition-transform duration-300 ease-[var(--ease-out-soft)] group-hover:translate-x-0.5"
+      />
+      {external && <span className="sr-only">(opens in a new tab)</span>}
+    </>
+  );
+  if (external)
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+        {body}
+      </a>
+    );
+  if (href.startsWith('/'))
+    return (
+      <Link href={href} className={className}>
+        {body}
+      </Link>
+    );
+  return (
+    <a href={href} className={className}>
+      {body}
+    </a>
+  );
+}
+
+/** Short items: a name and a line under it, two columns from tablet up. */
+export function Items({ items, className }: { items: { title: ReactNode; body?: ReactNode; key: string }[]; className?: string }) {
+  return (
+    <dl className={cn('grid gap-x-10 gap-y-8 sm:grid-cols-2', className)}>
+      {items.map((item) => (
+        <div key={item.key} className="flex flex-col gap-1.5">
+          <dt className="font-medium tracking-[-0.012em] text-heading">{item.title}</dt>
+          {item.body && <dd className="leading-relaxed text-muted-foreground">{item.body}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** People as a quiet list: the name, then what they do and where. */
+export function People({ people, showClass = true, className }: { people: Person[]; showClass?: boolean; className?: string }) {
+  return (
+    <ul className={cn('grid gap-x-10 gap-y-5 sm:grid-cols-2', className)}>
+      {people.map((p) => {
+        const line = [personLine(p), showClass ? p.cls : ''].filter(Boolean).join(' · ');
+        return (
+          <li key={p.name} className="flex flex-col gap-0.5">
+            {p.href ? (
+              <a
+                href={p.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group inline-flex w-fit items-center gap-1.5 font-medium tracking-[-0.012em] text-heading"
+              >
+                <span className="link-line">{p.name}</span>
+                <Arrow
+                  dir="out"
+                  className="size-3 text-muted-foreground transition-[color,transform] duration-300 group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-heading"
+                />
+                <span className="sr-only">(LinkedIn, opens in a new tab)</span>
+              </a>
+            ) : (
+              <span className="font-medium tracking-[-0.012em] text-heading">{p.name}</span>
+            )}
+            {line && <span className="text-[0.95rem] leading-snug text-muted-foreground">{line}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

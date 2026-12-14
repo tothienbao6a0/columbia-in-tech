@@ -44,28 +44,3 @@ export function formatEventDate(date: string): string {
 export function mailto(email: string, subject?: string): string {
   return subject ? `mailto:${email}?subject=${encodeURIComponent(subject)}` : `mailto:${email}`;
 }
-
-/** "$100,000+ over ten years" -> { figure: "$100,000+", rest: "over ten years" }. */
-export function splitPledge(pledge: string): { figure: string; rest: string } {
-  const m = /^\s*(\S*\d\S*)\s*(.*)$/.exec(pledge);
-  if (!m) return { figure: pledge.trim(), rest: '' };
-  return { figure: m[1], rest: m[2].trim() };
-}
-
-
-/**
- * Avatar initials. "Angela McNeal" -> "AM"; "Alaz Sengul & Martin Hunt" -> "AM"
- * (one letter per person); "Cher" -> "C".
- */
-export function initials(name: string): string {
-  const people = name
-    .split(/\s*(?:&|\band\b)\s*/i)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (people.length > 1) return people.slice(0, 2).map((p) => p[0].toUpperCase()).join('');
-  const words = (people[0] ?? '').split(/\s+/).filter(Boolean);
-  if (words.length === 0) return '';
-  const first = words[0][0];
-  const last = words.length > 1 ? words[words.length - 1][0] : '';
-  return (first + last).toUpperCase();
-}

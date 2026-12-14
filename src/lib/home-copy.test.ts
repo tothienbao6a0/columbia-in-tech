@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { membership, site, stats } from '../data/site';
-import { splitAccent, withShortLabels } from './home-copy';
+import { firstSentence, listPhrase, splitAccent, withShortLabels } from './home-copy';
 
 describe('splitAccent', () => {
   it('splits the tagline before its accent phrase', () => {
@@ -35,5 +35,28 @@ describe('withShortLabels', () => {
     expect(out[1]!.label).toBe(stats[1]!.label);
     expect(out[2]!.label).toBe(stats[2]!.label);
     expect(out).toHaveLength(stats.length);
+  });
+});
+
+describe('firstSentence', () => {
+  it('splits the site description after its first sentence', () => {
+    const [first, rest] = firstSentence(site.description);
+    expect(first).toBe('Columbia in Tech is a community of Columbia founders, operators, and investors in technology.');
+    expect(rest.startsWith('Open to undergraduate alumni')).toBe(true);
+  });
+
+  it('returns one sentence whole', () => {
+    expect(firstSentence('  Just one. ')).toEqual(['Just one.', '']);
+  });
+});
+
+describe('listPhrase', () => {
+  it('joins with a serial comma', () => {
+    expect(listPhrase(['A', 'B', 'C'])).toBe('A, B, and C');
+  });
+  it('joins two with "and" and leaves one alone', () => {
+    expect(listPhrase(['A', 'B'])).toBe('A and B');
+    expect(listPhrase(['A'])).toBe('A');
+    expect(listPhrase([])).toBe('');
   });
 });

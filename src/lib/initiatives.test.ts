@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatEventDate,
-  initials,
   mailto,
   sortEventsNewestFirst,
-  splitPledge,
 } from './initiatives';
 
 describe('sortEventsNewestFirst', () => {
@@ -71,28 +69,5 @@ describe('mailto', () => {
   });
   it('omits subject when absent', () => {
     expect(mailto('a@b.c')).toBe('mailto:a@b.c');
-  });
-});
-
-describe('splitPledge', () => {
-  it('splits the figure from the qualifier', () => {
-    expect(splitPledge('$100,000+ over ten years')).toEqual({ figure: '$100,000+', rest: 'over ten years' });
-  });
-  it('falls back to the whole string when there is no figure', () => {
-    expect(splitPledge('a lot')).toEqual({ figure: 'a lot', rest: '' });
-  });
-});
-
-describe('initials', () => {
-  it('takes first and last word', () => {
-    expect(initials('Angela McNeal')).toBe('AM');
-    expect(initials('Shruti Van Dyke Gandhi')).toBe('SG');
-  });
-  it('takes one letter per person for pairs', () => {
-    expect(initials('Alaz Sengul & Martin Hunt')).toBe('AM');
-  });
-  it('handles single and empty names', () => {
-    expect(initials('Cher')).toBe('C');
-    expect(initials('  ')).toBe('');
   });
 });

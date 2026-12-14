@@ -10,7 +10,7 @@
  * attributes, native selects, and a real method/action.
  */
 import * as React from 'react';
-import { ArrowRight } from 'lucide-react';
+import Arrow from '@/components/Arrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -53,7 +53,7 @@ const EMPTY: Required<SignupFields> = {
 };
 
 const field =
-  'h-12 rounded-xl border-0 bg-background px-4 text-base shadow-[inset_0_0_0_1px_transparent] transition-[box-shadow,background-color] md:text-[0.95rem] placeholder:text-muted-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/35 aria-invalid:ring-[3px] aria-invalid:ring-destructive/25';
+  'h-12 rounded-xl border-0 bg-surface px-4 text-base shadow-[inset_0_0_0_1px_transparent] transition-[box-shadow,background-color] hover:bg-surface-2 focus-visible:bg-background md:text-[0.95rem] placeholder:text-muted-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/35 aria-invalid:ring-[3px] aria-invalid:ring-destructive/25';
 
 export default function JoinForm({ action, email, schools, cities, initialMaxYear }: Props) {
   const [hydrated, setHydrated] = React.useState(false);
@@ -139,10 +139,10 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
         ref={successRef}
         tabIndex={-1}
         role="status"
-        className="flex flex-col items-center px-2 py-10 text-center outline-none sm:py-16"
+        className="flex flex-col items-start py-4 outline-none"
       >
-        <span className="join-check relative isolate grid size-20 place-items-center rounded-full bg-columbia text-columbia-ink">
-          <svg viewBox="0 0 24 24" className="size-9" fill="none" aria-hidden="true">
+        <span className="join-check relative isolate grid size-14 place-items-center rounded-full bg-columbia text-columbia-ink">
+          <svg viewBox="0 0 24 24" className="size-7" fill="none" aria-hidden="true">
             <path
               d="M5 12.5l4.5 4.5L19 7.5"
               stroke="currentColor"
@@ -154,7 +154,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
             />
           </svg>
         </span>
-        <h3 className="display mt-8 text-4xl sm:text-5xl">
+        <h3 className="display t-2 mt-8">
           You're <span className="accent">in.</span>
         </h3>
         <p className="mt-4 max-w-sm text-lg leading-relaxed text-muted-foreground">
@@ -171,7 +171,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
             .
           </p>
         )}
-        <Button type="button" variant="ghost" onClick={reset} className="mt-8 h-11 rounded-full px-5 hover:bg-background">
+        <Button type="button" variant="ghost" onClick={reset} className="mt-8 h-11 rounded-full px-5 hover:bg-surface">
           Edit my details
         </Button>
         <style>{CHECK_CSS}</style>
@@ -377,17 +377,17 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
         {err('building')}
       </div>
 
-      <div className="flex flex-col items-stretch gap-3 pt-2 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
-        <p role="status" aria-live="polite" className="order-2 min-h-5 px-1 text-sm text-muted-foreground sm:order-1">
+      <div className="flex flex-col items-start gap-3 pt-4 sm:col-span-2 sm:flex-row sm:items-center sm:gap-6">
+        <p role="status" aria-live="polite" className="order-2 min-h-5 px-1 text-sm text-muted-foreground">
           {status}
         </p>
         <Button
           type="submit"
           disabled={sending}
-          className="group order-1 h-13 rounded-full px-7 text-[0.95rem] shadow-[var(--shadow-soft)] transition-[transform,background-color] duration-200 active:scale-[0.98] sm:order-2"
+          className="group order-1 h-12 rounded-full pl-6 pr-5 text-[0.95rem] shadow-[var(--shadow-soft)] transition-[transform,background-color] duration-200 hover:bg-primary/88 active:scale-[0.97]"
         >
           Join
-          <ArrowRight className="transition-transform duration-300 ease-[var(--ease-out-soft)] group-hover:translate-x-0.5" />
+          <Arrow className="transition-transform duration-300 ease-[var(--ease-out-soft)] group-hover:translate-x-0.5" />
         </Button>
       </div>
     </form>

@@ -14,37 +14,59 @@ and what we take from each:
   floating as the hero; huge confident wordmarks. Restraint is the luxury.
 - **vanschneider.com/blog** — big editorial display type. Typography is the
   decoration.
-- **baothiento.com** — warm off-white ground; soft, rounded, *filled* cards
-  with no borders; small centered labels; calm.
-- **agentiquette.dev** — a centered pill segmented nav; an arc of colorful
-  rounded tiles as a playful hero; list rows of icon tile + title + subtitle +
-  chevron, separated by space, not lines.
+- **baothiento.com** — warm off-white ground; calm; small labels.
+- **afterimage.id, linear.app, stripe.com** — the bar for craft. Quiet and
+  serious; type and spacing do the work, and nothing is on a page that the
+  page does not need.
+
+## Every page is a document
+
+Below the home hero, every page is one column of text on one vertical axis:
+a small label on the left (`.label`, about a quarter of the width), the text
+on the right, and a lot of space between rows. `src/components/Doc.tsx` is the
+whole kit: `Doc` (the page), `Title` (label + h1 + one line), `Row` (label +
+text), `Say` (the large statement paragraph), `Note` (muted supporting text),
+`Items` (short name + line pairs), `People` (name, then role, org and class),
+`More` (a text link with an arrow). The one pill button is `Cta`, at most one
+per page.
+
+- **Say it, don't decorate it.** A page is a headline, a few paragraphs and
+  the lists the facts need. No card grids, icon tiles, logo walls, carousels,
+  maps or dark feature panels. Bao, Dec 2026, on the previous card-and-tile
+  version: "why is there multiple things on multiple pages? … about page to
+  have aura … should just be a paragraph or sth clean". The About page is the
+  model: a headline and three paragraphs, then who runs it, partners, where.
+- **Lists are text.** People, partners, companies and areas are written out,
+  in a list or a sentence (`listPhrase`), never as tiles or avatars.
+- **Two display sizes**, `.t-1` (page headlines) and `.t-2` (numbers and the
+  footer line), plus `.say` for statements. Do not add a third.
+- **Numbers are the one flourish**: the home stats count up once, the
+  fellowship's cohort sits in `.t-2`.
 
 ## Hard rules
 
 - **No lines.** No hairlines, rules, dividers, borders, outlines, fluting, or
   table grids. Separate things with space, fill, and radius. (`--border` is
   transparent on purpose.) Focus rings are the one exception.
-- **Fills, not frames.** The only container is a soft rounded surface:
-  `.surface` / `bg-surface` (radius ~1.75rem), `bg-surface-2` for inset/hover,
-  `bg-ink` for the rare dark card. Floating objects get `shadow-[var(--shadow-float)]`;
-  quiet chips get `shadow-[var(--shadow-soft)]`.
-- **Generous space.** Sections breathe: `py-28 sm:py-40` is normal. When in
-  doubt, add space and remove an element.
+- **Fills, not frames.** Where a fill is needed (form fields, the mobile
+  menu), it is a soft rounded `bg-surface`, `bg-surface-2` on hover. Most of
+  the site needs none.
+- **Generous space.** Rows sit `gap-24 sm:gap-36` apart. When in doubt, add
+  space and remove an element.
 - **One typeface: Allo. No exceptions.** ([allo.joshpuckett.me](https://allo.joshpuckett.me), OFL, npm `allo-font`; variable weight, roundness, optical size.) No serif, no mono, no italics, no
   uppercase tracked labels. Hierarchy comes from size, weight (400/500), and
-  color only. Display with `.display` (weight 500, tight tracking). An accent
-  phrase in a headline is the same face in a quieter color: `<span class="accent">`.
-  Small labels with `.label` (13px, 500, muted, sentence case). Body in
-  `text-muted-foreground`, `text-lg` for ledes.
-- **Centered compositions** for openers (`SectionIntro`), asymmetric grids
-  inside sections when content needs it.
-- **Color is rare.** Warm white ground, near-black ink. Columbia blue
-  (`bg-columbia`, `text-columbia-deep`, `bg-columbia-ink`) is the accent; tile
-  art may use a small harmonious palette of soft gradients.
-- **Motion is soft.** `data-reveal` on blocks (fade + rise + blur-in), stagger
-  with `style="--reveal-delay: 80ms"`; `animate-rise` for hero entrances;
-  ease `--ease-out-soft`; hover lifts of 2–4px. Everything respects
+  color only. Display with `.display` (weight 520, ROND 55, tight tracking,
+  `--heading` navy-black). An accent phrase is the same face in the slate-blue
+  `--accent-ink`: `<Accented text accent />` or `<span class="accent">`. Labels
+  with `.label` (14px, 500, muted, sentence case).
+- **Left-aligned, one axis.** Text starts at the same x on every page
+  (`Doc`'s label column). Only the home hero is centered.
+- **Color is rare.** Warm white ground, navy-black headings, slate-blue
+  accent: the hero's palette carried down the page. Columbia blue
+  (`bg-columbia`) only for small marks such as the join check.
+- **Motion is soft.** Each `Row` reveals on scroll (fade + rise + blur-in);
+  `Title` enters with `animate-rise`; links draw their underline in
+  (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects
   `prefers-reduced-motion`; content is visible with no JS.
 - No emoji, no stock photos, no gradient-wash backgrounds, no fake data.
 - Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text, ≥44px targets,
@@ -57,7 +79,7 @@ and what we take from each:
   for animation, three.js for the home hero world (`src/components/walk/`).
 - Server components by default; `'use client'` only for interactivity.
 - Shared: `src/app/layout.tsx` (fixed header with pill nav, footer, reveal),
-  `src/components/SectionIntro.tsx`, `src/components/Logo.tsx`,
-  `src/components/site/*`, `src/lib/palette.ts` (the one tile palette).
+  `src/components/Doc.tsx`, `Cta.tsx`, `Arrow.tsx`, `Accented.tsx`,
+  `Logo.tsx`, `src/components/site/*`.
 - Copy comes from `src/data/site.ts`. Arithmetic (formatting, projection, URL
   building) lives in `src/lib/*.ts` with a `*.test.ts` beside it.

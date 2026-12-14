@@ -46,13 +46,21 @@ per page.
 
 ## The mark
 
-The logo is **∈**, "is an element of": Columbia in Tech in one glyph. Its
-curve is the C of Columbia; the bar through it, in `--columbia-bright`, is the
-"in". The bar runs the full width of the arms: that is what makes it ∈ and
-not an E. `src/components/Logo.tsx` holds the geometry (`Mark`, `Logo`);
-`public/favicon.svg`, `public/favicon.ico` and `src/app/apple-icon.png` are the
-same drawing on a navy tile. The footer spells it out once, across the full
-width: "Columbia ∈ Tech", and the bar draws in when it arrives.
+The logo is **∈**, "is an element of": Columbia in Tech in one glyph. The
+curve is Allo's own C (Regular, ROND 55, display optical size), the same C
+that starts "Columbia", so mark and wordmark are one family. The bar inside
+it, in `--columbia-bright`, is the element, the "in": it floats free of the
+bowl (an element held by the set, not part of it), runs to the C's tips, and
+takes Allo's terminal rounding. An earlier monoline drawing read as a stock
+icon, and once the site went to one weight it looked bolder than the type.
+
+`src/components/Logo.tsx` holds the geometry in font units, cut from
+`AlloVariable` at wght 400; at `h-[0.752em]` the mark is exactly cap height
+plus overshoot, so it can sit in a line of type. The favicon
+(`public/favicon.svg`, `favicon.ico`) and `src/app/apple-icon.png` use the
+wght 500 cut on a navy tile, heavier for 16px. The footer spells the name out
+once, full width: "Columbia ∈ Tech", and the bar slides into the C as it
+arrives.
 
 ## Craft details
 

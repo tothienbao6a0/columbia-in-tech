@@ -339,15 +339,16 @@ body::before {
   }
 }
 
-/* The mark's bar slides in when the footer's sign-off arrives. */
+/* The mark's bar, the "in", slides into the C when the footer's sign-off arrives. */
 .js [data-reveal] .mark-bar {
-  stroke-dasharray: 16;
-  stroke-dashoffset: 16;
-  transition: stroke-dashoffset 1400ms var(--ease-out-soft) 350ms;
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 1400ms var(--ease-out-soft) 350ms;
 }
 .js [data-reveal].is-in .mark-bar,
 .js:not(.reveal-ready) [data-reveal] .mark-bar {
-  stroke-dashoffset: 0;
+  transform: none;
 }
 
 /* Scroll reveal: progressive. Content is visible without JS. */

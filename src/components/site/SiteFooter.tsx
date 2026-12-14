@@ -33,10 +33,10 @@ export default function SiteFooter() {
       <div className="mt-28 [container-type:inline-size] sm:mt-40" data-reveal>
         <p
           aria-hidden="true"
-          className="display flex items-center justify-between whitespace-nowrap text-[15.2cqi] leading-[0.8] tracking-[-0.055em]"
+          className="display flex items-baseline justify-between whitespace-nowrap text-[15.2cqi] leading-[0.8] tracking-[-0.055em]"
         >
           <span>Columbia</span>
-          <Mark weight={1.35} className="size-[0.72em] translate-y-[0.02em]" />
+          <Mark className="translate-y-[0.0122em]" />
           <span>Tech</span>
         </p>
       </div>

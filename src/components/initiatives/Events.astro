@@ -1,0 +1,108 @@
+---
+import SectionHead from '../SectionHead.astro';
+import { eventFormats } from '../../data/site';
+import { pad2 } from '../../lib/initiatives';
+---
+
+<section id="events" class="section night events" aria-labelledby="events-title">
+  <div class="container">
+    <SectionHead index="04" label="Events" title="Small tables. Long nights. Annual traditions." id="events-title" />
+
+    <ol class="formats">
+      {
+        eventFormats.map((f, i) => (
+          <li data-reveal style={`--reveal-delay: ${i * 60}ms`}>
+            <span class="mono n">{pad2(i + 1)}</span>
+            <h3 class="name">{f.name}</h3>
+            <p class="body">{f.body}</p>
+            <span class="mono tag">{f.meta}</span>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="note" data-reveal>
+      <p>Invitations go to members first.</p>
+      <a class="btn" href="/membership#join">Become a member <span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<style>
+  .events {
+    scroll-margin-top: 4rem;
+  }
+  .container {
+    display: grid;
+    gap: clamp(2.5rem, 2rem + 3vw, 4.5rem);
+  }
+  .container > :global(.section-head) {
+    margin-bottom: 0;
+  }
+  .formats {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--night-ink);
+  }
+  .formats li {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    grid-template-areas: 'n name' 'n tag' 'n body';
+    gap: 0.5rem 1rem;
+    padding: 1.5rem 0;
+    border-bottom: 1px solid var(--night-rule);
+  }
+  @media (min-width: 900px) {
+    .formats li {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) minmax(0, 6fr) minmax(0, 2fr);
+      grid-template-areas: 'n name body tag';
+      gap: var(--gutter);
+      align-items: baseline;
+      padding: 2rem 0;
+    }
+  }
+  .n {
+    grid-area: n;
+    font-size: var(--step--1);
+    color: var(--blue);
+  }
+  .name {
+    grid-area: name;
+    font-size: var(--step-2);
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .body {
+    grid-area: body;
+    color: var(--night-ink-2);
+    max-width: 52ch;
+  }
+  .tag {
+    grid-area: tag;
+    justify-self: start;
+    font-size: var(--step--1);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--night-ink);
+    border: 1px solid var(--night-rule);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.55rem;
+  }
+  @media (min-width: 900px) {
+    .tag {
+      justify-self: end;
+    }
+  }
+  .note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+  .note p {
+    font-size: var(--step-1);
+    letter-spacing: -0.02em;
+  }
+</style>

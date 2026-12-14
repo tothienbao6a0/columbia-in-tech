@@ -1,0 +1,285 @@
+---
+/**
+ * The hero's signature visual: a colonnade drawn in hairlines. Columns rise on
+ * load (CSS only), then a single light sweeps across them; on fine pointers
+ * the light follows the cursor. Decorative: aria-hidden, no layout cost, no
+ * motion under prefers-reduced-motion.
+ */
+const COLUMNS = 14;
+const cols = Array.from({ length: COLUMNS }, (_, i) => i);
+---
+
+<div class="colonnade" aria-hidden="true" data-colonnade data-pending>
+  <div class="entablature">
+    <span class="cornice"></span>
+    <span class="frieze"></span>
+    <span class="architrave"></span>
+  </div>
+  <div class="row">
+    {
+      cols.map((i) => (
+        <div class="col" style={`--i: ${i}`}>
+          <span class="cap" />
+          <span class="shaft" />
+          <span class="base" />
+        </div>
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  import { approach, exitTarget, lightLevels, sweepPosition } from './colonnade';
+
+  const root = document.querySelector<HTMLElement>('[data-colonnade]');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  if (root && (reduce.matches || !('IntersectionObserver' in window))) {
+    root.removeAttribute('data-pending');
+  } else if (root) {
+    const cols = Array.from(root.querySelectorAll<HTMLElement>('.col'));
+    const host = root.closest<HTMLElement>('[data-colonnade-host]') ?? root;
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+    let width = 0;
+    let left = 0;
+    let radius = 120;
+    let centres: number[] = [];
+    let x = -1e4;
+    let target = -1e4;
+    let frame = 0;
+    let sweeping = true;
+
+    const measure = () => {
+      const rect = root.getBoundingClientRect();
+      width = rect.width;
+      left = rect.left;
+      radius = Math.max(90, width * 0.13);
+      centres = cols.map((c) => {
+        const r = c.getBoundingClientRect();
+        return r.width ? r.left - rect.left + r.width / 2 : -1e6;
+      });
+    };
+
+    const paint = (pos: number) => {
+      const levels = lightLevels(centres, pos, radius);
+      cols.forEach((c, i) => c.style.setProperty('--lit', String(levels[i])));
+    };
+
+    const follow = () => {
+      x = approach(x, target, 0.14);
+      paint(x);
+      frame = x === target ? 0 : requestAnimationFrame(follow);
+    };
+
+    const aim = (next: number) => {
+      target = next;
+      if (!frame && !sweeping) frame = requestAnimationFrame(follow);
+    };
+
+    measure();
+    new ResizeObserver(measure).observe(root);
+
+    // Columns rise when the colonnade first scrolls into view, then one light
+    // sweep passes across them for everyone, pointer or not.
+    const SWEEP_MS = 2200;
+    const sweep = () => {
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = (now - start) / SWEEP_MS;
+        x = sweepPosition(t, width, radius);
+        paint(x);
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          sweeping = false;
+          if (target > -1e4) aim(target);
+        }
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        root.removeAttribute('data-pending');
+        window.setTimeout(sweep, 800);
+      },
+      { threshold: 0.25 },
+    );
+    io.observe(root);
+
+    const isMouse = (e: PointerEvent) => finePointer.matches && e.pointerType === 'mouse';
+    host.addEventListener('pointermove', (e) => {
+      if (!isMouse(e)) return;
+      left = root.getBoundingClientRect().left;
+      aim(e.clientX - left);
+    });
+    // Leaving: the light exits through the nearer edge instead of lingering.
+    // Touch fires pointerleave after every tap, so it is filtered like move;
+    // a leave during the intro sweep just cancels the pending follow.
+    host.addEventListener('pointerleave', (e) => {
+      if (!isMouse(e)) return;
+      if (sweeping) target = -1e4;
+      else aim(exitTarget(x, width, radius));
+    });
+  }
+</script>
+
+<style>
+  .colonnade {
+    --gap: clamp(0.9rem, 0.4rem + 2.4vw, 3rem);
+    --flute: var(--ink);
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: clamp(10rem, 5rem + 18vw, 21rem);
+    color: var(--ink);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Entablature: cornice line, a triglyph frieze, and the architrave. */
+  .entablature {
+    display: grid;
+    animation: draw 1200ms var(--ease-out) both;
+  }
+  .cornice {
+    height: 1px;
+    background: var(--ink);
+  }
+  .frieze {
+    height: 0.9rem;
+    background-image: repeating-linear-gradient(
+      90deg,
+      currentColor 0 1px,
+      transparent 1px 4px,
+      currentColor 4px 5px,
+      transparent 5px 8px,
+      currentColor 8px 9px,
+      transparent 9px 56px
+    );
+    opacity: 0.32;
+  }
+  .architrave {
+    height: 0.55rem;
+    border-block: 1px solid var(--rule);
+    border-top-color: var(--ink);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--gap);
+    padding-inline: calc(var(--gap) / 2);
+  }
+  .col:nth-child(n + 7) {
+    display: none;
+  }
+  @media (min-width: 640px) {
+    .row {
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+    }
+    .col:nth-child(n + 7) {
+      display: grid;
+    }
+    .col:nth-child(n + 11) {
+      display: none;
+    }
+  }
+  @media (min-width: 1100px) {
+    .row {
+      grid-template-columns: repeat(14, minmax(0, 1fr));
+    }
+    .col:nth-child(n + 11) {
+      display: grid;
+    }
+  }
+
+  .col {
+    --lit: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    animation: rise 1100ms var(--ease-out) both;
+    animation-delay: calc(120ms + var(--i) * 45ms);
+  }
+
+  .cap,
+  .base {
+    position: relative;
+    margin-inline: -0.35rem;
+    border-block: 1px solid var(--ink);
+  }
+  .cap {
+    height: 0.55rem;
+    border-top-width: 2px;
+  }
+  .base {
+    height: 0.45rem;
+    border-bottom-width: 2px;
+  }
+
+  /* Shaft: fluting, shaded at the edges like a cylinder, lit from the pointer. */
+  .shaft {
+    position: relative;
+    margin-inline: 0.15rem;
+    border-inline: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
+    background-color: color-mix(in srgb, var(--blue) calc(var(--lit) * 70%), transparent);
+    transition: background-color 240ms var(--ease-out);
+  }
+  .shaft::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      90deg,
+      var(--flute) 0 1px,
+      transparent 1px 5px
+    );
+    opacity: calc(0.16 + var(--lit) * 0.6);
+    mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.35), #000 35%, #000 65%, rgb(0 0 0 / 0.35));
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.35),
+      #000 35%,
+      #000 65%,
+      rgb(0 0 0 / 0.35)
+    );
+  }
+
+  /* Held at the first frame until the script sees the colonnade. */
+  .colonnade[data-pending] .col,
+  .colonnade[data-pending] .entablature {
+    animation-play-state: paused;
+  }
+  :global(.no-js) .col,
+  :global(.no-js) .entablature {
+    animation: none;
+  }
+
+  @keyframes rise {
+    from {
+      clip-path: inset(100% 0 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  @keyframes draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .col,
+    .entablature {
+      animation: none;
+    }
+    .shaft {
+      transition: none;
+    }
+  }
+</style>

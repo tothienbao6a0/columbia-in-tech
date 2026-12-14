@@ -1,0 +1,19 @@
+---
+/** A name, linked to its profile when one exists. */
+interface Props {
+  name: string;
+  href?: string;
+}
+const { name, href } = Astro.props;
+---
+
+{
+  href ? (
+    <a href={href} class="link name" target="_blank" rel="noopener noreferrer">
+      {name}
+      <span class="visually-hidden"> (LinkedIn, opens in a new tab)</span>
+    </a>
+  ) : (
+    <span class="name">{name}</span>
+  )
+}

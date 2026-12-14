@@ -1,0 +1,346 @@
+---
+/**
+ * The night band: community stats that count up once on first view, then the
+ * member-company wordmarks in a seamless marquee. Final values are in the HTML,
+ * so no-JS and reduced-motion visitors read the real numbers.
+ */
+import { stats, memberCompanies } from '../../data/site';
+import { formatStat } from '../../lib/count';
+
+interface Props {
+  statsTitle: string;
+  companiesLabel: string;
+}
+const { statsTitle, companiesLabel } = Astro.props;
+const secondsPerItem = 3.2;
+---
+
+<section class="banner night" aria-labelledby="stats-title">
+  <div class="container">
+    <div class="head">
+      <h2 id="stats-title" class="eyebrow"><span class="idx">01</span><span>{statsTitle}</span></h2>
+    </div>
+
+    <dl class="stats" data-ticker-root>
+      {
+        stats.map((stat, i) => (
+          <div class="stat" data-reveal style={`--reveal-delay: ${i * 80}ms`}>
+            <dt class="label">{stat.label}</dt>
+            <dd class="num">
+              <span class="visually-hidden">{formatStat(stat)}</span>
+              <span aria-hidden="true" data-ticker={i}>
+                {formatStat(stat)}
+              </span>
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+
+    {
+      memberCompanies.length > 0 && (
+        <div class="companies">
+          <div class="companies-head">
+            <h2 id="companies-title" class="eyebrow">
+              <span class="idx">02</span>
+              <span>{companiesLabel}</span>
+            </h2>
+            <button type="button" class="toggle mono" data-marquee-toggle>
+              Pause
+            </button>
+          </div>
+          <div
+            class="marquee"
+            data-marquee
+            style={`--duration: ${memberCompanies.length * secondsPerItem}s`}
+          >
+            <div class="track">
+              <ul class="group" aria-labelledby="companies-title">
+                {memberCompanies.map((name) => (
+                  <li>
+                    <span class="word">{name}</span>
+                    <span class="sep" aria-hidden="true" />
+                  </li>
+                ))}
+              </ul>
+              <ul class="group" aria-hidden="true">
+                {memberCompanies.map((name) => (
+                  <li>
+                    <span class="word">{name}</span>
+                    <span class="sep" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )
+    }
+  </div>
+  <div class="flute edge" aria-hidden="true"></div>
+</section>
+
+<script>
+  import { stats } from '../../data/site';
+  import { shouldCountUp, tickerFrame } from '../../lib/count';
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Count-up ticker.
+  const root = document.querySelector<HTMLElement>('[data-ticker-root]');
+  const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-ticker]'));
+  if (
+    root &&
+    nodes.length &&
+    !reduce &&
+    'IntersectionObserver' in window &&
+    shouldCountUp(root.getBoundingClientRect().top, window.innerHeight)
+  ) {
+    const DURATION = 1800;
+    const STAGGER = 120;
+    const set = (t: number) =>
+      nodes.forEach((el, i) => {
+        const stat = stats[Number(el.dataset.ticker)];
+        if (stat) el.textContent = tickerFrame(stat, t - (i * STAGGER) / DURATION);
+      });
+
+    set(0);
+
+    const run = () => {
+      const start = performance.now();
+      const total = DURATION + STAGGER * (nodes.length - 1);
+      const step = (now: number) => {
+        const elapsed = now - start;
+        set(elapsed / DURATION);
+        if (elapsed < total) requestAnimationFrame(step);
+        else set(Infinity);
+      };
+      requestAnimationFrame(step);
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          run();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    io.observe(root);
+  }
+
+  // Marquee pause control (hover and focus also pause it, in CSS).
+  const marquee = document.querySelector<HTMLElement>('[data-marquee]');
+  const toggle = document.querySelector<HTMLButtonElement>('[data-marquee-toggle]');
+  if (marquee && toggle) {
+    toggle.addEventListener('click', () => {
+      // The label names the action, so no aria-pressed: "Play, pressed" would
+      // announce the opposite of the marquee's state.
+      const paused = !marquee.hasAttribute('data-paused');
+      toggle.textContent = paused ? 'Play' : 'Pause';
+      marquee.toggleAttribute('data-paused', paused);
+    });
+  }
+</script>
+
+<style>
+  .banner {
+    position: relative;
+    padding-block: clamp(3.5rem, 2.5rem + 4vw, 6.5rem) clamp(3rem, 2rem + 4vw, 5.5rem);
+    overflow: hidden;
+  }
+
+  .head {
+    margin-bottom: clamp(2rem, 1.5rem + 2vw, 3.5rem);
+  }
+  h2.eyebrow {
+    margin: 0;
+  }
+
+  /* ---------- Stats ---------- */
+  .stats {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    border-top: 1px solid var(--night-rule);
+  }
+  @media (min-width: 560px) {
+    .stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1000px) {
+    .stats {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .stat {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.5rem 0 1.75rem;
+    border-bottom: 1px solid var(--night-rule);
+  }
+  @media (min-width: 560px) {
+    .stat {
+      padding-inline: 0 1.5rem;
+    }
+    .stat:nth-child(2n) {
+      padding-left: 1.5rem;
+      border-left: 1px solid var(--night-rule);
+    }
+  }
+  @media (min-width: 1000px) {
+    .stat {
+      padding: 2rem 1.5rem 2.25rem;
+      border-bottom: 0;
+    }
+    .stat:first-child {
+      padding-left: 0;
+    }
+    .stat + .stat {
+      border-left: 1px solid var(--night-rule);
+    }
+  }
+
+  .num {
+    order: -1;
+    margin: 0;
+    font-size: clamp(2.5rem, 20cqi, 5.6rem);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--night-ink);
+  }
+  .label {
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+    color: var(--night-ink-2);
+    max-width: 26ch;
+  }
+
+  /* ---------- Companies marquee ---------- */
+  .companies {
+    margin-top: clamp(3rem, 2rem + 4vw, 5.5rem);
+  }
+  .companies-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .toggle {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 0.25rem;
+    background: none;
+    border: 0;
+    color: var(--night-ink-2);
+    font-size: var(--step--1);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: color 160ms var(--ease-out);
+  }
+  .toggle:hover {
+    color: var(--night-ink);
+  }
+  :global(.no-js) .toggle {
+    display: none;
+  }
+
+  .marquee {
+    overflow: hidden;
+    padding-block: 1.5rem;
+    border-block: 1px solid var(--night-rule);
+    mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  }
+  .track {
+    display: flex;
+    width: max-content;
+    animation: marquee var(--duration, 60s) linear infinite;
+  }
+  .marquee:hover .track,
+  .marquee:focus-within .track,
+  .marquee[data-paused] .track {
+    animation-play-state: paused;
+  }
+
+  .group {
+    display: flex;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .group li {
+    display: flex;
+    align-items: center;
+  }
+  .word {
+    padding-inline: clamp(1.25rem, 0.8rem + 1.6vw, 2.25rem);
+    font-size: var(--step-2);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    white-space: nowrap;
+    color: var(--night-ink);
+  }
+  /* Separator: a tiny three-flute column, the logo's mark in miniature. */
+  .sep {
+    flex: none;
+    width: 9px;
+    height: 0.9rem;
+    background-image: repeating-linear-gradient(
+      90deg,
+      var(--blue) 0 1px,
+      transparent 1px 4px
+    );
+    opacity: 0.6;
+  }
+
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  .edge {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    color: var(--night-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .toggle {
+      display: none;
+    }
+    .marquee {
+      mask-image: none;
+      -webkit-mask-image: none;
+    }
+    .track {
+      animation: none;
+      width: auto;
+    }
+    .group {
+      flex-wrap: wrap;
+      flex-shrink: 1;
+      row-gap: 0.75rem;
+    }
+    .group[aria-hidden='true'] {
+      display: none;
+    }
+  }
+</style>

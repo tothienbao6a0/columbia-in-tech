@@ -1,0 +1,134 @@
+---
+import SectionHead from '../SectionHead.astro';
+import { grants, site } from '../../data/site';
+import { mailto, pad2, splitPledge } from '../../lib/initiatives';
+
+const pledge = splitPledge(grants.pledge);
+const href = mailto(site.email, 'CIT Grant proposal');
+---
+
+<section id="grants" class="section grants" aria-labelledby="grants-title">
+  <div class="container">
+    <SectionHead index="02" label="CIT Grants" title="Funding for what the community needs next." id="grants-title" />
+
+    <div class="pledge" data-reveal>
+      <p class="figure mono">{pledge.figure}</p>
+      <div class="pledge-copy">
+        <p class="eyebrow">Pledged {pledge.rest}</p>
+        <p class="lede">{grants.summary}</p>
+      </div>
+    </div>
+
+    <div class="split">
+      <h3 class="eyebrow side">Priority areas</h3>
+      <ol class="areas" data-reveal>
+        {
+          grants.areas.map((a, i) => (
+            <li>
+              <span class="mono n">{pad2(i + 1)}</span>
+              <span class="a">{a}</span>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+
+    <div class="split">
+      <h3 class="eyebrow side">How to apply</h3>
+      <div class="apply" data-reveal>
+        <p>{grants.howToApply}</p>
+        <a class="btn btn--ghost" href={href}>
+          Send a proposal <span class="arrow" aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .grants {
+    scroll-margin-top: 4rem;
+    border-top: 1px solid var(--rule);
+  }
+  .container {
+    display: grid;
+    gap: clamp(2.5rem, 2rem + 3vw, 4.5rem);
+  }
+  .container > :global(.section-head) {
+    margin-bottom: 0;
+  }
+  .pledge {
+    display: grid;
+    gap: 1.5rem;
+    border-top: 1px solid var(--rule-strong);
+    padding-top: 1.25rem;
+  }
+  @media (min-width: 900px) {
+    .pledge {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: var(--gutter);
+      align-items: end;
+    }
+  }
+  .figure {
+    font-size: clamp(2.6rem, 0.8rem + 9vw, 8.2rem);
+    line-height: 0.9;
+    letter-spacing: -0.06em;
+    color: var(--blue-deep);
+    white-space: nowrap;
+  }
+  .pledge-copy {
+    display: grid;
+    gap: 1rem;
+  }
+  .split {
+    display: grid;
+    gap: 1.25rem;
+  }
+  @media (min-width: 900px) {
+    .split {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: var(--gutter);
+    }
+  }
+  .side {
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    line-height: 1.55;
+    align-self: start;
+  }
+  .areas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    border-top: 1px solid var(--rule);
+    column-gap: var(--gutter);
+  }
+  .areas li {
+    display: flex;
+    gap: 0.9rem;
+    align-items: baseline;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .n {
+    font-size: var(--step--1);
+    color: var(--ink-3);
+  }
+  .a {
+    font-size: var(--step-1);
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+  .apply {
+    display: grid;
+    gap: 1.5rem;
+    justify-items: start;
+  }
+  .apply p {
+    max-width: 58ch;
+    color: var(--ink-2);
+  }
+</style>

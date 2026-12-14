@@ -1,0 +1,14 @@
+# Docs index
+
+| I want to… | Go to |
+| --- | --- |
+| change copy, numbers, people, links | `src/data/site.ts` |
+| change the look (color, type, spacing, motion) | `docs/design.md`, then `src/styles/global.css` |
+| change the header, footer, or page `<head>` | `src/layouts/Base.astro` |
+| add or edit a page | `src/pages/*.astro` (use `Base` and `SectionHead`) |
+| change what agents read (`/llms.txt`, `/site.json`, `/robots.txt`) | `src/lib/agent.ts` and its test |
+| add formatting or computed values | `src/lib/*.ts` with a `*.test.ts` beside it |
+| know the rules before working here as an agent | `AGENTS.md` |
+| run, test, or build locally | `README.md` |
+| see what CI runs | `.github/workflows/ci.yml` |
+| see what is still waiting on the team | `README.md`, "Open items" |

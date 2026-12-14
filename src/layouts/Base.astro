@@ -1,0 +1,234 @@
+---
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import { site, nav } from '../data/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title, description = site.description } = Astro.props;
+const pageTitle = title ? `${title} — ${site.name}` : `${site.name} — ${site.tagline}`;
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const canonical = new URL(Astro.url.pathname, site.url).href;
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#f5f4ef" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Columbia in Tech for agents" />
+    <link rel="alternate" type="application/json" href="/site.json" title="Columbia in Tech data" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap"
+    />
+    <script is:inline>
+      document.documentElement.classList.remove('no-js');
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container bar">
+        <a href="/" class="home" aria-label={`${site.name} home`}><Logo /></a>
+        <nav aria-label="Primary">
+          <ul>
+            {
+              nav.map((item) => (
+                <li>
+                  <a
+                    href={item.href}
+                    aria-current={path.startsWith(item.href) ? 'page' : undefined}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+        <a href="/membership#join" class="btn join">Join</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <footer class="site-footer night">
+      <div class="container">
+        <div class="top">
+          <div class="brand">
+            <Logo />
+            <p class="muted">{site.tagline}</p>
+          </div>
+          <nav aria-label="Footer" class="cols">
+            <ul>
+              <li><a href="/membership" class="link">Membership</a></li>
+              <li><a href="/membership#join" class="link">Join</a></li>
+            </ul>
+            <ul>
+              <li><a href="/initiatives#fellowship" class="link">Hsing Fellowship</a></li>
+              <li><a href="/initiatives#grants" class="link">CIT Grants</a></li>
+              <li><a href="/initiatives#events" class="link">Events</a></li>
+            </ul>
+            <ul>
+              <li><a href="/about" class="link">About</a></li>
+              <li><a href={`mailto:${site.email}`} class="link">{site.email}</a></li>
+              <li><a href="/llms.txt" class="link mono">llms.txt</a></li>
+            </ul>
+          </nav>
+        </div>
+        <div class="flute" aria-hidden="true"></div>
+        <div class="bottom">
+          <p class="muted small">{site.disclaimer}</p>
+          <p class="muted small mono">© {year} · Est. {site.founded}</p>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      import { initReveal } from '../scripts/reveal';
+      initReveal();
+    </script>
+  </body>
+</html>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: color-mix(in srgb, var(--paper) 86%, transparent);
+    backdrop-filter: saturate(140%) blur(14px);
+    -webkit-backdrop-filter: saturate(140%) blur(14px);
+    border-bottom: 1px solid var(--rule);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    min-height: 4rem;
+  }
+  .home {
+    text-decoration: none;
+    margin-right: auto;
+  }
+  nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .site-header nav ul {
+    display: flex;
+    gap: clamp(0.9rem, 0.5rem + 1.5vw, 2rem);
+  }
+  .site-header nav a {
+    text-decoration: none;
+    font-size: 0.95rem;
+    color: var(--ink-2);
+    padding-block: 0.75rem;
+    transition: color 160ms var(--ease-out);
+  }
+  .site-header nav a:hover,
+  .site-header nav a[aria-current='page'] {
+    color: var(--ink);
+  }
+  .site-header nav a[aria-current='page'] {
+    text-decoration: underline;
+    text-underline-offset: 0.4em;
+    text-decoration-thickness: 1px;
+  }
+  .join {
+    min-height: 2.5rem;
+    padding: 0.6rem 1.1rem;
+    font-size: 0.95rem;
+  }
+  @media (max-width: 640px) {
+    .bar {
+      flex-wrap: wrap;
+      gap: 0 1rem;
+      padding-top: 0.6rem;
+    }
+    .site-header nav {
+      order: 3;
+      flex-basis: 100%;
+    }
+    .site-header nav ul {
+      justify-content: space-between;
+    }
+    .site-header nav a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
+      padding-block: 0;
+      font-size: 0.92rem;
+    }
+  }
+
+  .site-footer {
+    padding-block: clamp(3.5rem, 2rem + 5vw, 6rem) 2rem;
+  }
+  .site-footer .top {
+    display: grid;
+    gap: 2.5rem;
+    margin-bottom: 3rem;
+  }
+  @media (min-width: 900px) {
+    .site-footer .top {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+  }
+  .brand {
+    display: grid;
+    gap: 1rem;
+    max-width: 32ch;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 1.5rem;
+  }
+  .cols ul {
+    display: grid;
+    gap: 0.6rem;
+    align-content: start;
+  }
+  .cols a {
+    text-decoration-color: transparent;
+    color: var(--night-ink);
+    overflow-wrap: anywhere;
+  }
+  .bottom {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 1.5rem;
+  }
+  .small {
+    font-size: var(--step--1);
+    max-width: 60ch;
+  }
+</style>

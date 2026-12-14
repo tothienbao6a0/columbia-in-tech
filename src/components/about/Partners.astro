@@ -1,0 +1,95 @@
+---
+/** Typographic partner wall: the short name set large, the full name in mono. */
+interface Props {
+  partners: { name: string; short: string }[];
+  email: string;
+}
+const { partners, email } = Astro.props;
+---
+
+<div class="partners">
+  <ul class="wall" data-reveal>
+    {
+      partners.map((p) => (
+        <li class="cell">
+          <span class="short" aria-hidden={p.short !== p.name ? 'true' : undefined}>
+            {p.short}
+          </span>
+          {p.short !== p.name && <span class="full mono">{p.name}</span>}
+        </li>
+      ))
+    }
+  </ul>
+  <p class="cta" data-reveal style="--reveal-delay: 80ms">
+    <span class="eyebrow">Partner with us</span>
+    <a class="link mail" href={`mailto:${email}?subject=Partnering%20with%20Columbia%20in%20Tech`}>
+      {email}
+    </a>
+  </p>
+</div>
+
+<style>
+  .partners {
+    display: grid;
+    gap: clamp(2rem, 1.5rem + 2vw, 3rem);
+  }
+  .wall {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--rule-strong);
+  }
+  @media (min-width: 900px) {
+    .wall {
+      grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+    }
+  }
+  .cell {
+    display: grid;
+    align-content: space-between;
+    gap: 2.5rem;
+    min-height: clamp(9rem, 7rem + 6vw, 13rem);
+    padding: 1.25rem 1.25rem 1.25rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .cell:not(:first-child) {
+    padding-left: 1.25rem;
+    border-left: 1px solid var(--rule);
+  }
+  @media (max-width: 899px) {
+    .cell:nth-child(odd) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    .cell:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  .short {
+    font-size: var(--step-3);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 0.95;
+  }
+  .full {
+    font-size: var(--step--1);
+    color: var(--ink-3);
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    max-width: 22ch;
+  }
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    align-items: baseline;
+  }
+  .mail {
+    font-size: var(--step-1);
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    padding-block: 0.6rem;
+  }
+</style>

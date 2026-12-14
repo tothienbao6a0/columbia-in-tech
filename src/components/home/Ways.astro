@@ -1,0 +1,154 @@
+---
+/** "What CIT is": three numbered columns, each the whole way into a section. */
+import SectionHead from '../SectionHead.astro';
+import { site, membership, fellowship, about } from '../../data/site';
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+
+const ways = [
+  {
+    label: 'Membership',
+    href: '/membership',
+    meta: membership.eligible.map((e) => e.code).join(' · '),
+    body: membership.intro,
+  },
+  {
+    label: 'Initiatives',
+    href: '/initiatives',
+    meta: fellowship.name,
+    body: fellowship.summary,
+  },
+  {
+    label: 'About',
+    href: '/about',
+    meta: `Est. ${site.founded}`,
+    body: about.mission.headline,
+  },
+];
+---
+
+<section class="section ways" aria-labelledby="ways-title">
+  <div class="container">
+    <SectionHead index="03" label="What CIT is" title={title} id="ways-title" />
+
+    <ol class="grid">
+      {
+        ways.map((way, i) => (
+          <li data-reveal style={`--reveal-delay: ${i * 90}ms`}>
+            <a href={way.href} class="way">
+              <span class="flute" aria-hidden="true" />
+              <span class="top mono">
+                <span class="idx">{String(i + 1).padStart(2, '0')}</span>
+                <span class="meta">{way.meta}</span>
+              </span>
+              <h3 class="name">
+                {way.label}
+                <span class="arrow" aria-hidden="true">
+                  →
+                </span>
+              </h3>
+              <p class="body">{way.body}</p>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</section>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--ink);
+  }
+  @media (min-width: 900px) {
+    .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    li + li .way {
+      border-left: 1px solid var(--rule);
+    }
+  }
+
+  .way {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    height: 100%;
+    padding: 1.5rem 0 2.25rem;
+    border-bottom: 1px solid var(--rule);
+    text-decoration: none;
+    color: inherit;
+  }
+  @media (min-width: 900px) {
+    .way {
+      padding: 1.75rem clamp(1.25rem, 0.5rem + 1.5vw, 2.25rem) 2.5rem;
+      border-bottom: 0;
+    }
+    li:first-child .way {
+      padding-left: 0;
+    }
+  }
+
+  .way .flute {
+    display: block;
+    opacity: 0.14;
+    transform-origin: left;
+    transition: opacity 240ms var(--ease-out);
+  }
+
+  .top {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: var(--step--1);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .idx {
+    color: var(--ink);
+  }
+
+  .name {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.75rem;
+    font-size: var(--step-3);
+  }
+  .arrow {
+    font-size: var(--step-1);
+    color: var(--ink-3);
+    transition:
+      transform 220ms var(--ease-out),
+      color 220ms var(--ease-out);
+  }
+
+  .body {
+    color: var(--ink-2);
+    max-width: 40ch;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .way:hover .flute {
+      opacity: 0.5;
+    }
+    .way:hover .arrow {
+      transform: translateX(4px);
+      color: var(--blue-deep);
+    }
+  }
+  .way:focus-visible {
+    outline-offset: 6px;
+  }
+</style>

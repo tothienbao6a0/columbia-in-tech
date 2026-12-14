@@ -1,0 +1,450 @@
+---
+/**
+ * The one sign-up flow. Posts to `signup.action` when set; otherwise composes
+ * an email to the team. Without JS the form still submits natively (to the
+ * endpoint, or as a text/plain mailto form).
+ */
+import SectionHead from '../SectionHead.astro';
+import { signup, site, membership } from '../../data/site';
+import { CLASS_YEAR_LOOKAHEAD, MIN_CLASS_YEAR } from '../../lib/signup';
+
+const maxYear = new Date().getFullYear() + CLASS_YEAR_LOOKAHEAD;
+const action =
+  signup.action ?? `mailto:${site.email}?subject=${encodeURIComponent('Join Columbia in Tech')}`;
+const enctype = signup.action ? undefined : 'text/plain';
+---
+
+<section class="night join" id="join" aria-labelledby="join-title">
+  <div class="container section">
+    <SectionHead
+      index="03"
+      label="Join"
+      title="One form. Then you're in."
+      id="join-title"
+      lede={membership.note}
+    />
+
+    <div class="layout">
+      <div class="aside" data-reveal>
+        <p class="muted">
+          Two minutes. We use this to send the monthly letter and invite you to events in your city.
+          Nothing is shared outside the organizing team.
+        </p>
+        <p class="muted small mono">
+          Prefer email? <a class="link" href={`mailto:${site.email}`}>{site.email}</a>
+        </p>
+      </div>
+
+      <div class="panel" data-reveal style="--reveal-delay: 80ms">
+        <form
+          class="form"
+          id="join-form"
+          method="post"
+          action={action}
+          enctype={enctype}
+          data-action={signup.action ?? ''}
+          data-email={site.email}
+          data-schools={JSON.stringify(signup.schools)}
+          data-cities={JSON.stringify(signup.cities)}
+        >
+          <div class="field wide">
+            <label for="f-name">Full name</label>
+            <input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="e-name" />
+            <p class="error" id="e-name" hidden></p>
+          </div>
+
+          <div class="field wide">
+            <label for="f-email">Email</label>
+            <input
+              id="f-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              inputmode="email"
+              spellcheck="false"
+              required
+              aria-describedby="e-email"
+            />
+            <p class="error" id="e-email" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="f-school">School</label>
+            <div class="select">
+              <select id="f-school" name="school" required aria-describedby="e-school">
+                <option value="" selected disabled>Choose one</option>
+                {signup.schools.map((s) => <option value={s}>{s}</option>)}
+              </select>
+            </div>
+            <p class="error" id="e-school" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="f-year">Class year</label>
+            <input
+              id="f-year"
+              name="classYear"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              pattern="[0-9]{4}"
+              maxlength="4"
+              placeholder="2014"
+              required
+              aria-describedby="h-year e-year"
+            />
+            <p class="hint" id="h-year">{MIN_CLASS_YEAR} to {maxYear}</p>
+            <p class="error" id="e-year" hidden></p>
+          </div>
+
+          <div class="field wide">
+            <label for="f-city">City</label>
+            <div class="select">
+              <select id="f-city" name="city" required aria-describedby="e-city">
+                <option value="" selected disabled>Choose one</option>
+                {signup.cities.map((c) => <option value={c}>{c}</option>)}
+              </select>
+            </div>
+            <p class="error" id="e-city" hidden></p>
+          </div>
+
+          <div class="field wide">
+            <label for="f-linkedin">LinkedIn <span class="opt">Optional</span></label>
+            <input
+              id="f-linkedin"
+              name="linkedin"
+              type="text"
+              inputmode="url"
+              autocomplete="url"
+              spellcheck="false"
+              placeholder="linkedin.com/in/…"
+              aria-describedby="e-linkedin"
+            />
+            <p class="error" id="e-linkedin" hidden></p>
+          </div>
+
+          <div class="field wide">
+            <label for="f-building">What you're building <span class="opt">Optional</span></label>
+            <textarea id="f-building" name="building" rows="3" maxlength="2000" aria-describedby="e-building"
+            ></textarea>
+            <p class="error" id="e-building" hidden></p>
+          </div>
+
+          <div class="actions wide">
+            <button type="submit" class="btn">Join Columbia in Tech <span class="arrow" aria-hidden="true">→</span></button>
+            <p class="status small" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+
+        <div class="success" id="join-success" tabindex="-1" hidden>
+          <p class="eyebrow">Received</p>
+          <h3 class="h2" data-success-title>You're in.</h3>
+          <p class="lede" data-success-body></p>
+          <p class="muted small" data-success-fallback hidden>
+            Nothing opened? Send your details to <a class="link" href={`mailto:${site.email}`}>{site.email}</a>.
+          </p>
+          <button type="button" class="btn btn--ghost" data-reset>Edit my details</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { buildMailto, validate, type FieldName, type SignupFields } from '../../lib/signup';
+
+  const form = document.getElementById('join-form') as HTMLFormElement | null;
+  const success = document.getElementById('join-success') as HTMLElement | null;
+
+  if (form && success) {
+    form.noValidate = true;
+    const { action, email } = form.dataset;
+    const schools = JSON.parse(form.dataset.schools ?? '[]') as string[];
+    const cities = JSON.parse(form.dataset.cities ?? '[]') as string[];
+    const status = form.querySelector<HTMLElement>('.status')!;
+    const touched = new Set<string>();
+
+    const read = (): SignupFields => {
+      const data = new FormData(form);
+      const get = (k: string) => String(data.get(k) ?? '');
+      return {
+        name: get('name'),
+        email: get('email'),
+        school: get('school'),
+        classYear: get('classYear'),
+        city: get('city'),
+        linkedin: get('linkedin'),
+        building: get('building'),
+      };
+    };
+
+    const errorsFor = () => validate(read(), { schools, cities });
+
+    const show = (name: FieldName, message: string | undefined) => {
+      const input = form.elements.namedItem(name) as HTMLInputElement | null;
+      const el = input && document.getElementById(`e-${name === 'classYear' ? 'year' : name}`);
+      if (!input || !el) return;
+      input.setAttribute('aria-invalid', message ? 'true' : 'false');
+      el.textContent = message ?? '';
+      el.hidden = !message;
+    };
+
+    form.addEventListener('focusout', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (!t.name) return;
+      touched.add(t.name);
+      show(t.name as FieldName, errorsFor()[t.name as FieldName]);
+    });
+    const recheck = (e: Event) => {
+      const t = e.target as HTMLInputElement;
+      if (t.name && touched.has(t.name)) show(t.name as FieldName, errorsFor()[t.name as FieldName]);
+    };
+    form.addEventListener('input', recheck);
+    form.addEventListener('change', recheck);
+
+    const done = (mode: 'post' | 'mailto') => {
+      const body = success.querySelector<HTMLElement>('[data-success-body]')!;
+      const fallback = success.querySelector<HTMLElement>('[data-success-fallback]')!;
+      if (mode === 'mailto') {
+        body.textContent =
+          'Your email app opened with your details filled in. Press send and you are on the list.';
+        fallback.hidden = false;
+      } else {
+        body.textContent = 'Watch your inbox for the next monthly letter and invitations in your city.';
+        fallback.hidden = true;
+      }
+      form.hidden = true;
+      success.hidden = false;
+      success.focus();
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fields = read();
+      const errors = validate(fields, { schools, cities });
+      const names = Object.keys(errors) as FieldName[];
+      (['name', 'email', 'school', 'classYear', 'city', 'linkedin', 'building'] as FieldName[]).forEach((n) => {
+        touched.add(n);
+        show(n, errors[n]);
+      });
+      if (names.length) {
+        status.textContent = `Check ${names.length === 1 ? 'one field' : `${names.length} fields`} above.`;
+        (form.elements.namedItem(names[0]) as HTMLElement | null)?.focus();
+        return;
+      }
+      status.textContent = '';
+
+      if (!action) {
+        window.location.href = buildMailto(fields, email ?? '');
+        done('mailto');
+        return;
+      }
+
+      const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+      button.disabled = true;
+      status.textContent = 'Sending…';
+      try {
+        // Cross-origin form endpoints rarely send CORS headers; an opaque
+        // response means the request went through.
+        await fetch(action, { method: 'POST', body: new FormData(form), mode: 'no-cors' });
+        done('post');
+      } catch {
+        form.submit();
+      } finally {
+        button.disabled = false;
+        status.textContent = '';
+      }
+    });
+
+    success.querySelector('[data-reset]')?.addEventListener('click', () => {
+      success.hidden = true;
+      form.hidden = false;
+      (form.elements.namedItem('name') as HTMLElement | null)?.focus();
+    });
+  }
+</script>
+
+<style>
+  .layout {
+    display: grid;
+    gap: 2.5rem;
+  }
+  @media (min-width: 900px) {
+    .layout {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: var(--gutter);
+    }
+  }
+  .aside {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    max-width: 34ch;
+  }
+  .small {
+    font-size: var(--step--1);
+  }
+  .aside a {
+    color: var(--night-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .panel {
+    border-top: 1px solid var(--night-ink);
+    padding-top: 2rem;
+  }
+
+  .form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem var(--gutter);
+    color-scheme: dark;
+  }
+  @media (min-width: 640px) {
+    .form {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .wide {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .field {
+    display: grid;
+    gap: 0.5rem;
+    align-content: start;
+  }
+  label {
+    font-family: var(--font-mono);
+    font-size: var(--step--1);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--night-ink-2);
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .opt {
+    color: var(--night-ink-2);
+    opacity: 0.8;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  input,
+  select,
+  textarea {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.7rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--night-rule);
+    border-radius: 0;
+    background: transparent;
+    color: var(--night-ink);
+    font: 400 var(--step-1) / 1.3 var(--font-sans);
+    letter-spacing: -0.01em;
+    transition: border-color 160ms var(--ease-out);
+  }
+  textarea {
+    resize: vertical;
+    min-height: 6rem;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--night-ink-2);
+    opacity: 0.55;
+  }
+  input:hover,
+  select:hover,
+  textarea:hover {
+    border-bottom-color: var(--night-ink-2);
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    border-bottom-color: var(--blue);
+    box-shadow: 0 1px 0 0 var(--blue);
+  }
+  [aria-invalid='true'] {
+    border-bottom-color: var(--error);
+  }
+
+  .select {
+    position: relative;
+  }
+  select {
+    appearance: none;
+    padding-right: 2rem;
+    cursor: pointer;
+  }
+  select:invalid,
+  select option[value=''] {
+    color: var(--night-ink-2);
+  }
+  option {
+    color: var(--night-ink);
+    background: var(--night-2);
+  }
+  .select::after {
+    content: '';
+    position: absolute;
+    right: 0.25rem;
+    top: 50%;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 1px solid var(--night-ink-2);
+    border-bottom: 1px solid var(--night-ink-2);
+    transform: translateY(-75%) rotate(45deg);
+    pointer-events: none;
+  }
+
+  .hint,
+  .error {
+    font-size: var(--step--1);
+    line-height: 1.4;
+  }
+  .hint {
+    color: var(--night-ink-2);
+    font-family: var(--font-mono);
+  }
+  .error {
+    color: var(--error);
+  }
+  .join {
+    --error: #ffb3a7; /* 10:1 on night */
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    padding-top: 0.5rem;
+  }
+  .actions .btn {
+    min-height: 3.25rem;
+  }
+  @media (max-width: 639px) {
+    .actions .btn {
+      width: 100%;
+    }
+  }
+  .status {
+    color: var(--night-ink-2);
+  }
+
+  .success {
+    display: grid;
+    gap: 1.25rem;
+    justify-items: start;
+    outline: none;
+  }
+  .success[hidden] {
+    display: none;
+  }
+  .success a {
+    color: var(--night-ink);
+  }
+</style>

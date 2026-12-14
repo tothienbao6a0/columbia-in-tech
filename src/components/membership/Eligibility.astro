@@ -1,0 +1,108 @@
+---
+/** The four schools as columns: big code over full name, hairline between. */
+import SectionHead from '../SectionHead.astro';
+import { membership, site } from '../../data/site';
+
+const gradHref = `mailto:${site.email}?subject=${encodeURIComponent('Graduate alumni membership')}`;
+---
+
+<section class="section container" aria-labelledby="eligible-title">
+  <SectionHead
+    index="01"
+    label="Eligibility"
+    title="Four schools. One community."
+    id="eligible-title"
+    lede="Undergraduate alumni of any class year, wherever you are building."
+  />
+
+  <div class="flute" aria-hidden="true"></div>
+  <ul class="schools" role="list">
+    {
+      membership.eligible.map((s, i) => (
+        <li data-reveal style={`--reveal-delay: ${i * 80}ms`}>
+          <span class="code" aria-hidden="true">{s.code}</span>
+          <span class="name">{s.school}</span>
+        </li>
+      ))
+    }
+  </ul>
+  <hr class="rule" />
+
+  <p class="grad muted" data-reveal>
+    <span class="mono">Graduate alumni</span>
+    <span>
+      We're working on it. <a class="link" href={gradHref}>Write to us</a> and we'll tell you where it lands.
+    </span>
+  </p>
+</section>
+
+<style>
+  .schools {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @media (min-width: 900px) {
+    .schools {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  li {
+    display: grid;
+    align-content: space-between;
+    gap: 1.5rem;
+    min-height: clamp(11rem, 8rem + 12vw, 20rem);
+    padding: clamp(1.25rem, 1rem + 1vw, 2rem) clamp(0.75rem, 0.5rem + 1vw, 1.5rem);
+    border-left: 1px solid var(--rule);
+  }
+  li:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  @media (max-width: 899px) {
+    li:nth-child(n + 3) {
+      border-top: 1px solid var(--rule);
+    }
+  }
+  @media (min-width: 900px) {
+    li:nth-child(odd) {
+      border-left: 1px solid var(--rule);
+      padding-left: clamp(0.75rem, 0.5rem + 1vw, 1.5rem);
+    }
+    li:first-child {
+      border-left: 0;
+      padding-left: 0;
+    }
+  }
+  .code {
+    font-size: var(--step-5);
+    font-weight: 500;
+    letter-spacing: -0.06em;
+    line-height: 0.85;
+  }
+  .name {
+    font-size: var(--step--1);
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+    max-width: 22ch;
+  }
+  .grad {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    padding-top: 1.25rem;
+    font-size: var(--step--1);
+  }
+  .grad .mono {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+  }
+  .grad a {
+    color: var(--blue-deep);
+  }
+</style>

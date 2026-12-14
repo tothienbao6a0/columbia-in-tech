@@ -1,0 +1,237 @@
+---
+/**
+ * Dotted world map: land as a 2.5-degree dot grid, anchors with a pulse ring
+ * and label, other cities as small nodes joined to their nearest anchor.
+ * All geometry comes from src/lib/geo.ts; this file only draws it.
+ */
+import type { City } from '../data/site';
+import { initials } from './about/initials';
+import {
+  arcPath,
+  dotsPath,
+  landGrid,
+  nearestAnchor,
+  project,
+  wrapSegments,
+} from '../lib/geo';
+
+interface Props {
+  cities: City[];
+  caption?: string;
+}
+const { cities, caption } = Astro.props;
+
+const STEP = 2.5; // degrees between dots
+const SPACING = 6; // viewBox units between dots
+const grid = landGrid(STEP);
+const W = grid.cols * SPACING;
+const H = grid.rows * SPACING;
+const land = dotsPath(grid.dots, SPACING);
+
+const at = (c: City) => ({ ...c, ...project(c.lat, c.lon, W, H, grid.bounds) });
+const anchors = cities.filter((c) => c.anchor).map(at);
+const nodes = cities.filter((c) => !c.anchor).map(at);
+
+const arcs = anchors.length
+  ? nodes.flatMap((n) => {
+      const a = nearestAnchor(n, anchors);
+      return wrapSegments(n, a, W).map(([p, q]) => arcPath(p, q));
+    })
+  : [];
+
+const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
+const list = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+const label =
+  `World map. Chapters anchored in ${list(anchors.map((a) => a.name))}` +
+  (nodes.length ? `, with alumni nodes in ${list(nodes.map((n) => n.name))}.` : '.');
+---
+
+<figure class="geo">
+  <div class="frame">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
+      <path class="land" d={land}></path>
+      <g class="arcs">{arcs.map((d) => <path d={d} />)}</g>
+      <g class="nodes">
+        {
+          nodes.map((n) => (
+            <circle cx={n.x.toFixed(1)} cy={n.y.toFixed(1)} r="3.2" />
+          ))
+        }
+      </g>
+      <g class="anchors">
+        {
+          anchors.map((a) => (
+            <g transform={`translate(${a.x.toFixed(1)} ${a.y.toFixed(1)})`}>
+              <circle class="pulse" r="9" />
+              <circle class="halo" r="10" />
+              <circle class="core" r="4.6" />
+            </g>
+          ))
+        }
+      </g>
+    </svg>
+    <ul class="labels" aria-hidden="true">
+      {
+        anchors.map((a) => (
+          <li
+            class="label"
+            style={`left:${pct(a.x, W)};top:${pct(a.y, H)}`}
+          >
+            <span class="full">{a.name}</span>
+            <span class="code">{initials(a.name)}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+  <figcaption class="caption mono">
+    <span class="key"><span class="sw sw-anchor" aria-hidden="true"></span>Chapter</span>
+    <span class="key"><span class="sw sw-node" aria-hidden="true"></span>Alumni node</span>
+    {caption && <span class="note">{caption}</span>}
+  </figcaption>
+</figure>
+
+<style>
+  .geo {
+    display: grid;
+    gap: 1rem;
+  }
+  .frame {
+    position: relative;
+    border-block: 1px solid var(--rule);
+    padding-block: clamp(1rem, 0.5rem + 2vw, 2.5rem);
+  }
+  svg {
+    width: 100%;
+    height: auto;
+    overflow: hidden;
+  }
+  .land {
+    fill: none;
+    stroke: var(--ink);
+    stroke-opacity: 0.22;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+  }
+  .arcs path {
+    fill: none;
+    stroke: var(--blue-deep);
+    stroke-opacity: 0.45;
+    stroke-width: 1.1;
+    stroke-dasharray: 3 3;
+    vector-effect: non-scaling-stroke;
+  }
+  .nodes circle {
+    fill: var(--paper);
+    stroke: var(--blue-deep);
+    stroke-width: 1.6;
+  }
+  .core {
+    fill: var(--blue-deep);
+  }
+  .halo {
+    fill: none;
+    stroke: var(--blue-deep);
+    stroke-opacity: 0.35;
+    stroke-width: 1;
+  }
+  .pulse {
+    fill: var(--blue);
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulse 2.8s var(--ease-out) infinite;
+  }
+  .anchors g:nth-child(2) .pulse {
+    animation-delay: 1.4s;
+  }
+  @keyframes pulse {
+    0% {
+      opacity: 0.7;
+      transform: scale(0.6);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(3.2);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse {
+      animation: none;
+    }
+  }
+
+  .labels {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .label {
+    position: absolute;
+    font-family: var(--font-mono);
+    font-size: clamp(0.66rem, 0.6rem + 0.25vw, 0.8rem);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink);
+    white-space: nowrap;
+    line-height: 1;
+    pointer-events: none;
+  }
+  /* Below the marker: nodes cluster above and beside the anchors, rarely under. */
+  .label {
+    transform: translate(-50%, clamp(0.7rem, 0.5rem + 0.6vw, 1.1rem));
+  }
+  .code {
+    display: none;
+  }
+  /* At phone width the anchors sit too close for full names. */
+  @media (max-width: 640px) {
+    .full {
+      display: none;
+    }
+    .code {
+      display: inline;
+    }
+  }
+  /* The SVG sits inside the frame's padding; labels are placed against it. */
+  .labels {
+    position: absolute;
+    inset: clamp(1rem, 0.5rem + 2vw, 2.5rem) 0;
+  }
+
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    align-items: center;
+    font-size: var(--step--1);
+    color: var(--ink-3);
+  }
+  .key {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55em;
+  }
+  .sw {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+  }
+  .sw-anchor {
+    background: var(--blue-deep);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue-deep) 18%, transparent);
+  }
+  .sw-node {
+    border: 1.5px solid var(--blue-deep);
+  }
+  .note {
+    margin-left: auto;
+  }
+  @media (max-width: 640px) {
+    .note {
+      margin-left: 0;
+      flex-basis: 100%;
+    }
+  }
+</style>

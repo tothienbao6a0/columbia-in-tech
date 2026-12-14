@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+import Hero from '../components/initiatives/Hero.astro';
+import Fellowship from '../components/initiatives/Fellowship.astro';
+import Grants from '../components/initiatives/Grants.astro';
+import Council from '../components/initiatives/Council.astro';
+import Events from '../components/initiatives/Events.astro';
+import Archive from '../components/initiatives/Archive.astro';
+
+const index = [
+  { id: 'fellowship', label: 'Fellowship' },
+  { id: 'grants', label: 'Grants' },
+  { id: 'council', label: 'Council' },
+  { id: 'events', label: 'Events' },
+  { id: 'archive', label: 'Archive' },
+];
+---
+
+<Base
+  title="Initiatives"
+  description="The Hsing Fellowship, CIT Grants, the Distinguished Alumni Council, events, and an archive of who has been at the table."
+>
+  <Hero items={index} />
+  <Fellowship />
+  <Grants />
+  <Council />
+  <Events />
+  <Archive />
+</Base>

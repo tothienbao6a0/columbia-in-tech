@@ -1,0 +1,116 @@
+---
+/** Page title, one line, and the in-page index. */
+interface Props {
+  items: { id: string; label: string }[];
+}
+const { items } = Astro.props;
+import { pad2 } from '../../lib/initiatives';
+---
+
+<section class="hero">
+  <div class="container">
+    <p class="eyebrow" data-reveal><span class="idx">CIT</span><span>Initiatives</span></p>
+    <h1 class="display title" data-reveal style="--reveal-delay: 60ms">
+      Programs for alumni<br class="br" /> building what&rsquo;s next.
+    </h1>
+    <p class="lede" data-reveal style="--reveal-delay: 120ms">
+      A selective fellowship, a grant fund, a council of senior alumni, and the tables where it all
+      happens.
+    </p>
+    <nav aria-label="On this page" class="index" data-reveal style="--reveal-delay: 180ms">
+      <ol>
+        {
+          items.map((item, i) => (
+            <li>
+              <a href={`#${item.id}`}>
+                <span class="mono n">{pad2(i + 1)}</span>
+                <span class="l">{item.label}</span>
+                <span class="arrow" aria-hidden="true">
+                  ↓
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+    </nav>
+  </div>
+</section>
+
+<style>
+  .hero {
+    padding-block: clamp(3.5rem, 2rem + 6vw, 8rem) clamp(2.5rem, 2rem + 3vw, 4.5rem);
+  }
+  .container {
+    display: grid;
+    gap: clamp(1.25rem, 1rem + 1vw, 2rem);
+  }
+  .title {
+    max-width: 16ch;
+  }
+  @media (max-width: 640px) {
+    .br {
+      display: none;
+    }
+  }
+  .index {
+    margin-top: clamp(1.5rem, 1rem + 3vw, 4rem);
+    border-top: 1px solid var(--rule-strong);
+  }
+  .index ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+  .index li {
+    border-bottom: 1px solid var(--rule);
+  }
+  @media (min-width: 900px) {
+    .index li {
+      border-bottom: 0;
+    }
+    .index li + li {
+      border-left: 1px solid var(--rule);
+    }
+  }
+  .index a {
+    display: flex;
+    align-items: baseline;
+    gap: 0.9rem;
+    min-height: 3.25rem;
+    padding: 1rem 0.75rem 1rem 0;
+    text-decoration: none;
+    transition: color 160ms var(--ease-out);
+  }
+  @media (min-width: 900px) {
+    .index a {
+      padding-inline: 1rem;
+    }
+    .index li:first-child a {
+      padding-left: 0;
+    }
+  }
+  .n {
+    font-size: var(--step--1);
+    color: var(--ink-3);
+  }
+  .l {
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  .arrow {
+    margin-left: auto;
+    color: var(--ink-3);
+    transition: transform 200ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .index a:hover {
+      color: var(--blue-deep);
+    }
+    .index a:hover .arrow {
+      transform: translateY(2px);
+    }
+  }
+</style>

@@ -1,21 +1,21 @@
 'use client';
 
 /*
- * The home hero: the sentence, as large as the page allows, and one Join
- * button. Its intro acts out the sentence's own verb (see src/lib/intro.ts
- * for the storyboard and every number): "converge" alone in sliced echoes
- * over flashing grounds, collapsing into one word that lands in its place
- * while the rest of the sentence converges onto it.
+ * The home hero: the sentence and one Join button, with the planet below it.
  *
- * The server renders the finished sentence plus a dark ground layer, so the
- * first paint is already the intro's first frame. Without scripts, a CSS
- * failsafe clears the ground; with reduced motion there is no intro at all.
- * Any key or click skips it.
+ * The intro is a text animation that acts out the sentence's verb (the
+ * storyboard and every number are in src/lib/intro.ts). Word by word the
+ * line decodes in place: letters cycle through glyphs and lock left to
+ * right while the word shivers and splits in red and blue, then settles.
+ * "converge" does not decode: its letters gather from all over the page and
+ * land on one frame together. Then the rest of the line, the Join button,
+ * and the planet springs in (Walk listens for CONVERGE_EVENT).
  *
- * Below the line sits the orb: a round window onto the hero's world, seen
- * from orbit. Clicking it dives in (Walk.tsx and walk/stage.ts run that,
- * setting data-stage and --hero-text here); the line steps aside while you
- * play and comes back when you leave.
+ * The server renders the finished sentence (letters hidden until the script
+ * runs; a CSS failsafe shows them if it never does). With reduced motion
+ * there is no intro. Any key or click skips it. Below the line sits the orb
+ * (Walk.tsx, walk/stage.ts): click it to dive into the world; the line
+ * steps aside while you play and comes back when you leave.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
@@ -24,25 +24,26 @@ import Walk, { CONVERGE_EVENT } from '@/components/walk/Walk';
 import {
   INTRO,
   beat,
-  echoRows,
-  easeInOutCubic,
+  decodeLetter,
   easeOutQuint,
   findWord,
-  flashAt,
-  flip,
+  flightAt,
+  flightStart,
   introEnd,
-  rowOffsetAt,
+  joinAt,
+  landAt,
+  lockAt,
+  wordGlitch,
   wordStarts,
-  type Rect,
-  type WordStart,
+  type FlightStart,
 } from '@/lib/intro';
 import { cn } from '@/lib/utils';
 import { heroGame } from '@/data/site';
 import styles from './TypeHero.module.css';
 
 const PIVOT = 'converge';
-/** Stack weight runs from a hairline to the sentence's weight as the echoes collapse. */
-const STACK_WEIGHT = { from: 140, to: 400 }; // lands on the site's one weight
+/** The glitch's colour split: a warm and a cool ghost either side of the ink. */
+const SPLIT = { warm: 'rgb(214 72 72 / 0.7)', cool: 'rgb(72 140 214 / 0.7)' };
 
 type Props = { sentence: string; accent: string; joinHref: string; joinLabel: string };
 
@@ -53,23 +54,17 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
     return sentence.trim().endsWith(accent.trim()) ? words.length - n : words.length;
   }, [sentence, accent, words.length]);
   const pivot = useMemo(() => findWord(words, PIVOT), [words]);
-  const rows = useMemo(() => echoRows(), []);
-
   const heroRef = useRef<HTMLElement>(null);
-  const groundRef = useRef<HTMLDivElement>(null);
-  const stackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const hero = heroRef.current!, ground = groundRef.current!, stack = stackRef.current!;
+    const hero = heroRef.current!;
     const wordEls = Array.from(hero.querySelectorAll<HTMLElement>('[data-w]'));
+    const letterEls = wordEls.map((w) => Array.from(w.querySelectorAll<HTMLElement>('[data-l]')));
+    const real = letterEls.map((ls) => ls.map((l) => l.textContent ?? ''));
     const footer = hero.querySelector<HTMLElement>('[data-footer]')!;
-    const rowEls = Array.from(stack.querySelectorAll<HTMLElement>('[data-row]'));
-    const centre = stack.querySelector<HTMLElement>('[data-centre]')!;
-    const html = document.documentElement;
     // A previous run's cleanup (StrictMode, fast refresh) marks the hero done; start over.
     hero.dataset.intro = 'pending';
     delete hero.dataset.converged;
-    ground.style.visibility = '';
 
     // Development only: ?intro=900 freezes the intro at 900 ms, to inspect a beat.
     const freezeAt =
@@ -77,106 +72,96 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
     const frozen = Number.isFinite(freezeAt);
 
     let raf = 0, done = false, converged = false;
-    const prevOverflow = html.style.overflow;
-    const clear = (el: HTMLElement) => Object.assign(el.style, { opacity: '', transform: '', clipPath: '', filter: '' });
+    const converge = () => {
+      if (converged) return;
+      converged = true;
+      // Also on the element: the world may still be loading and miss the event.
+      hero.dataset.converged = '';
+      window.dispatchEvent(new Event(CONVERGE_EVENT));
+    };
 
     const finish = () => {
       if (done) return;
       done = true;
       cancelAnimationFrame(raf);
-      wordEls.forEach(clear);
-      clear(footer);
+      letterEls.forEach((ls, i) =>
+        ls.forEach((l, k) => {
+          l.textContent = real[i][k];
+          l.removeAttribute('style');
+        }),
+      );
+      wordEls.forEach((w) => w.removeAttribute('style'));
+      footer.removeAttribute('style');
       hero.dataset.intro = 'done';
-      html.style.overflow = prevOverflow;
+      converge();
       window.removeEventListener('keydown', finish);
       window.removeEventListener('pointerdown', finish);
     };
 
     const skip =
-      pivot < 0 ||
+      words.length === 0 ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
       (!frozen && (document.visibilityState !== 'visible' || window.scrollY > 40));
     if (skip) {
       finish();
       return;
     }
-
-    html.style.overflow = 'hidden';
     // The script is running the intro, so the no-JS failsafe (a CSS timer) must not fire mid-way.
-    for (const el of [ground, footer, ...wordEls]) el.style.animation = 'none';
+    for (const el of [footer, ...letterEls.flat()]) el.style.animation = 'none';
     if (!frozen) {
       window.addEventListener('keydown', finish);
       window.addEventListener('pointerdown', finish);
     }
 
-    /* Everything the intro needs to know about the layout, measured once. */
-    let flipTo = { dx: 0, dy: 0, scale: 1 };
-    let starts: WordStart[] = [];
-    let end = 0;
+    const starts = wordStarts(words.length, pivot);
+    const land = landAt(starts, pivot);
+    const lastLetters = real[real.length - 1]?.length ?? 0;
+    const join = joinAt(starts, lastLetters);
+    const end = introEnd(starts, lastLetters);
+    let flights: FlightStart[] = [];
+    /** Hold each letter's real width while it scrambles, so the line never reflows. */
     const measure = () => {
-      centre.style.transform = '';
-      const em = parseFloat(getComputedStyle(wordEls[pivot]).fontSize) || 16;
-      const rects: Rect[] = wordEls.map((w) => {
-        const r = w.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
-      });
-      const c = centre.getBoundingClientRect();
-      flipTo = flip({ x: c.x, y: c.y, width: c.width, height: c.height }, rects[pivot]);
-      starts = wordStarts(rects, pivot, em, wordEls[0].closest('h1')!.getBoundingClientRect().width);
-      end = introEnd(starts.map((s) => s.delay));
+      letterEls.flat().forEach((l) => Object.assign(l.style, { display: '', width: '' }));
+      const widths = letterEls.map((ls) => ls.map((l) => l.getBoundingClientRect().width));
+      letterEls.forEach((ls, i) => ls.forEach((l, k) => (l.dataset.width = String(widths[i][k]))));
+      const n = pivot >= 0 ? letterEls[pivot].length : 0;
+      flights = Array.from({ length: n }, (_, k) => flightStart(k, n, window.innerWidth, window.innerHeight, 3.7));
     };
 
     /* One clock draws every element; any t gives the same frame. */
     const draw = (t: number) => {
-      // The globe behind the hero rises the moment the word lands.
-      if (!converged && t >= INTRO.landAt) {
-        converged = true;
-        // Also on the element: the globe may still be loading and miss the event.
-        hero.dataset.converged = '';
-        window.dispatchEvent(new Event(CONVERGE_EVENT));
-      }
-      const f = flashAt(t);
-      ground.style.background = f.ground;
-      ground.style.color = f.ink;
-
-      if (t < INTRO.landAt) {
-        const closing = easeInOutCubic(beat(t, INTRO.stackCloseAt, INTRO.collapseAt - INTRO.stackCloseAt));
-        const weight = STACK_WEIGHT.from + (STACK_WEIGHT.to - STACK_WEIGHT.from) * easeInOutCubic(t / INTRO.collapseAt);
-        stack.style.fontWeight = String(Math.round(weight));
-        rows.forEach((r, i) => {
-          if (r.index === 0) return;
-          const el = rowEls[i];
-          el.style.transform = `translate3d(0, ${rowOffsetAt(r.offset, t).toFixed(4)}em, 0)`;
-          el.style.clipPath = `inset(${(r.clipTop * 100).toFixed(2)}% 0 ${(r.clipBottom * 100).toFixed(2)}% 0)`;
-          el.style.opacity = String(r.opacity * (1 - closing));
+      letterEls.forEach((ls, i) => {
+        const w = wordEls[i];
+        if (i === pivot) {
+          // The verb gathers from everywhere and lands on one frame.
+          ls.forEach((l, k) => {
+            const f = flightAt(flights[k], k, starts[i], land, t);
+            const moving = t < land + INTRO.swell;
+            l.style.display = moving ? 'inline-block' : '';
+            l.style.opacity = String(f.opacity);
+            l.style.transform = moving ? `translate(${f.dx.toFixed(1)}px, ${f.dy.toFixed(1)}px) rotate(${f.rot.toFixed(2)}deg) scale(${f.scale.toFixed(4)})` : '';
+            l.style.filter = f.blur > 0.05 ? `blur(${f.blur.toFixed(2)}px)` : '';
+          });
+          return;
+        }
+        ls.forEach((l, k) => {
+          const f = decodeLetter(real[i][k], starts[i], k, t, i * 13.1 + 2);
+          const scrambling = t >= starts[i] && t < lockAt(starts[i], k);
+          if (l.textContent !== f.char) l.textContent = f.char;
+          l.style.opacity = String(f.opacity);
+          // While a glyph stands in, the letter keeps its own width; once locked it is plain text again (kerning back).
+          l.style.display = scrambling ? 'inline-block' : '';
+          l.style.width = scrambling ? `${l.dataset.width}px` : '';
         });
-        // The collapse lands with a small swell, like the rows hitting one line.
-        const hit = Math.max(0, 1 - Math.abs(t - INTRO.collapseAt) / 140);
-        centre.style.transform = `scale(${(1 + 0.035 * hit).toFixed(4)})`;
-      } else {
-        stack.style.fontWeight = String(STACK_WEIGHT.to);
-        rowEls.forEach((el) => { if (el !== centre) el.style.opacity = '0'; });
-        const e = easeInOutCubic(beat(t, INTRO.landAt, INTRO.landDuration));
-        const k = 1 + (flipTo.scale - 1) * e;
-        centre.style.transform = `translate(${(flipTo.dx * e).toFixed(2)}px, ${(flipTo.dy * e).toFixed(2)}px) scale(${k.toFixed(4)})`;
-      }
-      const landed = t >= INTRO.landAt + INTRO.landDuration;
-      ground.style.visibility = landed ? 'hidden' : '';
-      // Explicit '1': clearing it would hand the word back to the stylesheet's hidden state.
-      wordEls[pivot].style.opacity = landed ? '1' : '0';
-
-      wordEls.forEach((w, i) => {
-        if (i === pivot) return;
-        const raw = beat(t, INTRO.wordsAt + starts[i].delay, INTRO.wordDuration);
-        const p = easeOutQuint(raw), q = 1 - p;
-        w.style.opacity = String(Math.min(1, raw * 3));
-        w.style.transform = `translate(${(starts[i].dx * q).toFixed(2)}px, ${(starts[i].dy * q).toFixed(2)}px)`;
-        w.style.clipPath = `inset(${(44 * q).toFixed(2)}% 0 ${(44 * q).toFixed(2)}% 0)`;
-        w.style.filter = q > 0.01 ? `blur(${(10 * q).toFixed(2)}px)` : '';
+        const g = wordGlitch(starts[i], ls.length, t, i * 5.3 + 1);
+        w.style.transform = g.dx || g.skew ? `translateX(${g.dx.toFixed(3)}em) skewX(${g.skew.toFixed(2)}deg)` : '';
+        w.style.textShadow = g.split > 0.001 ? `${(-g.split).toFixed(3)}em 0 ${SPLIT.warm}, ${g.split.toFixed(3)}em 0 ${SPLIT.cool}` : '';
       });
-      const j = easeOutQuint(beat(t, INTRO.joinAt, 700));
+      const j = easeOutQuint(beat(t, join, INTRO.join));
       footer.style.opacity = String(j);
-      footer.style.transform = `translateY(${(16 * (1 - j)).toFixed(2)}px)`;
+      footer.style.transform = `translateY(${(14 * (1 - j)).toFixed(2)}px)`;
+      // The planet springs in as the button rises.
+      if (t >= join) converge();
     };
 
     const start = () => {
@@ -198,16 +183,20 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
     // Glyph widths must be final before anything is measured; never wait long.
     Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]).then(start);
     return finish;
-  }, [pivot, rows]);
+  }, [words, pivot]);
 
   return (
     <section ref={heroRef} className={styles.hero} data-intro="pending" aria-labelledby="hero-title">
       <Walk className={styles.globe} />
-      <h1 id="hero-title" className={styles.title}>
+      <h1 id="hero-title" className={styles.title} aria-label={sentence}>
         {words.map((w, i) => (
-          <span key={i}>
+          <span key={i} aria-hidden="true">
             <span data-w className={cn(styles.word, i >= accentFrom && styles.accent)}>
-              {w}
+              {Array.from(w).map((ch, k) => (
+                <span key={k} data-l className={styles.letter}>
+                  {ch}
+                </span>
+              ))}
             </span>
             {i < words.length - 1 ? ' ' : null}
           </span>
@@ -218,7 +207,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
           {joinLabel}
         </Link>
       </div>
-      {/* The way in: a round window onto the planet (drawn by Walk underneath), opened by a click. */}
+      {/* The way in: the planet itself, floating below (drawn by Walk underneath), opened by a click. */}
       <button type="button" data-orb className={styles.orb} aria-label={heroGame.enter}>
         <span className={styles.play} aria-hidden="true">
           {/* The triangle sits on its centroid (x ≈ 12.4 of 24), the optical centre of a play mark. */}
@@ -227,15 +216,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
           </svg>
         </span>
       </button>
-      <div ref={groundRef} className={styles.ground} aria-hidden="true">
-        <div ref={stackRef} className={styles.stack}>
-          {rows.map((r) => (
-            <span key={r.index} data-row data-centre={r.index === 0 || undefined} className={styles.row}>
-              {pivot >= 0 ? words[pivot] : PIVOT}
-            </span>
-          ))}
-        </div>
-      </div>
     </section>
   );
 }

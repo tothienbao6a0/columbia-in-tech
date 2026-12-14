@@ -124,7 +124,7 @@
 
 .word {
   display: inline-block;
-  will-change: transform, opacity, clip-path;
+  will-change: transform;
 }
 
 .accent {
@@ -141,41 +141,13 @@
 }
 
 /*
- * The intro's ground: a full-screen layer above the header. It is in the
- * server markup so the first paint is already dark (no flash of the final
- * sentence); the component removes it. If scripts never run, the failsafe
- * animation clears it.
+ * Before the script draws the intro, the letters wait hidden (the server markup is the finished line).
+ * If scripts never run, the failsafe shows them; with reduced motion they are simply there.
  */
-.ground {
-  display: none;
-}
-
-:global(.js) .ground {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--ink);
-  color: var(--background);
-  animation: failsafe 0s linear 4s forwards;
-}
-
-:global(.js) .hero[data-intro='pending'] .word,
+:global(.js) .hero[data-intro='pending'] .letter,
 :global(.js) .hero[data-intro='pending'] .footer {
   opacity: 0;
-  animation: failsafeShow 0s linear 4s forwards;
-}
-
-.hero[data-intro='done'] .ground {
-  display: none;
-}
-
-@keyframes failsafe {
-  to {
-    visibility: hidden;
-  }
+  animation: failsafeShow 0s linear 3.5s forwards;
 }
 
 @keyframes failsafeShow {
@@ -184,32 +156,14 @@
   }
 }
 
-/* The stacked echoes of one word. */
-.stack {
-  position: relative;
-  font-size: min(17vw, 22svh);
-  font-weight: 400;
-  letter-spacing: -0.028em;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* Rows inherit the stack's weight, which the intro animates. */
-.row {
-  display: block;
-  will-change: transform, clip-path;
-}
-
-.row:not([data-centre]) {
-  position: absolute;
-  inset: 0 auto auto 0;
+/* A letter: plain text, until the intro scrambles it or flies it in (then it is boxed and moved). */
+.letter {
+  text-align: center;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :global(.js) .ground {
-    display: none;
-  }
-  :global(.js) .hero[data-intro='pending'] .word,
+  :global(.js) .hero[data-intro='pending'] .letter,
   :global(.js) .hero[data-intro='pending'] .footer {
     opacity: 1;
     animation: none;

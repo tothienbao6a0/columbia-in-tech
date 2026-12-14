@@ -65,3 +65,18 @@ export function perchRig(alt: number, climbing: number, out: Perch): Perch {
 export function gazePitch(rig: Perch): number {
   return Math.atan2(CAM.lookUp + rig.lookUp - (CAM.up + rig.up), CAM.ahead + rig.ahead + CAM.back + rig.back);
 }
+
+/** How far the camera may climb to clear something behind the lion before it gives up and pulls in, metres. */
+export const CLEAR = { max: 8, margin: 0.8 } as const;
+
+/**
+ * Off the street, the camera rises over what is behind the lion rather than crowding in behind its mane:
+ * the rise (metres) that puts a camera at `camAlt` clear of every span there, or null if even `CLEAR.max`
+ * is not enough (then it pulls in, as on the street).
+ */
+export function clearance(spans: readonly { bottom: number; top: number }[], camAlt: number): number | null {
+  let rise = 0;
+  for (const s of spans) if (s.bottom < camAlt + rise + 0.5 && s.top > camAlt + rise - 0.5) rise = Math.max(rise, s.top + CLEAR.margin - camAlt);
+  return rise <= CLEAR.max ? rise : null;
+}
+

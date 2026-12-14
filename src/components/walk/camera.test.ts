@@ -60,3 +60,15 @@ describe('the camera off the street', () => {
     expect(perchRig(8, 0.5, r)).toBe(r);
   });
 });
+
+describe('camera clearance', () => {
+  it('rises over something behind the lion instead of pulling in', async () => {
+    const { CLEAR, clearance } = await import('./camera');
+    expect(clearance([], 5)).toBe(0); // nothing there
+    expect(clearance([{ bottom: 0, top: 3 }], 5)).toBe(0); // already above it
+    const r = clearance([{ bottom: 0, top: 9 }], 5);
+    expect(r).toBeCloseTo(9 + CLEAR.margin - 5, 9); // just over its top
+    expect(clearance([{ bottom: 0, top: 30 }], 5)).toBeNull(); // a tower: too tall, pull in instead
+    expect(clearance([{ bottom: 12, top: 14 }], 5)).toBe(0); // an overhang above the camera is not in the way
+  });
+});

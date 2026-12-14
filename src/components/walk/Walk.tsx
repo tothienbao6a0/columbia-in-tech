@@ -18,7 +18,7 @@ import { HORIZON_ALT, STAGE, diveMix, easeOutBack, fogAt, lerpLog, orbLife, orbi
 import { keyAction } from './controls';
 import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
 import { buildTerrain } from './terrain';
-import { CAM, FEEL, bankStep, createPerch, perchRig, swayAt, yawRate } from './camera';
+import { CAM, FEEL, bankStep, clearance, createPerch, perchRig, swayAt, yawRate } from './camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
 import { fabricBlocked, fabricParts } from './fabric';
@@ -356,7 +356,7 @@ export default function Walk({ className }: { className?: string }) {
       const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
       const lionX = new THREE.Vector3(), lionF = new THREE.Vector3(), lionU = new THREE.Vector3(), place = new THREE.Matrix4(), lionScale = new THREE.Vector3(LION, LION, LION);
       let first = true;
-      let backEase: number = CAM.back;
+      let backEase: number = CAM.back, riseEase = 0;
       const perch = createPerch(), probe = new THREE.Vector3(), probeDir: Vec3 = [0, 0, 0];
       let roll = 0;
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
@@ -445,8 +445,15 @@ export default function Walk({ className }: { className?: string }) {
         // Pull in when a building is behind the lion, so the camera never ends up inside a wall.
         // Off the street (a roof, a wall it is climbing) the camera rises, backs off and looks down (camera.ts).
         perchRig(body.alt, body.climbing, perch);
-        const camUp = CAM.up + perch.up;
         let back = CAM.back + perch.back;
+        // Off the street, first rise over whatever is behind (a dome, a parapet) rather than crowd the mane.
+        let rise = 0;
+        if (climbable) {
+          const r = clearance(terrain.spansAt(probe.copy(pos).addScaledVector(fwd, -back).normalize().toArray(probeDir)), body.alt + CAM.up + perch.up);
+          if (r !== null) rise = r;
+        }
+        riseEase += (rise - riseEase) * Math.min(1, dt * 4);
+        const camUp = CAM.up + perch.up + riseEase;
         const camBlocked = (d: Vec3) => (climbable ? terrain.spansAt(d).some((s) => s.bottom < body.alt + camUp + 0.5 && s.top > body.alt + camUp - 0.5) : streetBlocked(d));
         while (back > 2.5 && camBlocked(probe.copy(pos).addScaledVector(fwd, -back).normalize().toArray(probeDir))) back -= 0.75;
         backEase += (back - backEase) * Math.min(1, dt * 6);

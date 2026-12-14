@@ -1,77 +1,91 @@
 ---
 import Base from '../layouts/Base.astro';
-import SectionHead from '../components/SectionHead.astro';
+import SectionIntro from '../components/SectionIntro.astro';
 import GeoMap from '../components/GeoMap.astro';
 import TeamMember from '../components/about/TeamMember.astro';
 import Partners from '../components/about/Partners.astro';
+import { splitAccent } from '../components/about/initials';
 import { about, cities, site, stories } from '../data/site';
 
 /** Photos drop in here by name until site.ts carries a `photo` field. */
 type Organizer = (typeof about.team)[number] & { photo?: string };
 const team: Organizer[] = about.team;
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const description = `${about.mission.headline} ${about.mission.body[0]}`;
+/*
+ * Short copy, local until site.ts is trimmed to match. The client asked for far
+ * fewer words: one headline, at most one sentence, per section.
+ */
+const copy = {
+  mission: 'A community of Columbia founders, operators, and investors.',
+  vision: 'A world that sees Columbia at the forefront of technology.',
+  origin: 'Started as a brunch of a dozen friends.',
+};
+
+// Accent phrases set in a quieter color.
+const mission = splitAccent(about.mission.headline, 'not built in isolation.');
+const vision = splitAccent(copy.vision, 'forefront of technology.');
+const geo = splitAccent(about.geography.headline, 'San Francisco.');
+
+const description = `${about.mission.headline} ${copy.mission}`;
 ---
+
 
 <Base title="About" description={description}>
   <!-- Mission -->
-  <section class="mission" aria-labelledby="mission-title">
-    <div class="container">
-      <p class="eyebrow" data-reveal><span class="idx">01</span><span>Mission</span></p>
-      <h1 id="mission-title" class="display headline" data-reveal style="--reveal-delay: 60ms">
-        {about.mission.headline}
+  <section class="shell pb-28 pt-40 sm:pb-40 sm:pt-56" aria-labelledby="mission-title">
+    <div class="flex flex-col items-center text-center">
+      <h1
+        id="mission-title"
+        class="display max-w-5xl text-[2.9rem] sm:text-7xl lg:text-[6.25rem] animate-rise"
+      >
+        {mission.lead}{mission.accent && <span class="accent">{mission.accent}</span>}{mission.tail}
       </h1>
-      <div class="columns" data-reveal style="--reveal-delay: 140ms">
-        {about.mission.body.map((p) => <p>{p}</p>)}
-      </div>
+      <p class="mt-10 max-w-xl text-lg leading-relaxed text-muted-foreground animate-rise [animation-delay:120ms]">
+        {copy.mission}
+      </p>
     </div>
   </section>
 
-  <!-- Vision -->
-  <section class="vision night" aria-labelledby="vision-label">
-    <div class="flute" aria-hidden="true"></div>
-    <div class="container inner">
-      <p class="eyebrow" id="vision-label" data-reveal>
-        <span class="idx">02</span><span>Vision</span>
+  <!-- Vision: the page's one dark moment -->
+  <section class="shell" aria-label="Vision">
+    <div
+      class="relative isolate overflow-hidden rounded-[2.25rem] bg-columbia-ink px-7 py-20 text-center sm:rounded-[2.75rem] sm:px-16 sm:py-32"
+      data-reveal
+    >
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute -top-1/2 left-1/2 -z-10 size-[44rem] -translate-x-1/2 rounded-full bg-columbia/10 blur-3xl"
+      >
+      </div>
+      <p class="display mx-auto max-w-3xl text-[1.9rem] leading-[1.1] text-white/95 sm:text-5xl lg:text-[3.5rem]">
+        {vision.lead}{vision.accent && <span class="accent !text-columbia">{vision.accent}</span>}{vision.tail}
       </p>
-      <p class="statement" data-reveal style="--reveal-delay: 80ms">{about.vision}</p>
     </div>
   </section>
 
   <!-- Origin -->
-  <section class="section origin" aria-labelledby="origin-label">
-    <div class="container grid">
-      <div class="since" data-reveal>
-        <p class="eyebrow" id="origin-label"><span class="idx">03</span><span>Origin</span></p>
-        <p class="est mono">Est. {site.founded}</p>
-      </div>
-      <p class="story" data-reveal style="--reveal-delay: 80ms">{about.origin}</p>
+  <section class="shell py-28 sm:py-40" aria-labelledby="origin-title">
+    <div class="flex flex-col items-center gap-6 text-center" data-reveal>
+      <h2 id="origin-title" class="display flex items-baseline gap-3 text-[5.5rem] leading-[0.85] sm:text-[9rem]">
+        <span class="accent text-[0.4em]">Est.</span>
+        <span>{site.founded}</span>
+      </h2>
+      <p class="text-lg text-muted-foreground">{copy.origin}</p>
     </div>
   </section>
-
-  <hr class="rule container-rule" />
 
   <!-- Organizing team -->
   {
     team.length > 0 && (
-      <section class="section team">
-        <div class="container">
-          <SectionHead index="04" label="Organizing team" title="Run entirely by volunteers." />
-          <ul class="roster" data-reveal>
-            {team.map((m, i) => (
-              <TeamMember
-                name={m.name}
-                role={m.role}
-                org={m.org}
-                cls={m.cls}
-                href={m.href}
-                photo={m.photo}
-                index={pad(i + 1)}
-              />
-            ))}
-          </ul>
-        </div>
+      <section class="shell py-28 sm:py-40" aria-labelledby="team-title">
+        <SectionIntro id="team-title">
+          Run by <span class="accent">volunteers.</span>
+        </SectionIntro>
+        <ul class="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4" data-reveal>
+          {team.map((m) => (
+            <TeamMember name={m.name} org={m.org} href={m.href} photo={m.photo} />
+          ))}
+        </ul>
       </section>
     )
   }
@@ -79,26 +93,23 @@ const description = `${about.mission.headline} ${about.mission.body[0]}`;
   <!-- Partners -->
   {
     about.partners.length > 0 && (
-      <section class="section partners-section">
-        <div class="container">
-          <SectionHead index="05" label="Partners" title="In good company." />
-          <Partners partners={about.partners} email={site.email} />
-        </div>
+      <section class="shell py-28 sm:py-40" aria-labelledby="partners-title">
+        <SectionIntro id="partners-title">
+          In good <span class="accent">company.</span>
+        </SectionIntro>
+        <Partners partners={about.partners} email={site.email} />
       </section>
     )
   }
 
   <!-- Geography -->
-  <section class="section geography" id="geography">
-    <div class="container">
-      <SectionHead
-        index="06"
-        label="Geography"
-        title={about.geography.headline}
-        lede={about.geography.body}
-      />
-      <div data-reveal>
-        <GeoMap cities={cities} caption="Illustrative. Member heatmap coming." />
+  <section id="geography" class="shell scroll-mt-24 pt-28 sm:pt-40" aria-labelledby="geography-title">
+    <div class="surface px-4 pb-10 pt-20 sm:rounded-[2.75rem] sm:px-12 sm:pb-14 sm:pt-28">
+      <SectionIntro id="geography-title">
+        {geo.lead}{geo.accent && <span class="accent">{geo.accent}</span>}{geo.tail}
+      </SectionIntro>
+      <div data-reveal style="--reveal-delay: 120ms">
+        <GeoMap cities={cities} caption="Member heatmap coming soon" />
       </div>
     </div>
   </section>
@@ -106,179 +117,28 @@ const description = `${about.mission.headline} ${about.mission.body[0]}`;
   <!-- Stories: hidden until real ones are collected -->
   {
     stories.length > 0 && (
-      <section class="section stories">
-        <div class="container">
-          <SectionHead index="07" label="Stories" title="In their words." />
-          <ul class="quotes">
-            {stories.map((s, i) => (
-              <li data-reveal style={`--reveal-delay: ${i * 80}ms`}>
-                <figure>
-                  <blockquote>
-                    <p>{s.quote}</p>
-                  </blockquote>
-                  <figcaption>
-                    <span class="who">{s.name}</span>
-                    <span class="mono muted">
-                      {s.role} · {s.cls}
-                    </span>
-                  </figcaption>
-                </figure>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <section class="shell pt-28 sm:pt-40" aria-labelledby="stories-title">
+        <SectionIntro id="stories-title">
+          In their <span class="accent">words.</span>
+        </SectionIntro>
+        <ul class="grid gap-4 md:grid-cols-2">
+          {stories.map((s, i) => (
+            <li class="surface p-8 sm:p-10" data-reveal style={`--reveal-delay: ${i * 80}ms`}>
+              <figure class="flex h-full flex-col justify-between gap-10">
+                <blockquote class="text-2xl leading-snug tracking-[-0.02em]">
+                  <p>{s.quote}</p>
+                </blockquote>
+                <figcaption class="flex flex-col gap-1 text-sm">
+                  <span class="font-medium">{s.name}</span>
+                  <span class="text-muted-foreground">
+                    {s.role} · {s.cls}
+                  </span>
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
       </section>
     )
   }
 </Base>
-
-<style>
-  /* Mission */
-  .mission {
-    padding-block: clamp(3.5rem, 2rem + 6vw, 8rem) var(--section);
-  }
-  .mission .container {
-    display: grid;
-    gap: clamp(1.5rem, 1rem + 2vw, 2.5rem);
-  }
-  .headline {
-    max-width: 15ch;
-  }
-  .columns {
-    display: grid;
-    gap: 1.5rem;
-    margin-top: clamp(1.5rem, 1rem + 3vw, 4rem);
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--rule-strong);
-    font-size: var(--step-1);
-    line-height: 1.5;
-    letter-spacing: -0.01em;
-    color: var(--ink-2);
-  }
-  @media (min-width: 900px) {
-    .columns {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 4fr);
-      gap: var(--gutter);
-    }
-    .columns p:first-child {
-      grid-column: 2;
-    }
-    .columns p:last-child {
-      grid-column: 3;
-    }
-  }
-
-  /* Vision */
-  .vision .inner {
-    display: grid;
-    gap: clamp(1.5rem, 1rem + 2vw, 3rem);
-    padding-block: clamp(4rem, 2.5rem + 6vw, 8.5rem);
-  }
-  .vision .flute {
-    color: var(--blue);
-    opacity: 0.35;
-  }
-  .statement {
-    font-size: var(--step-3);
-    font-weight: 500;
-    letter-spacing: -0.035em;
-    line-height: 1.08;
-    max-width: 26ch;
-    text-wrap: balance;
-  }
-  @media (min-width: 900px) {
-    .vision .inner {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-      gap: var(--gutter);
-      align-items: start;
-    }
-  }
-
-  /* Origin */
-  .origin .grid {
-    display: grid;
-    gap: 2rem;
-  }
-  .since {
-    display: grid;
-    gap: 1.25rem;
-    align-content: start;
-  }
-  .est {
-    font-size: var(--step-2);
-    letter-spacing: -0.02em;
-    line-height: 1;
-  }
-  .story {
-    font-size: var(--step-2);
-    line-height: 1.3;
-    letter-spacing: -0.025em;
-    max-width: 34ch;
-  }
-  @media (min-width: 900px) {
-    .origin .grid {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-      gap: var(--gutter);
-    }
-  }
-  .container-rule {
-    max-width: calc(var(--max) - 2 * var(--gutter));
-    margin-inline: auto;
-    width: calc(100% - 2 * var(--gutter));
-  }
-
-  /* Team */
-  .roster {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(2rem, 1.5rem + 2vw, 3rem) clamp(1rem, 0.5rem + 1.5vw, 2rem);
-  }
-  @media (min-width: 900px) {
-    .roster {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-
-  .partners-section {
-    padding-top: 0;
-  }
-
-  /* Stories */
-  .quotes {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--gutter);
-  }
-  @media (min-width: 900px) {
-    .quotes {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .quotes figure {
-    display: grid;
-    gap: 1.25rem;
-    padding-top: 1.25rem;
-    border-top: 1px solid var(--rule-strong);
-  }
-  .quotes blockquote {
-    margin: 0;
-    font-size: var(--step-2);
-    line-height: 1.25;
-    letter-spacing: -0.025em;
-  }
-  .quotes figcaption {
-    display: grid;
-    gap: 0.2rem;
-  }
-  .who {
-    font-weight: 500;
-  }
-  .quotes .mono {
-    font-size: var(--step--1);
-  }
-</style>

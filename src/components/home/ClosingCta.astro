@@ -1,59 +1,31 @@
 ---
-/** Closing call to action on paper, right before the night footer. */
-import { site, membership } from '../../data/site';
+/** The close: one short line as display type, and the one button. */
+import { site } from '../../data/site';
+import { splitAccent } from '../../lib/home-copy';
+import { buttonVariants } from '../ui/button';
+import { cn } from '../../lib/utils';
 
 interface Props {
-  label: string;
+  line: string;
+  accent: string;
 }
-const { label } = Astro.props;
+const { line, accent } = Astro.props;
+const [lead, accentText] = splitAccent(line, accent);
 ---
 
-<section class="cta" aria-labelledby="cta-title">
-  <div class="container">
-    <div class="flute" aria-hidden="true"></div>
-    <div class="inner" data-reveal>
-      <p class="eyebrow"><span class="idx">04</span><span>{label}</span></p>
-      <h2 id="cta-title" class="title">{membership.note}</h2>
-      <div class="actions">
-        <a href="/membership#join" class="btn">
-          Join Columbia in Tech <span class="arrow" aria-hidden="true">→</span>
-        </a>
-        <a href={`mailto:${site.email}`} class="link mail">{site.email}</a>
-      </div>
-    </div>
+<section class="shell flex flex-col items-center py-28 text-center sm:py-44" aria-labelledby="cta-title">
+  <h2 id="cta-title" class="display max-w-[16ch] text-[clamp(2.5rem,6vw,5rem)]" data-reveal>
+    {lead} {accentText && <span class="accent">{accentText}</span>}
+  </h2>
+  <div class="mt-10" data-reveal style="--reveal-delay: 80ms">
+    <a
+      href="/membership#join"
+      class={cn(
+        buttonVariants({ size: 'lg' }),
+        'h-12 rounded-full px-7 text-[0.95rem] shadow-[var(--shadow-soft)] transition-[transform,background-color] duration-200 hover:bg-primary/90 active:scale-[0.97]',
+      )}
+    >
+      Join {site.name}
+    </a>
   </div>
 </section>
-
-<style>
-  .cta {
-    padding-bottom: var(--section);
-  }
-  .inner {
-    display: grid;
-    gap: clamp(1.5rem, 1rem + 2vw, 2.5rem);
-    padding-top: clamp(2.5rem, 1.5rem + 4vw, 5rem);
-  }
-  .title {
-    font-size: var(--step-4);
-    letter-spacing: -0.045em;
-    line-height: 0.98;
-    max-width: 18ch;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem 1.75rem;
-  }
-  .actions .btn {
-    min-height: 3.25rem;
-    padding-inline: 1.6rem;
-  }
-  .mail {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--ink-2);
-    overflow-wrap: anywhere;
-  }
-</style>

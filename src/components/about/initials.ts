@@ -11,7 +11,12 @@ export function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-/** "Role · Org", omitting whichever is missing. */
-export function roleLine(role?: string, org?: string): string {
-  return [role, org].filter(Boolean).join(' · ');
+/**
+ * Split a headline around its accent phrase so the phrase can be set in a
+ * quieter color. Returns the whole text as `lead` when the phrase is absent.
+ */
+export function splitAccent(text: string, accent: string): { lead: string; accent: string; tail: string } {
+  const i = accent ? text.lastIndexOf(accent) : -1;
+  if (i < 0) return { lead: text, accent: '', tail: '' };
+  return { lead: text.slice(0, i), accent, tail: text.slice(i + accent.length) };
 }

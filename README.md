@@ -1,7 +1,7 @@
 # Columbia in Tech
 
 The website for [Columbia in Tech](https://www.columbiaintech.com), a
-volunteer-run community of Columbia alumni in technology. A static Astro site.
+volunteer-run community of Columbia alumni in technology. A static Astro site styled with Tailwind and shadcn/ui.
 
 ## Run locally
 

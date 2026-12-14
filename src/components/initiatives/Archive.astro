@@ -1,186 +1,30 @@
 ---
-import SectionHead from '../SectionHead.astro';
+/**
+ * The archive. Dated events (newest first) once they are collected; until then,
+ * the speakers who have been at the table. Name and org, held together by space.
+ */
 import { pastEvents, pastSpeakers } from '../../data/site';
 import { formatEventDate, sortEventsNewestFirst } from '../../lib/initiatives';
+import SectionIntro from '../SectionIntro.astro';
 
 const events = sortEventsNewestFirst(pastEvents);
-const title = events.length > 0 ? 'Past events' : 'Who’s been at the table';
+const rows =
+  events.length > 0
+    ? events.map((e) => ({ title: e.name, meta: formatEventDate(e.date) }))
+    : pastSpeakers.map((p) => ({ title: p.name, meta: p.org ?? '' }));
 ---
 
-<section id="archive" class="section archive" aria-labelledby="archive-title">
-  <div class="container">
-    <SectionHead index="05" label="Archive" title={title} id="archive-title" />
+<section id="archive" class="shell scroll-mt-24 py-28 sm:py-40" aria-labelledby="archive-title">
+  <SectionIntro id="archive-title">At the <span class="accent">table</span></SectionIntro>
 
+  <ul class="mx-auto grid max-w-5xl gap-x-16 gap-y-8 sm:gap-y-10 md:grid-cols-2">
     {
-      events.length > 0 && (
-        <div class="split">
-          <h3 class="eyebrow side">Past events</h3>
-          <ol class="rows" data-reveal>
-            {events.map((e) => (
-              <li class="row event">
-                <time class="mono date" datetime={e.date}>
-                  {formatEventDate(e.date)}
-                </time>
-                <span class="primary">{e.name}</span>
-                <span class="secondary">
-                  {e.city}
-                  {e.note && <span class="muted"> · {e.note}</span>}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )
+      rows.map((r, i) => (
+        <li class="flex flex-col gap-1.5 text-center md:text-left" data-reveal style={`--reveal-delay: ${(i % 2) * 70}ms`}>
+          <p class="display text-2xl sm:text-[2rem]">{r.title}</p>
+          {r.meta && <p class="text-muted-foreground">{r.meta}</p>}
+        </li>
+      ))
     }
-
-    {
-      pastSpeakers.length > 0 && (
-        <div class="split">
-          <h3 class="eyebrow side">{events.length > 0 ? 'Who’s been at the table' : 'Past speakers'}</h3>
-          <div data-reveal>
-            <div class="row head mono" aria-hidden="true">
-              <span>Name</span>
-              <span>Role</span>
-              <span>Organization</span>
-              <span class="cls">Class</span>
-            </div>
-            <ul class="rows">
-              {pastSpeakers.map((p) => (
-                <li class="row speaker">
-                  <span class="primary">{p.name}</span>
-                  <span class="secondary">{p.role}</span>
-                  <span class="org">{p.org}</span>
-                  <span class="mono cls">{p.cls}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )
-    }
-  </div>
+  </ul>
 </section>
-
-<style>
-  .archive {
-    scroll-margin-top: 4rem;
-  }
-  .container {
-    display: grid;
-    gap: clamp(2.5rem, 2rem + 3vw, 4.5rem);
-  }
-  .container > :global(.section-head) {
-    margin-bottom: 0;
-  }
-  .split {
-    display: grid;
-    gap: 1.25rem;
-  }
-  @media (min-width: 900px) {
-    .split {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-      gap: var(--gutter);
-    }
-  }
-  .side {
-    font-weight: 400;
-    letter-spacing: 0.04em;
-    line-height: 1.55;
-    align-self: start;
-  }
-  .rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--rule-strong);
-  }
-  .row {
-    display: grid;
-    gap: 0.15rem 1rem;
-    padding: 1rem 0;
-    border-bottom: 1px solid var(--rule);
-  }
-  .primary {
-    font-weight: 500;
-    letter-spacing: -0.015em;
-  }
-  .secondary,
-  .org {
-    color: var(--ink-2);
-    font-size: 0.95rem;
-  }
-  .date,
-  .cls {
-    font-size: var(--step--1);
-    color: var(--ink-3);
-  }
-  .head {
-    display: none;
-  }
-
-  /* Mobile: name + class on one line, role · org beneath */
-  .speaker {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'name cls' 'role role' 'org org';
-  }
-  .speaker .primary {
-    grid-area: name;
-  }
-  .speaker .secondary {
-    grid-area: role;
-  }
-  .speaker .org {
-    grid-area: org;
-  }
-  .speaker .cls {
-    grid-area: cls;
-    align-self: baseline;
-  }
-  .event {
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    grid-template-areas: 'date name' 'date city';
-  }
-  .event .date {
-    grid-area: date;
-    padding-top: 0.15rem;
-  }
-  .event .primary {
-    grid-area: name;
-  }
-  .event .secondary {
-    grid-area: city;
-  }
-
-  @media (min-width: 700px) {
-    .head,
-    .speaker {
-      display: grid;
-      grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 3fr) minmax(0, 2fr);
-      grid-template-areas: 'name role org cls';
-      align-items: baseline;
-    }
-    .head {
-      font-size: var(--step--1);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--ink-3);
-      padding: 0 0 0.6rem;
-      border-bottom: 0;
-      gap: 0.15rem 1rem;
-    }
-    .speaker .org {
-      color: var(--ink);
-    }
-    .cls {
-      text-align: right;
-    }
-    .event {
-      grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 14rem);
-      grid-template-areas: 'date name city';
-      align-items: baseline;
-    }
-    .event .secondary {
-      text-align: right;
-    }
-  }
-</style>

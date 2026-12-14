@@ -5,39 +5,59 @@ be part of CIT, while staying open to every eligible alum (no application,
 events stay open). Source: "CIT Brand | Working Doc v2" (Nov 2026) and Irene &
 Hadley's mockup.
 
-## Tone
+## The feel
 
-- Serious, minimal, confident. "Cool", not "friendly". No emoji, no
-  exclamation marks, no stock photos, no gradient washes, no left-border cards.
-- Technically fluent: a polished custom build, no iframes or embeds.
-- Proud of the people already here. Let real names and companies carry it.
-- Never invent a number, quote, or person. Real data lives in
-  `src/data/site.ts`; an empty list hides its section.
+Visual elegance. Clean, quiet, confident, and a little delightful. References,
+and what we take from each:
 
-## System (all in `src/styles/global.css`)
+- **dmcg.co** — enormous white space; tiny UI type in the corners; one object
+  floating as the hero; huge confident wordmarks. Restraint is the luxury.
+- **vanschneider.com/blog** — big editorial display type. Typography is the
+  decoration.
+- **baothiento.com** — warm off-white ground; soft, rounded, *filled* cards
+  with no borders; small centered labels; calm.
+- **agentiquette.dev** — a centered pill segmented nav; an arc of colorful
+  rounded tiles as a playful hero; list rows of icon tile + title + subtitle +
+  chevron, separated by space, not lines.
 
-- Ground: paper `--paper` with ink `--ink`; one night band `.night`
-  (`--night`) per page at most two, used for emphasis (stats, CTA, footer).
-- Accent: Columbia blue `--blue` for fills and on night; `--blue-deep` for
-  accent text on paper. Use sparingly.
-- Type: Inter Tight (display + body, tight negative tracking, weight 500 for
-  headings), IBM Plex Mono for labels, indices, numbers, metadata (`.eyebrow`,
-  `.mono`). Scale: `--step--1` … `--step-5`.
-- Greco-futurism through structure, not imagery: hairline rules (`.rule`),
-  fluting (`.flute`), column grids, numbered indices (`01`, `02`). Large type
-  does the work a photo would.
-- Layout: `.container` + `.section`; `SectionHead` component for every
-  section (index + label left, title right on desktop).
-- Motion: `data-reveal` on blocks for a fade-up; stagger with
-  `style="--reveal-delay: 80ms"`. Ease `--ease-out`. Everything must respect
-  `prefers-reduced-motion` (global CSS already handles `data-reveal`).
-- Buttons: `.btn`, `.btn--ghost`; inline links `.link`.
-- Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text contrast,
-  ≥44px targets, works at 375px wide with no horizontal scroll.
+## Hard rules
 
-## Code
+- **No lines.** No hairlines, rules, dividers, borders, outlines, fluting, or
+  table grids. Separate things with space, fill, and radius. (`--border` is
+  transparent on purpose.) Focus rings are the one exception.
+- **Fills, not frames.** The only container is a soft rounded surface:
+  `.surface` / `bg-surface` (radius ~1.75rem), `bg-surface-2` for inset/hover,
+  `bg-ink` for the rare dark card. Floating objects get `shadow-[var(--shadow-float)]`;
+  quiet chips get `shadow-[var(--shadow-soft)]`.
+- **Generous space.** Sections breathe: `py-28 sm:py-40` is normal. When in
+  doubt, add space and remove an element.
+- **One typeface: Allo. No exceptions.** ([allo.joshpuckett.me](https://allo.joshpuckett.me), OFL, npm `allo-font`; variable weight, roundness, optical size.) No serif, no mono, no italics, no
+  uppercase tracked labels. Hierarchy comes from size, weight (400/500), and
+  color only. Display with `.display` (weight 500, tight tracking). An accent
+  phrase in a headline is the same face in a quieter color: `<span class="accent">`.
+  Small labels with `.label` (13px, 500, muted, sentence case). Body in
+  `text-muted-foreground`, `text-lg` for ledes.
+- **Centered compositions** for openers (`SectionIntro`), asymmetric grids
+  inside sections when content needs it.
+- **Color is rare.** Warm white ground, near-black ink. Columbia blue
+  (`bg-columbia`, `text-columbia-deep`, `bg-columbia-ink`) is the accent; tile
+  art may use a small harmonious palette of soft gradients.
+- **Motion is soft.** `data-reveal` on blocks (fade + rise + blur-in), stagger
+  with `style="--reveal-delay: 80ms"`; `animate-rise` for hero entrances;
+  ease `--ease-out-soft`; hover lifts of 2–4px. Everything respects
+  `prefers-reduced-motion`; content is visible with no JS.
+- No emoji, no stock photos, no gradient-wash backgrounds, no fake data.
+- Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text, ≥44px targets,
+  works at 375px with no horizontal scroll.
 
-- Copy comes from `src/data/site.ts`. Add fields there rather than hard-coding.
-- Arithmetic (formatting, projection, URL building) lives in `src/lib/*.ts`
-  with a `*.test.ts` beside it. Components stay thin.
-- Scoped `<style>` per component for layout; reuse global primitives.
+## Stack
+
+- Astro pages, Tailwind v4, **shadcn/ui** (`src/components/ui/*`, style
+  `radix-nova`, add more with `pnpm dlx shadcn@latest add <name>`). Use shadcn
+  primitives (Button, Card, Badge, Tabs, Input, Label, Select, Textarea, Avatar,
+  Tooltip, Sheet…) rendered from `.astro` files. Add `client:*` only when a
+  component needs interactivity; static shadcn renders to zero JS.
+- Shared: `Base.astro` (fixed header with pill nav, footer), `SectionIntro.astro`,
+  `Logo.astro`, `src/components/site/*`.
+- Copy comes from `src/data/site.ts`. Arithmetic (formatting, projection, URL
+  building) lives in `src/lib/*.ts` with a `*.test.ts` beside it.

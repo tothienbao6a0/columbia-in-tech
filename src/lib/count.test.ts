@@ -27,7 +27,7 @@ describe('formatStat', () => {
   });
 
   it('formats every real stat in site.ts as expected', () => {
-    expect(stats.map((s) => formatStat(s))).toEqual(['2,500+', '150+', '2017', '$100,000+']);
+    expect(stats.map((s) => formatStat(s))).toEqual(['2,500+', '150+', '12', '$100,000+']);
   });
 });
 

@@ -44,7 +44,7 @@ export type Stat = { value: number; suffix?: string; prefix?: string; label: str
 export const stats: Stat[] = [
   { value: 2500, suffix: '+', label: 'Alumni on the monthly letter' },
   { value: 150, suffix: '+', label: 'Alumni at a single reunion' },
-  { value: 2017, label: 'Founded, as a brunch of a dozen friends' },
+  { value: 12, label: 'Hsing Fellows in the first cohort' },
   { value: 100000, prefix: '$', suffix: '+', label: 'Pledged to CIT Grants over ten years' },
 ];
 
@@ -73,7 +73,7 @@ export const memberCompanies = [
 export const membership = {
   intro:
     'We welcome undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard driving technology and innovation to join our community platforms, regional chapters, and flagship events.',
-  note: 'No application. If you are eligible, you are in.',
+  note: "No application. If you're eligible, you're in.",
   eligible: [
     { school: 'Columbia College', code: 'CC' },
     { school: 'Fu Foundation School of Engineering & Applied Science', code: 'SEAS' },

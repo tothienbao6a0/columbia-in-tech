@@ -1,0 +1,35 @@
+---
+/**
+ * Centered section opener: a tiny label, a display title (wrap the accent word
+ * in <span class="accent">), and an optional lede. No rules, no numbers.
+ */
+interface Props {
+  label?: string;
+  id?: string;
+  align?: 'center' | 'left';
+  class?: string;
+}
+const { label, id, align = 'center', class: className } = Astro.props;
+const centered = align === 'center';
+---
+
+<header
+  class:list={[
+    'mb-14 flex flex-col gap-5 sm:mb-20',
+    centered ? 'items-center text-center' : 'items-start',
+    className,
+  ]}
+  data-reveal
+>
+  {label && <p class="label">{label}</p>}
+  <h2 id={id} class:list={['display text-4xl sm:text-6xl', centered && 'max-w-3xl']}>
+    <slot />
+  </h2>
+  {
+    Astro.slots.has('lede') && (
+      <p class:list={['max-w-xl text-lg leading-relaxed text-muted-foreground', centered && 'mx-auto']}>
+        <slot name="lede" />
+      </p>
+    )
+  }
+</header>

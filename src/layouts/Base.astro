@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import Logo from '../components/Logo.astro';
+import MobileNav from '../components/site/MobileNav';
 import { site, nav } from '../data/site';
 
 interface Props {
@@ -13,17 +14,18 @@ const pageTitle = title ? `${title} — ${site.name}` : `${site.name} — ${site
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const canonical = new URL(Astro.url.pathname, site.url).href;
 const year = new Date().getFullYear();
+const isActive = (href: string) => path.startsWith(href);
 ---
 
 <!doctype html>
-<html lang="en" class="no-js">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    <meta name="theme-color" content="#f5f4ef" />
+    <meta name="theme-color" content="#fbfaf7" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="Columbia in Tech for agents" />
@@ -36,30 +38,41 @@ const year = new Date().getFullYear();
     <meta property="og:url" content={canonical} />
     <meta name="twitter:card" content="summary" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap"
-    />
     <script is:inline>
-      document.documentElement.classList.remove('no-js');
+      document.documentElement.classList.add('js');
     </script>
   </head>
-  <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+  <body class="min-h-dvh">
+    <a
+      href="#main"
+      class="fixed left-4 top-[-100px] z-[100] rounded-full bg-primary px-4 py-3 text-primary-foreground focus:top-3"
+      >Skip to content</a
+    >
 
-    <header class="site-header">
-      <div class="container bar">
-        <a href="/" class="home" aria-label={`${site.name} home`}><Logo /></a>
-        <nav aria-label="Primary">
-          <ul>
+    <header class="fixed inset-x-0 top-0 z-50">
+      <!-- Soft frosted fade so the header stays legible over any section. -->
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-x-0 top-0 h-24 bg-background/75 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
+      >
+      </div>
+      <div class="shell relative flex h-18 items-center justify-between gap-4 pt-1">
+        <a href="/" class="rounded-xl" aria-label={`${site.name} home`}><Logo /></a>
+
+        <nav
+          aria-label="Primary"
+          class="absolute left-1/2 hidden -translate-x-1/2 md:block"
+        >
+          <ul
+            class="flex items-center gap-0.5 rounded-full bg-surface/80 p-1 shadow-[var(--shadow-soft)] backdrop-blur-xl backdrop-saturate-150"
+          >
             {
               nav.map((item) => (
                 <li>
                   <a
                     href={item.href}
-                    aria-current={path.startsWith(item.href) ? 'page' : undefined}
+                    aria-current={isActive(item.href) ? 'page' : undefined}
+                    class="inline-flex h-9 items-center rounded-full px-4 text-sm text-muted-foreground transition-[color,background-color,box-shadow] duration-200 hover:text-foreground aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--shadow-soft)]"
                   >
                     {item.label}
                   </a>
@@ -68,7 +81,15 @@ const year = new Date().getFullYear();
             }
           </ul>
         </nav>
-        <a href="/membership#join" class="btn join">Join</a>
+
+        <div class="flex items-center gap-1">
+          <a
+            href="/membership#join"
+            class="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-[var(--shadow-soft)] transition-transform duration-150 active:scale-[0.97]"
+            >Join</a
+          >
+          <MobileNav client:media="(max-width: 767px)" items={nav} current={path} />
+        </div>
       </div>
     </header>
 
@@ -76,35 +97,39 @@ const year = new Date().getFullYear();
       <slot />
     </main>
 
-    <footer class="site-footer night">
-      <div class="container">
-        <div class="top">
-          <div class="brand">
+    <footer class="shell pb-6 pt-24 sm:pt-32">
+      <div class="surface px-6 py-12 sm:px-12 sm:py-16">
+        <div class="grid gap-12 md:grid-cols-[1.2fr_1fr]">
+          <div class="flex flex-col gap-5">
             <Logo />
-            <p class="muted">{site.tagline}</p>
+            <p class="display max-w-md text-3xl sm:text-4xl">
+              Where Columbia builds <span class="accent">what's next.</span>
+            </p>
           </div>
-          <nav aria-label="Footer" class="cols">
-            <ul>
-              <li><a href="/membership" class="link">Membership</a></li>
-              <li><a href="/membership#join" class="link">Join</a></li>
-            </ul>
-            <ul>
-              <li><a href="/initiatives#fellowship" class="link">Hsing Fellowship</a></li>
-              <li><a href="/initiatives#grants" class="link">CIT Grants</a></li>
-              <li><a href="/initiatives#events" class="link">Events</a></li>
-            </ul>
-            <ul>
-              <li><a href="/about" class="link">About</a></li>
-              <li><a href={`mailto:${site.email}`} class="link">{site.email}</a></li>
-              <li><a href="/llms.txt" class="link mono">llms.txt</a></li>
-            </ul>
+          <nav aria-label="Footer" class="grid grid-cols-2 gap-x-6 gap-y-8 text-sm sm:grid-cols-3">
+            <div class="flex flex-col gap-3">
+              <p class="label">Community</p>
+              <a href="/membership" class="w-fit hover:text-columbia-deep">Membership</a>
+              <a href="/membership#join" class="w-fit hover:text-columbia-deep">Join</a>
+              <a href="/about" class="w-fit hover:text-columbia-deep">About</a>
+            </div>
+            <div class="flex flex-col gap-3">
+              <p class="label">Initiatives</p>
+              <a href="/initiatives#fellowship" class="w-fit hover:text-columbia-deep">Hsing Fellowship</a>
+              <a href="/initiatives#grants" class="w-fit hover:text-columbia-deep">CIT Grants</a>
+              <a href="/initiatives#events" class="w-fit hover:text-columbia-deep">Events</a>
+            </div>
+            <div class="flex flex-col gap-3">
+              <p class="label">Contact</p>
+              <a href={`mailto:${site.email}`} class="w-fit break-all hover:text-columbia-deep">{site.email}</a>
+              <a href="/llms.txt" class="w-fit text-xs hover:text-columbia-deep">llms.txt</a>
+            </div>
           </nav>
         </div>
-        <div class="flute" aria-hidden="true"></div>
-        <div class="bottom">
-          <p class="muted small">{site.disclaimer}</p>
-          <p class="muted small mono">© {year} · Est. {site.founded}</p>
-        </div>
+      </div>
+      <div class="flex flex-col gap-2 px-2 pt-6 text-xs text-muted-foreground sm:flex-row sm:justify-between">
+        <p class="max-w-xl">{site.disclaimer}</p>
+        <p class="">© {year} · Est. {site.founded}</p>
       </div>
     </footer>
 
@@ -114,121 +139,3 @@ const year = new Date().getFullYear();
     </script>
   </body>
 </html>
-
-<style>
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 50;
-    background: color-mix(in srgb, var(--paper) 86%, transparent);
-    backdrop-filter: saturate(140%) blur(14px);
-    -webkit-backdrop-filter: saturate(140%) blur(14px);
-    border-bottom: 1px solid var(--rule);
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 1.5rem;
-    min-height: 4rem;
-  }
-  .home {
-    text-decoration: none;
-    margin-right: auto;
-  }
-  nav ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .site-header nav ul {
-    display: flex;
-    gap: clamp(0.9rem, 0.5rem + 1.5vw, 2rem);
-  }
-  .site-header nav a {
-    text-decoration: none;
-    font-size: 0.95rem;
-    color: var(--ink-2);
-    padding-block: 0.75rem;
-    transition: color 160ms var(--ease-out);
-  }
-  .site-header nav a:hover,
-  .site-header nav a[aria-current='page'] {
-    color: var(--ink);
-  }
-  .site-header nav a[aria-current='page'] {
-    text-decoration: underline;
-    text-underline-offset: 0.4em;
-    text-decoration-thickness: 1px;
-  }
-  .join {
-    min-height: 2.5rem;
-    padding: 0.6rem 1.1rem;
-    font-size: 0.95rem;
-  }
-  @media (max-width: 640px) {
-    .bar {
-      flex-wrap: wrap;
-      gap: 0 1rem;
-      padding-top: 0.6rem;
-    }
-    .site-header nav {
-      order: 3;
-      flex-basis: 100%;
-    }
-    .site-header nav ul {
-      justify-content: space-between;
-    }
-    .site-header nav a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 2.75rem;
-      padding-block: 0;
-      font-size: 0.92rem;
-    }
-  }
-
-  .site-footer {
-    padding-block: clamp(3.5rem, 2rem + 5vw, 6rem) 2rem;
-  }
-  .site-footer .top {
-    display: grid;
-    gap: 2.5rem;
-    margin-bottom: 3rem;
-  }
-  @media (min-width: 900px) {
-    .site-footer .top {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    }
-  }
-  .brand {
-    display: grid;
-    gap: 1rem;
-    max-width: 32ch;
-  }
-  .cols {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    gap: 1.5rem;
-  }
-  .cols ul {
-    display: grid;
-    gap: 0.6rem;
-    align-content: start;
-  }
-  .cols a {
-    text-decoration-color: transparent;
-    color: var(--night-ink);
-    overflow-wrap: anywhere;
-  }
-  .bottom {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-top: 1.5rem;
-  }
-  .small {
-    font-size: var(--step--1);
-    max-width: 60ch;
-  }
-</style>

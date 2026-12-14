@@ -52,7 +52,20 @@ export function splitPledge(pledge: string): { figure: string; rest: string } {
   return { figure: m[1], rest: m[2].trim() };
 }
 
-/** Zero-padded index: 1 -> "01". */
-export function pad2(n: number): string {
-  return String(n).padStart(2, '0');
+
+/**
+ * Avatar initials. "Angela McNeal" -> "AM"; "Alaz Sengul & Martin Hunt" -> "AM"
+ * (one letter per person); "Cher" -> "C".
+ */
+export function initials(name: string): string {
+  const people = name
+    .split(/\s*(?:&|\band\b)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (people.length > 1) return people.slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+  const words = (people[0] ?? '').split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+  const first = words[0][0];
+  const last = words.length > 1 ? words[words.length - 1][0] : '';
+  return (first + last).toUpperCase();
 }

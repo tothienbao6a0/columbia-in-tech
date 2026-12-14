@@ -1,37 +1,24 @@
 ---
+import { ArrowRight } from 'lucide-react';
 import Base from '../layouts/Base.astro';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 ---
 
 <Base title="Not found" description="This page does not exist.">
-  <section class="section container lost">
-    <p class="eyebrow"><span>Not found</span></p>
-    <h1 class="code mono">404</h1>
-    <div class="flute" aria-hidden="true"></div>
-    <p class="lede">There is no page at this address.</p>
-    <div class="actions">
-      <a href="/" class="btn">Home <span class="arrow" aria-hidden="true">→</span></a>
-      <a href="/membership" class="btn btn--ghost">Membership</a>
+  <section class="shell flex min-h-[80dvh] flex-col items-center justify-center pb-8 pt-36 text-center">
+    <h1 class="display animate-rise text-[7rem] leading-none sm:text-[12rem]">
+      <span class="accent">Lost?</span>
+    </h1>
+    <p class="animate-rise mt-6 text-lg text-muted-foreground" style="animation-delay: 80ms">No page here.</p>
+    <div class="animate-rise mt-10 flex flex-wrap justify-center gap-3" style="animation-delay: 160ms">
+      <a href="/" class={cn(buttonVariants(), 'group h-12 rounded-full px-6 text-[0.95rem] shadow-[var(--shadow-soft)]')}>
+        Home
+        <ArrowRight className="transition-transform duration-300 group-hover:translate-x-0.5" />
+      </a>
+      <a href="/membership" class={cn(buttonVariants({ variant: 'secondary' }), 'h-12 rounded-full px-6 text-[0.95rem]')}
+        >Membership</a
+      >
     </div>
   </section>
 </Base>
-
-<style>
-  .lost {
-    display: grid;
-    gap: clamp(1.25rem, 1rem + 1vw, 2rem);
-    min-height: 60vh;
-    align-content: center;
-  }
-  .code {
-    margin: 0;
-    font-size: clamp(6rem, 3rem + 18vw, 16rem);
-    font-weight: 400;
-    line-height: 0.9;
-    letter-spacing: -0.06em;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-</style>

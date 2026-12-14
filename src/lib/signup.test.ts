@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildBody, buildMailto, classYearError, linkedinError, validate, type SignupFields } from './signup';
+import {
+  buildBody,
+  buildMailto,
+  classYearError,
+  linkedinError,
+  maxClassYear,
+  validate,
+  type SignupFields,
+} from './signup';
 
 const now = new Date('2026-12-13T12:00:00Z');
 const schools = ['Columbia College', 'Barnard'];
@@ -61,6 +69,14 @@ describe('classYearError', () => {
     expect(classYearError("'14", now)).toMatch(/four digits/);
     expect(classYearError('20145', now)).toMatch(/four digits/);
     expect(classYearError('', now)).toMatch(/Enter/);
+  });
+});
+
+describe('maxClassYear', () => {
+  it('is the year of `now` plus the lookahead, and matches the validation bound', () => {
+    expect(maxClassYear(now)).toBe(2030);
+    expect(classYearError(String(maxClassYear(now)), now)).toBeUndefined();
+    expect(classYearError(String(maxClassYear(now) + 1), now)).toBeDefined();
   });
 });
 

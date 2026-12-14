@@ -33,12 +33,17 @@ export const CLASS_YEAR_LOOKAHEAD = 4;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Latest class year accepted on `now`. */
+export function maxClassYear(now: Date = new Date()): number {
+  return now.getFullYear() + CLASS_YEAR_LOOKAHEAD;
+}
+
 export function classYearError(value: string, now: Date = new Date()): string | undefined {
   const v = value.trim();
   if (!v) return 'Enter your class year.';
   if (!/^\d{4}$/.test(v)) return 'Use four digits, like 2014.';
   const year = Number(v);
-  const max = now.getFullYear() + CLASS_YEAR_LOOKAHEAD;
+  const max = maxClassYear(now);
   if (year < MIN_CLASS_YEAR || year > max) return `Enter a year from ${MIN_CLASS_YEAR} to ${max}.`;
   return undefined;
 }

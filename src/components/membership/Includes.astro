@@ -1,58 +1,42 @@
 ---
-/** What membership includes, as a numbered 4-up grid. */
-import SectionHead from '../SectionHead.astro';
+/** What membership includes: a palette glyph tile and a title. Nothing else. */
+import { Mail, Ticket, MapPin, Sparkles } from 'lucide-react';
+import SectionIntro from '../SectionIntro.astro';
 import { membership } from '../../data/site';
+import { TONES, toneBackground, type ToneName } from '@/lib/palette';
 
-const pad = (n: number) => String(n).padStart(2, '0');
+const glyphs: { Icon: typeof Mail; tone: ToneName }[] = [
+  { Icon: Mail, tone: 'columbia' },
+  { Icon: Ticket, tone: 'royal' },
+  { Icon: MapPin, tone: 'mist' },
+  { Icon: Sparkles, tone: 'navy' },
+];
 ---
 
-<section class="section container" aria-labelledby="includes-title">
-  <SectionHead index="02" label="Membership" title="What you get." id="includes-title" />
-  <ol class="grid" role="list">
-    {
-      membership.includes.map((item, i) => (
-        <li data-reveal style={`--reveal-delay: ${i * 80}ms`}>
-          <span class="n mono" aria-hidden="true">{pad(i + 1)}</span>
-          <h3 class="h3">{item.title}</h3>
-          <p class="muted">{item.body}</p>
-        </li>
-      ))
-    }
-  </ol>
-</section>
+<section class="shell py-20 sm:py-28" aria-labelledby="includes-title">
+  <SectionIntro id="includes-title">What you <span class="accent">get.</span></SectionIntro>
 
-<style>
-  .grid {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    gap: 0 var(--gutter);
-    grid-template-columns: minmax(0, 1fr);
-  }
-  @media (min-width: 640px) {
-    .grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4" role="list">
+    {
+      membership.includes.map((item, i) => {
+        const g = glyphs[i % glyphs.length];
+        return (
+          <li
+            data-reveal
+            style={`--reveal-delay: ${i * 70}ms`}
+            class="surface group flex items-center gap-4 p-4 sm:flex-col sm:items-start sm:gap-8 sm:p-6"
+          >
+            <span
+              aria-hidden="true"
+              style={`background: ${toneBackground(g.tone)}; color: ${TONES[g.tone].fg}`}
+              class="grid size-12 shrink-0 place-items-center rounded-2xl shadow-[var(--shadow-soft)] transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:-rotate-6 sm:size-14"
+            >
+              <g.Icon className="size-6" strokeWidth={1.75} />
+            </span>
+            <h3 class="text-lg font-medium tracking-tight">{item.title}</h3>
+          </li>
+        );
+      })
     }
-  }
-  @media (min-width: 1100px) {
-    .grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  li {
-    display: grid;
-    align-content: start;
-    gap: 0.75rem;
-    padding-block: 1.25rem 2.5rem;
-    border-top: 1px solid var(--rule-strong);
-  }
-  .n {
-    font-size: var(--step--1);
-    color: var(--blue-deep);
-    margin-bottom: 1.5rem;
-  }
-  p {
-    max-width: 32ch;
-  }
-</style>
+  </ul>
+</section>

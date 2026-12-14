@@ -1,27 +1,33 @@
 ---
 import Base from '../layouts/Base.astro';
 import Hero from '../components/home/Hero.astro';
-import StatsBanner from '../components/home/StatsBanner.astro';
-import Ways from '../components/home/Ways.astro';
+import Banner from '../components/home/Banner.astro';
+import Ways, { type Way } from '../components/home/Ways.astro';
 import ClosingCta from '../components/home/ClosingCta.astro';
+import { membership } from '../data/site';
 
 /**
- * Landing-page microcopy not yet in src/data/site.ts. Candidates to move there
- * as `site.home` once the copy is signed off.
+ * Landing-page microcopy not yet in src/data/site.ts. Few words on purpose:
+ * the home page is a tagline, four numbers, three doors and one button.
  */
 const home = {
-  support:
-    'Founders, operators, and investors from Columbia College, SEAS, General Studies, and Barnard. Open to every undergraduate alum building in tech.',
-  statsTitle: 'Community at a glance',
-  companiesLabel: 'Where members and council lead',
-  waysTitle: 'One community. Three ways in.',
-  ctaLabel: 'Join',
+  heroAccent: "what's next.",
+  // Pairs with `stats` in site.ts by position: 2–4 words each.
+  statLabels: ['On the letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
+  waysTitle: 'Three ways in',
+  ctaAccent: "you're in.",
 };
+
+const ways: Way[] = [
+  { title: 'Membership', href: '/membership', glyph: 'reunions', tone: 'columbia' },
+  { title: 'Initiatives', href: '/initiatives', glyph: 'fellowship', tone: 'royal' },
+  { title: 'About', href: '/about', glyph: 'council', tone: 'navy' },
+];
 ---
 
 <Base>
-  <Hero support={home.support} />
-  <StatsBanner statsTitle={home.statsTitle} companiesLabel={home.companiesLabel} />
-  <Ways title={home.waysTitle} />
-  <ClosingCta label={home.ctaLabel} />
+  <Hero accent={home.heroAccent} />
+  <Banner statLabels={home.statLabels} />
+  <Ways title={home.waysTitle} ways={ways} />
+  <ClosingCta line={membership.note} accent={home.ctaAccent} />
 </Base>

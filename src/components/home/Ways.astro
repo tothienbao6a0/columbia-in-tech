@@ -1,154 +1,48 @@
 ---
-/** "What CIT is": three numbered columns, each the whole way into a section. */
-import SectionHead from '../SectionHead.astro';
-import { site, membership, fellowship, about } from '../../data/site';
+/** Three ways in: soft filled cards, each a tonal glyph tile, a title, an arrow. */
+import SectionIntro from '../SectionIntro.astro';
+import { TileArt, type Glyph } from './tiles';
+import type { ToneName } from '../../lib/palette';
+
+export type Way = { title: string; href: string; glyph: Glyph; tone: ToneName };
 
 interface Props {
   title: string;
+  ways: Way[];
 }
-const { title } = Astro.props;
-
-const ways = [
-  {
-    label: 'Membership',
-    href: '/membership',
-    meta: membership.eligible.map((e) => e.code).join(' · '),
-    body: membership.intro,
-  },
-  {
-    label: 'Initiatives',
-    href: '/initiatives',
-    meta: fellowship.name,
-    body: fellowship.summary,
-  },
-  {
-    label: 'About',
-    href: '/about',
-    meta: `Est. ${site.founded}`,
-    body: about.mission.headline,
-  },
-];
+const { title, ways } = Astro.props;
 ---
 
-<section class="section ways" aria-labelledby="ways-title">
-  <div class="container">
-    <SectionHead index="03" label="What CIT is" title={title} id="ways-title" />
+<section class="shell py-24 sm:py-36" aria-labelledby="ways-title">
+  <SectionIntro id="ways-title">{title}</SectionIntro>
 
-    <ol class="grid">
-      {
-        ways.map((way, i) => (
-          <li data-reveal style={`--reveal-delay: ${i * 90}ms`}>
-            <a href={way.href} class="way">
-              <span class="flute" aria-hidden="true" />
-              <span class="top mono">
-                <span class="idx">{String(i + 1).padStart(2, '0')}</span>
-                <span class="meta">{way.meta}</span>
+  <ul class="grid gap-3 sm:gap-4 md:grid-cols-3">
+    {
+      ways.map((way, i) => (
+        <li data-reveal style={`--reveal-delay: ${i * 90}ms`}>
+          <a
+            href={way.href}
+            class="group flex h-full flex-col rounded-[1.75rem] bg-surface p-7 transition-[background-color,transform] duration-500 ease-[var(--ease-out-soft)] hover:-translate-y-1 hover:bg-surface-2 sm:min-h-60 sm:p-8"
+          >
+            <TileArt
+              tone={way.tone}
+              glyph={way.glyph}
+              className="size-13 transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:-rotate-6 group-hover:scale-105"
+            />
+            <span class="mt-auto flex items-end justify-between gap-4 pt-10 sm:pt-14">
+              <h3 class="display text-[1.85rem] sm:text-[2.1rem]">{way.title}</h3>
+              <span
+                class="mb-1 grid size-10 shrink-0 place-items-center rounded-full bg-background text-foreground shadow-[var(--shadow-soft)] transition-transform duration-500 ease-[var(--ease-out-soft)] group-hover:translate-x-1"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h13M13 7l5 5-5 5" />
+                </svg>
               </span>
-              <h3 class="name">
-                {way.label}
-                <span class="arrow" aria-hidden="true">
-                  →
-                </span>
-              </h3>
-              <p class="body">{way.body}</p>
-            </a>
-          </li>
-        ))
-      }
-    </ol>
-  </div>
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
 </section>
-
-<style>
-  .grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border-top: 1px solid var(--ink);
-  }
-  @media (min-width: 900px) {
-    .grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    li + li .way {
-      border-left: 1px solid var(--rule);
-    }
-  }
-
-  .way {
-    display: grid;
-    gap: 1rem;
-    align-content: start;
-    height: 100%;
-    padding: 1.5rem 0 2.25rem;
-    border-bottom: 1px solid var(--rule);
-    text-decoration: none;
-    color: inherit;
-  }
-  @media (min-width: 900px) {
-    .way {
-      padding: 1.75rem clamp(1.25rem, 0.5rem + 1.5vw, 2.25rem) 2.5rem;
-      border-bottom: 0;
-    }
-    li:first-child .way {
-      padding-left: 0;
-    }
-  }
-
-  .way .flute {
-    display: block;
-    opacity: 0.14;
-    transform-origin: left;
-    transition: opacity 240ms var(--ease-out);
-  }
-
-  .top {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    font-size: var(--step--1);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--ink-3);
-  }
-  .idx {
-    color: var(--ink);
-  }
-
-  .name {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-top: 0.75rem;
-    font-size: var(--step-3);
-  }
-  .arrow {
-    font-size: var(--step-1);
-    color: var(--ink-3);
-    transition:
-      transform 220ms var(--ease-out),
-      color 220ms var(--ease-out);
-  }
-
-  .body {
-    color: var(--ink-2);
-    max-width: 40ch;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .way:hover .flute {
-      opacity: 0.5;
-    }
-    .way:hover .arrow {
-      transform: translateX(4px);
-      color: var(--blue-deep);
-    }
-  }
-  .way:focus-visible {
-    outline-offset: 6px;
-  }
-</style>

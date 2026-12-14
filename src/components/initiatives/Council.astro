@@ -1,155 +1,75 @@
 ---
-import SectionHead from '../SectionHead.astro';
+/** Distinguished Alumni Council as person chips, then Office Hours and Q&As, one line each. */
 import { council, otherInitiatives } from '../../data/site';
-import { pad2 } from '../../lib/initiatives';
+import { TONES, toneBackground, type ToneName } from '../../lib/palette';
+import SectionIntro from '../SectionIntro.astro';
+import PersonChip from './PersonChip.astro';
+
+// One short line, tone and glyph per item in otherInitiatives, in data order.
+const extras: { line: string; tone: ToneName; glyph: string }[] = [
+  {
+    line: '1:1 time with alumni, run with CORE.',
+    tone: 'mist',
+    // Two seats facing.
+    glyph: '<circle cx="8" cy="9" r="2.5"/><circle cx="16" cy="9" r="2.5"/><path d="M4 18c0-2.2 1.8-4 4-4s4 1.8 4 4M12 18c0-2.2 1.8-4 4-4s4 1.8 4 4"/>',
+  },
+  {
+    line: 'Frontier builders, in the monthly letter.',
+    tone: 'royal',
+    // A speech bubble.
+    glyph: '<path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V15h0A2 2 0 0 1 5 13z"/>',
+  },
+];
 ---
 
-<section id="council" class="section council" aria-labelledby="council-title">
-  <div class="container">
-    <SectionHead
-      index="03"
-      label="Council"
-      title="Distinguished Alumni Council"
-      lede={council.summary}
-      id="council-title"
-    >
-      <p class="eyebrow">Est. {council.year}</p>
-    </SectionHead>
+<section id="council" class="scroll-mt-24 py-28 sm:py-40" aria-labelledby="council-title">
+  <div class="shell">
+    <SectionIntro id="council-title">Alumni <span class="accent">Council</span></SectionIntro>
 
-    <ul class="members" data-reveal>
+    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {
-        council.members.map((m) => (
+        council.members.map((m, i) => (
           <li>
-            <p class="cls mono">{m.cls}</p>
-            <p class="name">{m.name}</p>
-            <p class="role">
-              {m.role}
-              {m.org && (
-                <>
-                  <span class="dot" aria-hidden="true">
-                    {' · '}
-                  </span>
-                  <span class="visually-hidden">, </span>
-                  <span class="org">{m.org}</span>
-                </>
-              )}
-            </p>
+            <PersonChip person={m} showClass style={`--reveal-delay: ${(i % 3) * 60}ms`} />
           </li>
         ))
       }
     </ul>
 
-    <div class="split">
-      <h3 class="eyebrow side">Also run by CIT</h3>
-      <div class="cards">
-        {
-          otherInitiatives.map((o, i) => (
-            <article class="card" data-reveal style={`--reveal-delay: ${i * 80}ms`}>
-              <p class="mono n">{pad2(i + 1)}</p>
-              <h4 class="h3">{o.name}</h4>
-              <p class="body">{o.body}</p>
-            </article>
-          ))
-        }
-      </div>
-    </div>
+    <ul class="mx-auto mt-16 grid max-w-5xl gap-3 sm:mt-20 md:grid-cols-2">
+      {
+        otherInitiatives.map((item, i) => {
+          const x = extras[i] ?? extras[0];
+          return (
+            <li
+              class="flex items-center gap-4 rounded-[1.5rem] bg-surface p-4 sm:p-5"
+              data-reveal
+              style={`--reveal-delay: ${i * 80}ms`}
+            >
+              <span
+                class="grid size-12 shrink-0 place-items-center rounded-2xl"
+                style={{ background: toneBackground(x.tone), color: TONES[x.tone].fg }}
+                aria-hidden="true"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  set:html={x.glyph}
+                />
+              </span>
+              <p class="min-w-0">
+                <span class="font-medium">{item.name}</span>
+                <span class="block text-[0.95rem] text-muted-foreground">{x.line}</span>
+              </p>
+            </li>
+          );
+        })
+      }
+    </ul>
   </div>
 </section>
-
-<style>
-  .council {
-    scroll-margin-top: 4rem;
-    border-top: 1px solid var(--rule);
-  }
-  .container {
-    display: grid;
-    gap: clamp(2.5rem, 2rem + 3vw, 5rem);
-  }
-  .container > :global(.section-head) {
-    margin-bottom: 0;
-  }
-  .members {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-    border-top: 1px solid var(--rule-strong);
-    border-left: 1px solid var(--rule);
-  }
-  .members li {
-    display: grid;
-    align-content: start;
-    gap: 0.3rem;
-    padding: 1.25rem 1.25rem 1.75rem;
-    border-right: 1px solid var(--rule);
-    border-bottom: 1px solid var(--rule);
-    min-height: 9.5rem;
-  }
-  .cls {
-    font-size: var(--step--1);
-    color: var(--blue-deep);
-    letter-spacing: 0.02em;
-    margin-bottom: auto;
-    padding-bottom: 1.5rem;
-  }
-  .name {
-    font-size: var(--step-1);
-    font-weight: 500;
-    letter-spacing: -0.025em;
-    line-height: 1.15;
-  }
-  .role {
-    font-size: 0.95rem;
-    color: var(--ink-2);
-    line-height: 1.4;
-  }
-  .org {
-    color: var(--ink);
-  }
-  .dot {
-    color: var(--ink-3);
-  }
-  .split {
-    display: grid;
-    gap: 1.25rem;
-  }
-  @media (min-width: 900px) {
-    .split {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-      gap: var(--gutter);
-    }
-  }
-  .side {
-    font-weight: 400;
-    letter-spacing: 0.04em;
-    line-height: 1.55;
-    align-self: start;
-  }
-  .cards {
-    display: grid;
-    gap: var(--gutter);
-  }
-  @media (min-width: 700px) {
-    .cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .card {
-    display: grid;
-    align-content: start;
-    gap: 0.75rem;
-    padding: 1.5rem;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-  }
-  .card .n {
-    font-size: var(--step--1);
-    color: var(--ink-3);
-  }
-  .card .body {
-    color: var(--ink-2);
-    font-size: 0.97rem;
-  }
-</style>

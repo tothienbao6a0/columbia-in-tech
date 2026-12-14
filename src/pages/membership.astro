@@ -1,166 +1,65 @@
 ---
+import { ArrowDown } from 'lucide-react';
 import Base from '../layouts/Base.astro';
+import SectionIntro from '../components/SectionIntro.astro';
 import Eligibility from '../components/membership/Eligibility.astro';
 import Includes from '../components/membership/Includes.astro';
-import JoinForm from '../components/membership/JoinForm.astro';
-import { membership, site } from '../data/site';
+import JoinForm from '../components/membership/JoinForm';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { maxClassYear } from '@/lib/signup';
+import { membership, signup, site } from '../data/site';
 
 const mail = (subject: string) => `mailto:${site.email}?subject=${encodeURIComponent(subject)}`;
-
-const volunteer = [
-  { label: 'Host a dinner', href: mail('Volunteer: host a dinner') },
-  { label: 'Lead an initiative', href: mail('Volunteer: lead an initiative') },
-  { label: 'Join the organizing team', href: mail('Volunteer: organizing team') },
-];
+const link = 'font-medium text-foreground underline-offset-4 hover:text-columbia-deep hover:underline';
 ---
 
 <Base
   title="Membership"
   description="Who is eligible for Columbia in Tech and what membership includes. No application: if you are eligible, you are in."
 >
-  <section class="hero container" aria-labelledby="hero-title">
-    <p class="eyebrow" data-reveal><span class="idx">00</span><span>Membership</span></p>
-    <h1 class="display" id="hero-title" data-reveal style="--reveal-delay: 60ms">
-      Join Columbia in&nbsp;Tech.
+  <section class="shell flex flex-col items-center pb-8 pt-40 text-center sm:pt-52" aria-labelledby="hero-title">
+    <h1 id="hero-title" class="display animate-rise max-w-4xl text-[3.25rem] sm:text-8xl">
+      Join Columbia <br class="sm:hidden" />in <span class="accent">Tech.</span>
     </h1>
-    <div class="hero-foot" data-reveal style="--reveal-delay: 140ms">
-      <p class="lede">{membership.intro}</p>
-      <div class="cta">
-        <p class="note mono">{membership.note}</p>
-        <a href="#join" class="btn">Sign up <span class="arrow" aria-hidden="true">↓</span></a>
-      </div>
+    <p class="animate-rise mt-6 text-lg text-muted-foreground" style="animation-delay: 80ms">{membership.note}</p>
+    <div class="animate-rise mt-10" style="animation-delay: 160ms">
+      <a
+        href="#join"
+        class={cn(
+          buttonVariants(),
+          'group h-12 rounded-full px-6 text-[0.95rem] shadow-[var(--shadow-soft)] transition-transform duration-200 active:scale-[0.97]',
+        )}
+      >
+        Sign up
+        <ArrowDown className="transition-transform duration-300 group-hover:translate-y-0.5" />
+      </a>
     </div>
   </section>
 
   <Eligibility />
   <Includes />
-  <JoinForm />
 
-  <section class="section container more" aria-labelledby="more-title">
-    <h2 class="visually-hidden" id="more-title">Other ways in</h2>
-    <div class="col" data-reveal>
-      <p class="eyebrow"><span class="idx">04</span><span>Volunteer</span></p>
-      <p class="h3">CIT is run entirely by alumni volunteers. Give an evening or a season.</p>
-      <ul role="list">
-        {
-          volunteer.map((v) => (
-            <li>
-              <a href={v.href}>
-                <span>{v.label}</span>
-                <span class="arrow" aria-hidden="true">→</span>
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
-    <div class="col" data-reveal style="--reveal-delay: 80ms">
-      <p class="eyebrow"><span class="idx">05</span><span>Partnerships &amp; press</span></p>
-      <p class="h3">Sponsoring an event, partnering on a program, or writing about the community.</p>
-      <ul role="list">
-        <li>
-          <a href={mail('Partnerships & press')}>
-            <span>{site.email}</span>
-            <span class="arrow" aria-hidden="true">→</span>
-          </a>
-        </li>
-      </ul>
+  <section id="join" class="shell scroll-mt-16 py-20 sm:py-28" aria-labelledby="join-title">
+    <SectionIntro id="join-title">One form. You're <span class="accent">in.</span></SectionIntro>
+    <div data-reveal class="mx-auto max-w-2xl rounded-[2rem] bg-surface p-5 shadow-[var(--shadow-float)] sm:p-10">
+      <JoinForm
+        client:visible
+        action={signup.action}
+        email={site.email}
+        schools={signup.schools}
+        cities={signup.cities}
+        initialMaxYear={maxClassYear()}
+      />
     </div>
   </section>
+
+  <section class="shell pb-16 pt-4" aria-label="Other ways in">
+    <p class="text-center text-muted-foreground" data-reveal>
+      Want to help? <a href={mail('Volunteer')} class={link}>Volunteer</a>{' or '}<a
+        href={mail('Partnerships & press')}
+        class={link}>partner with us</a
+      >.
+    </p>
+  </section>
 </Base>
-
-<style>
-  .hero {
-    display: grid;
-    gap: clamp(1.5rem, 1rem + 2vw, 3rem);
-    padding-block: clamp(3.5rem, 2rem + 6vw, 8rem) clamp(2rem, 1rem + 4vw, 4rem);
-  }
-  .hero h1 {
-    font-size: var(--step-5);
-    letter-spacing: -0.05em;
-    line-height: 0.92;
-    max-width: 12ch;
-  }
-  .hero-foot {
-    display: grid;
-    gap: 2rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--rule-strong);
-  }
-  @media (min-width: 900px) {
-    .hero-foot {
-      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-      gap: var(--gutter);
-      align-items: end;
-    }
-  }
-  .hero .lede {
-    max-width: 44ch;
-  }
-  .cta {
-    display: grid;
-    gap: 1rem;
-    justify-items: start;
-  }
-  @media (min-width: 900px) {
-    .cta {
-      justify-items: end;
-      text-align: right;
-    }
-  }
-  .note {
-    font-size: var(--step--1);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--blue-deep);
-  }
-
-  .more {
-    display: grid;
-    gap: 3.5rem var(--gutter);
-  }
-  @media (min-width: 900px) {
-    .more {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .col {
-    display: grid;
-    gap: 1.25rem;
-    align-content: start;
-  }
-  .col .h3 {
-    max-width: 30ch;
-    color: var(--ink-2);
-  }
-  .col ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    border-top: 1px solid var(--rule);
-  }
-  .col a {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    min-height: 3.25rem;
-    padding-block: 0.75rem;
-    border-bottom: 1px solid var(--rule);
-    text-decoration: none;
-    overflow-wrap: anywhere;
-    transition: color 160ms var(--ease-out);
-  }
-  .col a .arrow {
-    font-family: var(--font-mono);
-    transition: transform 200ms var(--ease-out);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .col a:hover {
-      color: var(--blue-deep);
-    }
-    .col a:hover .arrow {
-      transform: translateX(4px);
-    }
-  }
-</style>

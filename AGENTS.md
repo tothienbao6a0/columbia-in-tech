@@ -2,8 +2,8 @@ READ ~/bao-agent-scripts/AGENTS.md BEFORE ANYTHING (skip if missing).
 
 # Columbia in Tech website
 
-Static marketing site for Columbia in Tech, an alumni community. Astro 7, no
-UI framework, no CSS framework. pnpm (see `pnpm-lock.yaml`), Node 22 (`.node-version`).
+Static marketing site for Columbia in Tech, an alumni community. Astro 7,
+Tailwind v4, shadcn/ui (React islands only where interactive). pnpm (see `pnpm-lock.yaml`), Node 22 (`.node-version`).
 
 ## Content
 
@@ -18,7 +18,14 @@ UI framework, no CSS framework. pnpm (see `pnpm-lock.yaml`), Node 22 (`.node-ver
 ## Design
 
 - Rules and tokens: `docs/design.md`. Primitives: `src/styles/global.css`.
-  Every page uses `src/layouts/Base.astro`; every section uses `SectionHead`.
+  Every page uses `src/layouts/Base.astro`; section openers use `SectionIntro`.
+- shadcn components live in `src/components/ui/` (style `radix-nova`); add more
+  with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
+  the design has no lines.
+- In `.astro` files, shadcn `asChild` does not work (Astro wraps children in
+  `<astro-slot>`): style a plain `<a>` with `buttonVariants()` instead. Compose
+  multi-part primitives (e.g. `Avatar` + `AvatarFallback`) inside one `.tsx`
+  wrapper; nesting them from `.astro` renders separate React roots and throws.
 
 ## Agent surface
 

@@ -1,319 +1,107 @@
 ---
-import SectionHead from '../SectionHead.astro';
-import PersonLink from './PersonLink.astro';
+/**
+ * The showpiece and the page's one dark card: name, one sentence, Cohort 0 in
+ * numerals, the year as four short steps, who it's for, the button. Mentors
+ * follow on the light ground.
+ *
+ * Short copy lives here rather than in site.ts because the long versions there
+ * still feed other surfaces; this page shows the trimmed cut.
+ */
 import { fellowship } from '../../data/site';
-import { pad2 } from '../../lib/initiatives';
+import { buttonVariants } from '../ui/button';
+import { cn } from '../../lib/utils';
+import SectionIntro from '../SectionIntro.astro';
+import PersonChip from './PersonChip.astro';
 
-const { cohort0, structure, mentors, namesake } = fellowship;
+const { cohort0 } = fellowship;
 const numbers = [
   { value: cohort0.fellows, label: 'Fellows' },
-  { value: cohort0.speakers, label: 'Guest speakers' },
+  { value: cohort0.speakers, label: 'Speakers' },
   { value: cohort0.dinners, label: 'Dinners' },
 ];
-// The dinners step gets one tick per dinner on the timeline.
-const isDinners = (s: string) => /dinner/i.test(s);
+const sentence = 'A year with senior alumni for your first three years in tech.';
+const steps = ['Community Day', 'Four alumni dinners', 'Casual gatherings', 'Commencement Day'];
+const eligibility = 'Within four years of graduating. New York or San Francisco.';
+const lead = fellowship.name.replace(/\s*Fellowship$/, '');
 ---
 
-<section id="fellowship" class="section fellowship" aria-labelledby="fellowship-title">
-  <div class="container">
-    <SectionHead index="01" label="Fellowship" title={fellowship.name} id="fellowship-title">
-      <p class="long mono">{fellowship.long}</p>
-      <p class="lede">{fellowship.summary}</p>
-    </SectionHead>
+<section id="fellowship" class="shell scroll-mt-24 pt-16 sm:pt-24" aria-labelledby="fellowship-title">
+  <div
+    class="relative isolate overflow-hidden rounded-[2rem] bg-columbia-ink px-6 py-12 text-white shadow-[var(--shadow-float)] sm:rounded-[2.5rem] sm:px-12 sm:py-16 lg:px-16 lg:py-20"
+    data-reveal
+  >
+    <div
+      class="pointer-events-none absolute -right-40 -top-48 -z-10 size-[36rem] rounded-full opacity-60 blur-3xl"
+      style="background: radial-gradient(closest-side, oklch(0.5 0.1 245 / 0.55), transparent);"
+      aria-hidden="true"
+    >
+    </div>
 
-    <div class="cohort" data-reveal>
-      <p class="eyebrow">
-        <span class="idx">Cohort 0</span><span>{cohort0.years}</span>
-      </p>
-      <dl class="numbers">
+    <div class="grid gap-12 lg:grid-cols-[1.3fr_1fr] lg:gap-20">
+      <div class="flex flex-col gap-6">
+        <h2 id="fellowship-title" class="display text-5xl sm:text-7xl">
+          {lead} <span class="text-columbia">Fellowship</span>
+        </h2>
+        <p class="max-w-md text-lg leading-relaxed text-white/72">{sentence}</p>
+      </div>
+
+      <dl class="grid grid-cols-3 gap-4 self-end" aria-label={`Cohort 0, ${cohort0.years}`}>
         {
           numbers.map((n) => (
-            <div class="num">
-              <dt class="eyebrow">{n.label}</dt>
-              <dd class="mono value">{n.value}</dd>
+            <div class="flex flex-col-reverse gap-1.5">
+              <dt class="text-sm text-white/60">{n.label}</dt>
+              <dd class="display text-5xl tabular-nums sm:text-6xl">{n.value}</dd>
             </div>
           ))
         }
       </dl>
     </div>
 
-    <div class="flute" aria-hidden="true"></div>
+    <ol class="mt-14 grid grid-cols-2 gap-3 sm:mt-16 lg:grid-cols-4">
+      {
+        steps.map((step) => (
+          <li class="flex min-h-20 items-end rounded-[1.25rem] bg-white/[0.07] p-5 text-[0.95rem] leading-snug text-white/90 sm:min-h-28">
+            {step}
+          </li>
+        ))
+      }
+    </ol>
 
-    <div class="split">
-      <h3 class="eyebrow side">The year</h3>
-      <ol class="timeline" data-reveal style={`--steps: ${structure.length}`}>
-        {
-          structure.map((step, i) => (
-            <li class:list={['step', { between: /casual/i.test(step) }]}>
-              <span class="mono n">{pad2(i + 1)}</span>
-              <span class="node" aria-hidden="true" />
-              {isDinners(step) && (
-                <span class="ticks" aria-hidden="true">
-                  {Array.from({ length: cohort0.dinners }, () => (
-                    <span />
-                  ))}
-                </span>
-              )}
-              <p class="what">{step}</p>
-            </li>
-          ))
-        }
-      </ol>
-    </div>
-
-    <div class="split">
-      <h3 class="eyebrow side">Eligibility</h3>
-      <div class="elig" data-reveal>
-        <p class="h3">{fellowship.eligibility}</p>
-        <div class="cta">
-          <a class="btn" href={fellowship.interestForm} target="_blank" rel="noopener noreferrer">
-            Express interest <span class="arrow" aria-hidden="true">↗</span>
-            <span class="visually-hidden">(opens in a new tab)</span>
-          </a>
-          <p class="muted small">Each cohort is small and carefully curated.</p>
-        </div>
-      </div>
-    </div>
-
-    <div class="split">
-      <h3 class="eyebrow side">Mentors</h3>
-      <ul class="mentors" data-reveal>
-        {
-          mentors.map((m) => (
-            <li>
-              <PersonLink name={m.name} href={m.href} />
-              <span class="role">
-                {m.role}
-                {m.org && <span class="muted">, {m.org}</span>}
-              </span>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
-
-    <p class="dedication mono" data-reveal>
-      Named in memory of
-      <a href={namesake.href} class="link" target="_blank" rel="noopener noreferrer"
-        >{namesake.name}, {namesake.cls}<span class="visually-hidden"> (opens in a new tab)</span></a
+    <div class="mt-12 flex flex-col gap-6 sm:mt-14 sm:flex-row sm:items-center sm:justify-between">
+      <p class="text-white/72">{eligibility}</p>
+      <a
+        href={fellowship.interestForm}
+        target="_blank"
+        rel="noopener noreferrer"
+        class={cn(buttonVariants(), 'h-12 w-fit shrink-0 gap-2 rounded-full bg-white px-6 text-[0.95rem] text-columbia-ink hover:bg-white/90 active:scale-[0.98]')}
       >
+        Express interest
+        <svg viewBox="0 0 16 16" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg>
+        <span class="sr-only">(opens in a new tab)</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="mt-24 sm:mt-32">
+    <SectionIntro id="mentors-title">Mentors</SectionIntro>
+    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-labelledby="mentors-title">
+      {
+        fellowship.mentors.map((m, i) => (
+          <li>
+            <PersonChip person={m} style={`--reveal-delay: ${(i % 3) * 60}ms`} />
+          </li>
+        ))
+      }
+    </ul>
+    <p class="mt-12 text-center text-sm text-muted-foreground" data-reveal>
+      In memory of{' '}
+      <a
+        href={fellowship.namesake.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-foreground underline decoration-columbia decoration-2 underline-offset-4 transition-colors hover:text-columbia-deep"
+        >{fellowship.namesake.name}</a
+      >, {fellowship.namesake.cls}
     </p>
   </div>
 </section>
-
-<style>
-  .fellowship {
-    scroll-margin-top: 4rem;
-  }
-  .container {
-    display: grid;
-    gap: clamp(2.5rem, 2rem + 3vw, 5rem);
-  }
-  .container > :global(.section-head) {
-    margin-bottom: 0;
-  }
-  .long {
-    font-size: var(--step--1);
-    color: var(--ink-3);
-    letter-spacing: 0.02em;
-  }
-
-  /* Cohort numbers */
-  .cohort {
-    display: grid;
-    gap: 1.5rem;
-    border-top: 1px solid var(--rule-strong);
-    padding-top: 1.25rem;
-  }
-  .numbers {
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .num {
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    padding-right: 0.75rem;
-  }
-  .num + .num {
-    border-left: 1px solid var(--rule);
-    padding-left: clamp(0.75rem, 0.5rem + 1.5vw, 2rem);
-  }
-  .num dd {
-    margin: 0;
-  }
-  .value {
-    font-size: var(--step-5);
-    font-weight: 400;
-    line-height: 0.9;
-    letter-spacing: -0.06em;
-  }
-
-  /* Label column + content column, matching SectionHead */
-  .split {
-    display: grid;
-    gap: 1.25rem;
-  }
-  @media (min-width: 900px) {
-    .split {
-      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-      gap: var(--gutter);
-    }
-  }
-  .side {
-    font-weight: 400;
-    letter-spacing: 0.04em;
-    line-height: 1.55;
-    align-self: start;
-  }
-
-  /* Timeline */
-  .timeline {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-  }
-  .step {
-    position: relative;
-    display: grid;
-    grid-template-columns: 2.25rem 1rem minmax(0, 1fr);
-    grid-template-areas: 'n node what' 'n node ticks';
-    column-gap: 0.75rem;
-    padding-bottom: 1.75rem;
-  }
-  .step::before {
-    content: '';
-    position: absolute;
-    left: calc(2.25rem + 0.75rem + 0.5rem - 0.5px);
-    top: 0.9rem;
-    bottom: 0;
-    width: 1px;
-    background: var(--rule);
-  }
-  .step:last-child::before {
-    display: none;
-  }
-  .n {
-    grid-area: n;
-    font-size: var(--step--1);
-    color: var(--ink-3);
-    padding-top: 0.15rem;
-  }
-  .node {
-    grid-area: node;
-    width: 0.6rem;
-    height: 0.6rem;
-    margin: 0.45rem auto 0;
-    border-radius: 50%;
-    background: var(--ink);
-    position: relative;
-  }
-  .between .node {
-    background: var(--paper);
-    border: 1px solid var(--ink-3);
-  }
-  .between .what {
-    color: var(--ink-3);
-  }
-  .what {
-    grid-area: what;
-    font-size: var(--step-1);
-    letter-spacing: -0.02em;
-    line-height: 1.3;
-  }
-  .ticks {
-    grid-area: ticks;
-    display: flex;
-    gap: 0.4rem;
-    margin-top: 0.75rem;
-  }
-  .ticks span {
-    width: 1.75rem;
-    height: 0.35rem;
-    background: var(--blue-deep);
-  }
-  @media (min-width: 900px) {
-    .timeline {
-      grid-template-columns: repeat(var(--steps, 4), minmax(0, 1fr));
-      border-top: 1px solid var(--rule);
-      padding-top: 0;
-    }
-    .step {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: 'node' 'n' 'what' 'ticks';
-      row-gap: 0.6rem;
-      padding: 0 1.25rem 0 0;
-    }
-    .step::before {
-      display: none;
-    }
-    .node {
-      margin: -0.3rem 0 0.75rem;
-    }
-  }
-
-  /* Eligibility */
-  .elig {
-    display: grid;
-    gap: 2rem;
-  }
-  .elig .h3 {
-    font-size: var(--step-2);
-    line-height: 1.2;
-    letter-spacing: -0.03em;
-    max-width: 30ch;
-  }
-  .cta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem 1.5rem;
-  }
-  .small {
-    font-size: var(--step--1);
-  }
-
-  /* Mentors */
-  .mentors {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    border-top: 1px solid var(--rule-strong);
-  }
-  @media (min-width: 700px) {
-    .mentors {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: var(--gutter);
-    }
-  }
-  .mentors li {
-    display: grid;
-    gap: 0.15rem;
-    padding: 0.95rem 0;
-    border-bottom: 1px solid var(--rule);
-  }
-  .mentors :global(.name) {
-    font-weight: 500;
-    letter-spacing: -0.015em;
-    justify-self: start;
-  }
-  .role {
-    font-size: 0.95rem;
-    color: var(--ink-2);
-  }
-
-  .dedication {
-    font-size: var(--step--1);
-    color: var(--ink-3);
-    letter-spacing: 0.02em;
-    text-align: center;
-    padding-top: 1rem;
-  }
-  .dedication a {
-    color: var(--ink);
-  }
-</style>

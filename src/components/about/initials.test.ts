@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initials, roleLine } from './initials';
+import { initials, splitAccent } from './initials';
 
 describe('initials', () => {
   it.each([
@@ -14,11 +14,14 @@ describe('initials', () => {
   });
 });
 
-describe('roleLine', () => {
-  it('joins role and org, skipping blanks', () => {
-    expect(roleLine('Partner', 'Bain Capital Ventures')).toBe('Partner · Bain Capital Ventures');
-    expect(roleLine('Student Fellow')).toBe('Student Fellow');
-    expect(roleLine(undefined, 'Doppel')).toBe('Doppel');
-    expect(roleLine()).toBe('');
+describe('splitAccent', () => {
+  it('splits around the accent phrase', () => {
+    expect(
+      splitAccent('Great careers and companies are not built in isolation.', 'not built in isolation.'),
+    ).toEqual({ lead: 'Great careers and companies are ', accent: 'not built in isolation.', tail: '' });
+  });
+  it('falls back to the whole text when the phrase is missing', () => {
+    expect(splitAccent('Hello world', 'nope')).toEqual({ lead: 'Hello world', accent: '', tail: '' });
+    expect(splitAccent('Hello world', '')).toEqual({ lead: 'Hello world', accent: '', tail: '' });
   });
 });

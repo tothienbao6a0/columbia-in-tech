@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatEventDate, mailto, pad2, sortEventsNewestFirst, splitPledge } from './initiatives';
+import {
+  formatEventDate,
+  initials,
+  mailto,
+  sortEventsNewestFirst,
+  splitPledge,
+} from './initiatives';
 
 describe('sortEventsNewestFirst', () => {
   it('orders by date descending and does not mutate input', () => {
@@ -77,9 +83,16 @@ describe('splitPledge', () => {
   });
 });
 
-describe('pad2', () => {
-  it('pads single digits', () => {
-    expect(pad2(3)).toBe('03');
-    expect(pad2(12)).toBe('12');
+describe('initials', () => {
+  it('takes first and last word', () => {
+    expect(initials('Angela McNeal')).toBe('AM');
+    expect(initials('Shruti Van Dyke Gandhi')).toBe('SG');
+  });
+  it('takes one letter per person for pairs', () => {
+    expect(initials('Alaz Sengul & Martin Hunt')).toBe('AM');
+  });
+  it('handles single and empty names', () => {
+    expect(initials('Cher')).toBe('C');
+    expect(initials('  ')).toBe('');
   });
 });

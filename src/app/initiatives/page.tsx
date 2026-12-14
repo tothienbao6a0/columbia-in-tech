@@ -33,19 +33,19 @@ export default function InitiativesPage() {
 
       <Row label={copy.fellowship.label} id="fellowship">
         <Say>{fellowship.summary}</Say>
-        <div className="mt-14 sm:mt-16">
+        <Note>{fellowship.eligibility}</Note>
+        <div className="mt-12">
           <p className="label">{copy.fellowship.cohort(cohort0.years)}</p>
-          <dl className="mt-5 grid grid-cols-3 gap-6">
+          <dl className="mt-4 grid grid-cols-3 gap-6">
             {copy.fellowship.numbers.map((label, i) => (
               <div key={label} className="flex flex-col">
-                <dt className="order-last mt-2 text-[0.95rem] text-muted-foreground">{label}</dt>
+                <dt className="label order-last mt-2">{label}</dt>
                 <dd className="display t-2 tabular-nums">{cohortNumbers[i]}</dd>
               </div>
             ))}
           </dl>
         </div>
-        <Note className="mt-14 sm:mt-16">{fellowship.eligibility}</Note>
-        <Cta href={fellowship.interestForm} arrow="out" className="mt-8">
+        <Cta href={fellowship.interestForm} arrow="out" className="mt-12">
           {copy.fellowship.cta}
         </Cta>
       </Row>
@@ -70,8 +70,8 @@ export default function InitiativesPage() {
 
       <Row label={copy.grants.label} id="grants">
         <Say>{grants.summary}</Say>
-        <Note className="mt-8">{listPhrase(grants.areas)}.</Note>
-        <p className="mt-8">
+        <Note>{listPhrase(grants.areas)}.</Note>
+        <p className="mt-12">
           <More href={mailto(site.email, copy.grants.subject)}>{copy.grants.cta}</More>
         </p>
       </Row>
@@ -79,7 +79,7 @@ export default function InitiativesPage() {
       {council.members.length > 0 && (
         <Row label={copy.council.label} id="council">
           <Say>{council.summary}</Say>
-          <People people={council.members} className="mt-14 sm:mt-16" />
+          <People people={council.members} className="mt-12" />
         </Row>
       )}
 
@@ -88,12 +88,8 @@ export default function InitiativesPage() {
           <Items
             items={eventFormats.map((e) => ({
               key: e.name,
-              title: (
-                <>
-                  {e.name} <span className="ml-1.5 text-accent-ink">{e.meta}</span>
-                </>
-              ),
-              body: e.body,
+              title: e.name,
+              body: `${e.meta}. ${e.body}`,
             }))}
           />
         </Row>

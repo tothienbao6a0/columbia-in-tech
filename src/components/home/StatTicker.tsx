@@ -68,7 +68,7 @@ export default function StatTicker({ stats }: { stats: Stat[] }) {
     <dl ref={rootRef} className="grid grid-cols-2 gap-x-8 gap-y-12 sm:gap-y-16">
       {stats.map((stat, i) => (
         <div key={stat.label} className="flex flex-col">
-          <dt className="order-last mt-3 text-[0.95rem] text-muted-foreground">{stat.label}</dt>
+          <dt className="label order-last mt-2">{stat.label}</dt>
           <dd className="display t-2 whitespace-nowrap tabular-nums">
             <span className="sr-only">{formatStat(stat)}</span>
             <span aria-hidden="true">

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Person } from '@/data/site';
-import { personLine } from '@/lib/people';
+import { personLine, unbroken } from '@/lib/people';
 import { cn } from '@/lib/utils';
 import Arrow from './Arrow';
 
@@ -14,7 +14,7 @@ import Arrow from './Arrow';
 
 const GRID = 'grid gap-y-5 md:grid-cols-12 md:gap-x-8';
 const LABEL = 'label md:col-span-3';
-const BODY = 'min-w-0 md:col-span-9 lg:col-span-7';
+const BODY = 'min-w-0 md:col-span-9 lg:col-span-8';
 
 /** The page: rows held apart by space. */
 export function Doc({ children, className }: { children: ReactNode; className?: string }) {
@@ -74,19 +74,21 @@ export function Lit({ children }: { children: string }) {
   );
 }
 
-/** The voice of the page: a statement paragraph in the heading ink. */
+/*
+ * Copy is one size. Say is copy in the heading ink (what matters); Note is
+ * the same copy, muted (what supports it). Colour is the only difference.
+ */
 export function Say({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('say', className)}>{children}</p>;
+  return <p className={cn('copy text-heading', className)}>{children}</p>;
 }
 
-/** Supporting text: smaller and muted. */
 export function Note({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('note', className)}>{children}</p>;
+  return <p className={cn('copy text-muted-foreground', className)}>{children}</p>;
 }
 
 /** A plain text link with an arrow that leans the way it goes. Site paths use client navigation. */
 export function More({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
-  const className = 'group inline-flex items-center gap-2 text-heading';
+  const className = 'copy group inline-flex items-center gap-2 text-heading';
   const body = (
     <>
       <span className="link-line">{children}</span>
@@ -116,46 +118,50 @@ export function More({ href, children, external }: { href: string; children: Rea
   );
 }
 
-/** Short items: a name and a line under it, two columns from tablet up. */
+/** Short items: a name in ink and its line muted under it, two columns from tablet up. */
 export function Items({ items, className }: { items: { title: ReactNode; body?: ReactNode; key: string }[]; className?: string }) {
   return (
-    <dl className={cn('grid gap-x-10 gap-y-8 sm:grid-cols-2', className)}>
+    <dl className={cn('grid gap-x-10 gap-y-9 sm:grid-cols-2', className)}>
       {items.map((item) => (
-        <div key={item.key} className="flex flex-col gap-1.5">
-          <dt className="tracking-[-0.012em] text-heading">{item.title}</dt>
-          {item.body && <dd className="leading-relaxed text-muted-foreground">{item.body}</dd>}
+        <div key={item.key}>
+          <dt className="copy text-heading">{item.title}</dt>
+          {item.body && <dd className="copy text-muted-foreground">{item.body}</dd>}
         </div>
       ))}
     </dl>
   );
 }
 
-/** People as a quiet list: the name, then what they do and where. */
+/** People as a quiet list, two lines each: the name (and class, muted), then what they do and where. */
 export function People({ people, showClass = true, className }: { people: Person[]; showClass?: boolean; className?: string }) {
   return (
-    <ul className={cn('grid gap-x-10 gap-y-5 sm:grid-cols-2', className)}>
+    <ul className={cn('grid gap-x-10 gap-y-6 sm:grid-cols-2', className)}>
       {people.map((p) => {
-        const line = [personLine(p), showClass ? p.cls : ''].filter(Boolean).join(' · ');
+        const line = personLine(p);
+        const cls = showClass && p.cls ? unbroken(p.cls) : '';
         return (
-          <li key={p.name} className="flex flex-col gap-0.5">
-            {p.href ? (
-              <a
-                href={p.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group inline-flex w-fit items-center gap-1.5 tracking-[-0.012em] text-heading"
-              >
-                <span className="link-line">{p.name}</span>
-                <Arrow
-                  dir="out"
-                  className="size-3 text-muted-foreground transition-[color,transform] duration-300 group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-heading"
-                />
-                <span className="sr-only">(LinkedIn, opens in a new tab)</span>
-              </a>
-            ) : (
-              <span className="tracking-[-0.012em] text-heading">{p.name}</span>
-            )}
-            {line && <span className="text-[0.95rem] leading-snug text-muted-foreground">{line}</span>}
+          <li key={p.name} className="copy">
+            <span className="block">
+              {p.href ? (
+                <a
+                  href={p.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group inline-flex items-center gap-1.5 text-heading"
+                >
+                  <span className="link-line">{p.name}</span>
+                  <Arrow
+                    dir="out"
+                    className="size-3 text-muted-foreground transition-[color,transform] duration-300 group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-heading"
+                  />
+                  <span className="sr-only">(LinkedIn, opens in a new tab)</span>
+                </a>
+              ) : (
+                <span className="text-heading">{p.name}</span>
+              )}
+              {cls && <span className="text-muted-foreground">{` ${cls}`}</span>}
+            </span>
+            {line && <span className="block text-muted-foreground">{line}</span>}
           </li>
         );
       })}

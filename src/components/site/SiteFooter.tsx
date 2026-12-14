@@ -1,10 +1,9 @@
 import Link from 'next/link';
-import Accented from '@/components/Accented';
 import { Mark } from '@/components/Logo';
-import { nav, pages, site } from '@/data/site';
+import { nav, site } from '@/data/site';
 
 /**
- * The close of every page. One line and the links on the page's own axis,
+ * The close of every page. The links on the page's own axis,
  * then the sign-off across the full width: "Columbia ∈ Tech", the name with
  * the mark standing in for "in", which is what the mark means.
  */
@@ -13,11 +12,8 @@ export default function SiteFooter() {
   return (
     <footer className="shell pb-8 pt-40 sm:pt-56">
       <div className="grid gap-y-10 md:grid-cols-12 md:gap-x-8">
-        <div className="md:col-[4/span_9] lg:col-[4/span_7]">
-          <p className="display t-2 max-w-[14ch]">
-            <Accented text={pages.footer.line} accent={pages.footer.accent} />
-          </p>
-          <nav aria-label="Footer" className="mt-12 flex flex-wrap gap-x-7 gap-y-3 sm:mt-16">
+        <div className="md:col-[4/span_9] lg:col-[4/span_8]">
+          <nav aria-label="Footer" className="copy flex flex-wrap gap-x-7 gap-y-2">
             {links.map((l) => (
               <Link key={l.href} href={l.href} className="link-line text-heading">
                 {l.label}
@@ -41,7 +37,7 @@ export default function SiteFooter() {
         </p>
       </div>
 
-      <div className="mt-8 flex flex-col gap-2 text-[0.8125rem] leading-relaxed text-muted-foreground sm:mt-10 sm:flex-row sm:justify-between sm:gap-10">
+      <div className="label mt-8 flex flex-col gap-2 sm:mt-10 sm:flex-row sm:justify-between sm:gap-10">
         <p className="max-w-[34rem]">{site.disclaimer}</p>
         <p className="shrink-0">
           © {new Date().getFullYear()} · Est. {site.founded} ·{' '}

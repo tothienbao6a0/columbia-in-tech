@@ -198,28 +198,23 @@
     line-height: 1;
   }
 
-  /* The voice of a page: statement paragraphs, large and calm. */
-  .say {
-    font-size: clamp(1.3rem, 1.12rem + 0.75vw, 1.75rem);
-    line-height: 1.36;
-    letter-spacing: -0.022em;
-    color: var(--heading);
-    max-width: 30em;
+  /*
+   * Copy: the one size for everything a page says below its title, from a
+   * statement to a name in a list. Hierarchy inside copy is colour alone:
+   * the heading ink for what matters, muted for what supports it.
+   */
+  .copy {
+    font-size: clamp(1.125rem, 1rem + 0.4vw, 1.3125rem);
+    line-height: 1.45;
+    letter-spacing: -0.016em;
+    max-width: 34em;
   }
-  .say + .say {
-    margin-top: 1.1em;
-  }
-
-  /* Supporting text. */
-  .note {
-    font-size: 1.0625rem;
-    line-height: 1.6;
-    color: var(--muted-foreground);
-    max-width: 36em;
+  p.copy + p.copy {
+    margin-top: 0.9em;
   }
 
-  /* The accent phrase: same face, quieter color. Last, so it
-     wins over .say and .display. */
+  /* The accent phrase in a display line: same face, quieter color. Last, so
+     it wins over .display. Not for copy, which is ink or muted only. */
   .accent {
     color: var(--accent-ink);
   }
@@ -233,9 +228,10 @@
     margin-inline: 0.06em;
   }
 
-  /* Small label: same face, small, muted. */
+  /* Small: row labels, number labels and fine print. Same face, small, muted. */
   .label {
     font-size: 0.875rem;
+    line-height: 1.5;
     letter-spacing: -0.005em;
     color: var(--muted-foreground);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { personLine } from './people';
+import { personLine, unbroken } from './people';
 
 describe('personLine', () => {
   it('joins role and org', () => {
@@ -11,5 +11,12 @@ describe('personLine', () => {
   });
   it('is empty with neither', () => {
     expect(personLine({})).toBe('');
+  });
+});
+
+describe('unbroken', () => {
+  it('joins a class year with a non-breaking space', () => {
+    expect(unbroken('SEAS ’15')).toBe('SEAS\u00a0’15');
+    expect(unbroken('CC  ’08')).toBe('CC\u00a0’08');
   });
 });

@@ -85,7 +85,6 @@ export const pages = {
     whereLabel: 'Where',
     storiesLabel: 'In their words',
   },
-  footer: { line: "Where Columbia builds what’s next.", accent: "what’s next." },
   notFound: { label: 'Not found', title: 'Lost?', line: 'No page here.' },
 };
 

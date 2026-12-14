@@ -21,14 +21,14 @@ export default function MembershipPage() {
       <Title
         label={copy.label}
         title={<Accented text={copy.title} accent={copy.accent} />}
-        lede={<Note className="text-lg">{membership.note}</Note>}
+        lede={<Note>{membership.note}</Note>}
       />
 
       <Row label={copy.whoLabel}>
         <Say>
           {copy.whoLead} {listPhrase(membership.eligible.map((e) => e.school))}.
         </Say>
-        <Note className="mt-6">
+        <Note>
           {copy.gradPrompt}{' '}
           <a href={mailto(site.email, 'Graduate alumni membership')} className="link-line text-heading">
             {copy.gradLink}

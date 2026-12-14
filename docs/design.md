@@ -26,7 +26,7 @@ a small label on the left (`.label`, about a quarter of the width), the text
 on the right, and a lot of space between rows. `src/components/Doc.tsx` is the
 whole kit: `Doc` (the page), `Title` (label + h1 + one line), `Row` (label +
 text), `Say` (the large statement paragraph), `Note` (muted supporting text),
-`Items` (short name + line pairs), `People` (name, then role, org and class),
+`Items` (short name + line pairs), `People` (name and class, then role and org),
 `More` (a text link with an arrow). The one pill button is `Cta`, at most one
 per page.
 
@@ -38,8 +38,20 @@ per page.
   model: a headline and three paragraphs, then who runs it, partners, where.
 - **Lists are text.** People, partners, companies and areas are written out,
   in a list or a sentence (`listPhrase`), never as tiles or avatars.
-- **Two display sizes**, `.t-1` (page headlines) and `.t-2` (numbers and the
-  footer line), plus `.say` for statements. Do not add a third.
+- **Five text styles, no more.** Bao, Dec 2026: "too much variation in text
+  styling within page content". Every word on a page is one of:
+  1. **Title** — `.display .t-1`, the page headline only.
+  2. **Number** — `.display .t-2`, stats and the fellowship cohort only.
+  3. **Copy** — `.copy`, one size for everything a page says: statements,
+     list titles, names, notes, links. `Say` is copy in the heading ink,
+     `Note` is the same copy muted. Hierarchy inside copy is colour alone;
+     never a smaller or larger paragraph.
+  4. **Small** — `.label`: row labels, number labels, fine print.
+  5. **Control** — 1rem, buttons and form fields (`Cta`, `JoinForm`).
+  The slate-blue accent is for display lines and the mark, never copy. A list
+  item is two lines of copy: ink then muted (people: name and class, then
+  role and org; a class year never breaks, see `unbroken`). Inside a row there
+  are two gaps: the paragraph gap between copy, and one block gap (`mt-12`).
 - **Numbers are a flourish**: the home stats count up once; a number's `$`
   and `+` are set small, raised and in the accent (`.affix`), so the figure
   leads.

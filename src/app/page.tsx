@@ -31,7 +31,7 @@ export default function HomePage() {
           <Say>
             <Lit>{who}</Lit>{' '}
             {open && (
-              <span className="accent">
+              <span className="text-muted-foreground">
                 <Lit>{open}</Lit>
               </span>
             )}
@@ -46,14 +46,7 @@ export default function HomePage() {
 
         {memberCompanies.length > 0 && (
           <Row label={copy.companiesLabel}>
-            <p className="say">
-              {memberCompanies.map((name, i) => (
-                <span key={name}>
-                  {name}
-                  {i < memberCompanies.length - 1 && <span className="text-muted-foreground/60">, </span>}
-                </span>
-              ))}
-            </p>
+            <Say>{memberCompanies.join(', ')}</Say>
           </Row>
         )}
 
@@ -61,7 +54,7 @@ export default function HomePage() {
           <Say>
             <Accented text={membership.note} accent={copy.joinAccent} />
           </Say>
-          <Cta href="/membership#join" className="mt-10">
+          <Cta href="/membership#join" className="mt-12">
             Join {site.name}
           </Cta>
         </Row>

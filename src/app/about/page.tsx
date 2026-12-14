@@ -23,7 +23,7 @@ export default function AboutPage() {
         label={copy.label}
         title={<Accented text={about.mission.headline} accent={copy.accent} />}
         lede={
-          <div className="pt-8 sm:pt-14">
+          <div>
             {about.mission.body.slice(1).map((p) => (
               <Say key={p}>
                 <Lit>{p}</Lit>
@@ -32,9 +32,9 @@ export default function AboutPage() {
             <Say>
               <Lit>{about.origin}</Lit>
             </Say>
-            <Say className="accent">
+            <Note>
               <Lit>{about.vision}</Lit>
-            </Say>
+            </Note>
           </div>
         }
       />
@@ -48,7 +48,7 @@ export default function AboutPage() {
       {about.partners.length > 0 && (
         <Row label={copy.partnersLabel}>
           <Say>{listPhrase(about.partners.map((p) => p.name))}.</Say>
-          <p className="mt-8">
+          <p className="mt-12">
             <More href={mailto(site.email, 'Partnering with Columbia in Tech')}>{copy.partnersCta}</More>
           </p>
         </Row>
@@ -56,7 +56,7 @@ export default function AboutPage() {
 
       <Row label={copy.whereLabel}>
         <Say>{about.geography.headline}</Say>
-        <Note className="mt-4">{about.geography.body}</Note>
+        <Note>{about.geography.body}</Note>
       </Row>
 
       {stories.length > 0 && (
@@ -64,10 +64,10 @@ export default function AboutPage() {
           <div className="flex flex-col gap-14">
             {stories.map((s) => (
               <figure key={s.name}>
-                <blockquote className="say">
+                <blockquote className="copy text-heading">
                   <p>{s.quote}</p>
                 </blockquote>
-                <figcaption className="note mt-4">
+                <figcaption className="copy text-muted-foreground">
                   {s.name}, {s.role} · {s.cls}
                 </figcaption>
               </figure>

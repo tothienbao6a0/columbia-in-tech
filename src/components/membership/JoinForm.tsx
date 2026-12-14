@@ -53,7 +53,7 @@ const EMPTY: Required<SignupFields> = {
 };
 
 const field =
-  'h-12 rounded-xl border-0 bg-surface px-4 text-base shadow-[inset_0_0_0_1px_transparent] transition-[box-shadow,background-color] hover:bg-surface-2 focus-visible:bg-background md:text-[0.95rem] placeholder:text-muted-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/35 aria-invalid:ring-[3px] aria-invalid:ring-destructive/25';
+  'h-12 rounded-xl border-0 bg-surface px-4 text-base shadow-[inset_0_0_0_1px_transparent] transition-[box-shadow,background-color] hover:bg-surface-2 focus-visible:bg-background placeholder:text-muted-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/35 aria-invalid:ring-[3px] aria-invalid:ring-destructive/25';
 
 export default function JoinForm({ action, email, schools, cities, initialMaxYear }: Props) {
   const [hydrated, setHydrated] = React.useState(false);
@@ -154,18 +154,16 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
             />
           </svg>
         </span>
-        <h3 className="display t-2 mt-8">
-          You’re <span className="accent">in.</span>
-        </h3>
-        <p className="mt-4 max-w-sm text-lg leading-relaxed text-muted-foreground">
+        <h3 className="copy mt-8 text-heading">You’re in.</h3>
+        <p className="copy text-muted-foreground">
           {done === 'mailto'
             ? 'Press send in your email app to finish.'
             : 'Watch your inbox for the monthly letter.'}
         </p>
         {done === 'mailto' && (
-          <p className="mt-4 text-sm text-muted-foreground">
+          <p className="copy text-muted-foreground">
             Nothing opened? Email{' '}
-            <a className="text-columbia-deep underline-offset-4 hover:underline" href={`mailto:${email}`}>
+            <a className="link-line text-heading" href={`mailto:${email}`}>
               {email}
             </a>
             .
@@ -221,7 +219,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
             className="rounded-2xl border-0 bg-popover p-1.5 shadow-[var(--shadow-float)] ring-0"
           >
             {options.map((o) => (
-              <SelectItem key={o} value={o} className="min-h-11 rounded-xl px-3 text-[0.95rem]">
+              <SelectItem key={o} value={o} className="min-h-11 rounded-xl px-3 text-base">
                 {o}
               </SelectItem>
             ))}
@@ -384,7 +382,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
         <Button
           type="submit"
           disabled={sending}
-          className="group order-1 h-12 rounded-full pl-6 pr-5 text-[0.95rem] shadow-[var(--shadow-soft)] transition-[transform,background-color] duration-200 hover:bg-primary/88 active:scale-[0.97]"
+          className="group order-1 h-12 rounded-full pl-6 pr-5 text-base shadow-[var(--shadow-soft)] transition-[transform,background-color] duration-200 hover:bg-primary/88 active:scale-[0.97]"
         >
           Join
           <Arrow className="transition-transform duration-300 ease-[var(--ease-out-soft)] group-hover:translate-x-0.5" />

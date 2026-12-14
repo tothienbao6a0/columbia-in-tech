@@ -15,7 +15,7 @@ export default function NotFound() {
         label={copy.label}
         title={<span className="accent">{copy.title}</span>}
         lede={
-          <p className="note flex flex-wrap items-center gap-x-6 gap-y-2">
+          <p className="copy flex flex-wrap items-center gap-x-6 gap-y-2 text-muted-foreground">
             {copy.line} <More href="/">Home</More>
           </p>
         }

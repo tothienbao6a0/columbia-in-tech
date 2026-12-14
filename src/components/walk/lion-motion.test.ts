@@ -9,7 +9,9 @@ import {
   LEG,
   TAIL_CURL,
   TAIL_REST,
+  SPINE_BLEND,
   ankleAt,
+  bendSpine,
   blendGait,
   blink,
   createBodyPose,
@@ -399,3 +401,57 @@ describe('idle schedules', () => {
     expect([...shifts].sort()).toEqual([-1, 0, 1]);
   });
 });
+
+describe('trunk bend', () => {
+  /** A column of points (and unit normals) down the trunk's length at height y. */
+  const column = (y: number, n: number) => {
+    const p = new Float32Array(3 * n), nr = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) {
+      p.set([0.05, y, -0.35 + (0.7 * i) / (n - 1)], 3 * i);
+      const a = i * 0.37;
+      nr.set([0, Math.cos(a), Math.sin(a)], 3 * i);
+    }
+    return { p, nr };
+  };
+
+  it('is the identity unbent', () => {
+    const { p, nr } = column(0.1, 50);
+    const out = new Float32Array(p.length), outN = new Float32Array(p.length);
+    bendSpine(p, nr, 0, out, outN);
+    expect([...out]).toEqual([...p]);
+    expect([...outN]).toEqual([...nr]);
+  });
+
+  it('turns the chest with the fore segment and the rump with the hind, with no tear between', () => {
+    const flex = 0.3;
+    const { p, nr } = column(0.12, 701);
+    const out = new Float32Array(p.length), outN = new Float32Array(p.length);
+    bendSpine(p, nr, flex, out, outN);
+    const rot = (y: number, z: number, a: number) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+    for (let i = 0; i < 701; i++) {
+      const [x, y, z] = [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
+      expect(out[3 * i]).toBe(x); // the bend is about x
+      if (Math.abs(z) > SPINE_BLEND) {
+        const [ry, rz] = rot(y, z, (Math.sign(z) * flex) / 2);
+        expect(out[3 * i + 1]).toBeCloseTo(ry, 5);
+        expect(out[3 * i + 2]).toBeCloseTo(rz, 5);
+      }
+      expect(Math.hypot(outN[3 * i], outN[3 * i + 1], outN[3 * i + 2])).toBeCloseTo(1, 5);
+      if (i > 0) {
+        // Neighbours 1 mm apart stay close: one smooth trunk, not a chest and a rump.
+        const d = Math.hypot(out[3 * i + 1] - out[3 * i - 2], out[3 * i + 2] - out[3 * i - 1]);
+        expect(d).toBeLessThan(0.0016);
+      }
+    }
+  });
+
+  it('stays finite for any flex', () => {
+    const { p, nr } = column(0.1, 10);
+    const out = new Float32Array(p.length), outN = new Float32Array(p.length);
+    for (const b of BAD) {
+      bendSpine(p, nr, b, out, outN);
+      expect([...out, ...outN].every(Number.isFinite)).toBe(true);
+    }
+  });
+});
+

@@ -211,6 +211,35 @@ export function gaitBody(cycle: number, w: Float64Array, out: BodyPose): BodyPos
   return out;
 }
 
+// ── Trunk ────────────────────────────────────────────────────────────
+
+/** Half the length of the waist over which the trunk blends from the hind segment's pitch to the fore's (lion units). */
+export const SPINE_BLEND = 0.13;
+
+/**
+ * Bend the trunk with the spine: positions and normals (xyz triples, about
+ * the spine's pivot, z forward) rotate about x by +flex/2 in front of the
+ * waist and −flex/2 behind it (as the fore and hind segments do), blending
+ * smoothly across the waist, so the one smooth trunk arches and stretches
+ * with the legs and head instead of splitting into a chest and a rump.
+ * Writes into `out`/`outN` (same length as `rest`); allocates nothing.
+ */
+export function bendSpine(rest: ArrayLike<number>, restN: ArrayLike<number>, flex: number, out: Float32Array, outN: Float32Array): void {
+  const f = finite(flex) * 0.5;
+  for (let i = 0; i < rest.length; i += 3) {
+    const y = rest[i + 1], z = rest[i + 2];
+    const a = f * (2 * smoothstep(-SPINE_BLEND, SPINE_BLEND, z) - 1);
+    const c = Math.cos(a), s = Math.sin(a);
+    out[i] = rest[i];
+    out[i + 1] = y * c - z * s;
+    out[i + 2] = y * s + z * c;
+    const ny = restN[i + 1], nz = restN[i + 2];
+    outN[i] = restN[i];
+    outN[i + 1] = ny * c - nz * s;
+    outN[i + 2] = ny * s + nz * c;
+  }
+}
+
 // ── Springs ──────────────────────────────────────────────────────────
 
 /** A damped spring's state: position, velocity, and the target it last chased. */
@@ -259,10 +288,10 @@ export function springStep(s: Spring, target: number, omega: number, zeta: numbe
 
 // ── Tail ─────────────────────────────────────────────────────────────
 
-/** Rest pitch of each tail link relative to its parent (radians): droop from the rump, then curl up. */
-export const TAIL_REST = [-0.7, 0.45, 0.6, 0.55, 0.4] as const;
-/** Rest yaw of each link: the tail arcs away from the satchel so it reads from behind; the tip flicks out. */
-export const TAIL_CURL = [0.1, 0.5, 0.4, 0.25, 0.6] as const;
+/** Rest pitch of each tail link relative to its parent (radians): hang from the rump, then sweep up into a J below the mane. */
+export const TAIL_REST = [-1.05, 0.15, 0.25, 0.25, 0.2] as const;
+/** Rest yaw of each link: the tail arcs out to the lion's right, away from the satchel, so it reads beside the rump from behind. */
+export const TAIL_CURL = [0.45, 0.3, 0.2, 0.1, 0.1] as const;
 
 /** What drives the tail this frame: the root's pitch and yaw, how much of the rest curl to keep, and an extra bend per link. */
 export type TailDrive = { pitch: number; yaw: number; curl: number; bendPitch: number; bendYaw: number };

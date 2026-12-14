@@ -1,10 +1,10 @@
 /** Fade-up on first scroll into view. CSS no-ops this under reduced motion. */
-export function initReveal(root: ParentNode = document): void {
+export function initReveal(root: ParentNode = document): () => void {
   const els = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
   if (!('IntersectionObserver' in window)) {
     els.forEach((el) => el.classList.add('is-in'));
     document.documentElement.classList.add('reveal-ready');
-    return;
+    return () => {};
   }
   const io = new IntersectionObserver(
     (entries) => {
@@ -25,4 +25,5 @@ export function initReveal(root: ParentNode = document): void {
   // Last, so above-the-fold elements already hold .is-in when the CSS
   // failsafe stops applying.
   document.documentElement.classList.add('reveal-ready');
+  return () => io.disconnect();
 }

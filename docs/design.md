@@ -52,12 +52,12 @@ and what we take from each:
 
 ## Stack
 
-- Astro pages, Tailwind v4, **shadcn/ui** (`src/components/ui/*`, style
-  `radix-nova`, add more with `pnpm dlx shadcn@latest add <name>`). Use shadcn
-  primitives (Button, Card, Badge, Tabs, Input, Label, Select, Textarea, Avatar,
-  Tooltip, Sheet…) rendered from `.astro` files. Add `client:*` only when a
-  component needs interactivity; static shadcn renders to zero JS.
-- Shared: `Base.astro` (fixed header with pill nav, footer), `SectionIntro.astro`,
-  `Logo.astro`, `src/components/site/*`.
+- Next.js 16 App Router, Tailwind v4, **shadcn/ui** (`src/components/ui/*`,
+  style `radix-nova`; add more with `pnpm dlx shadcn@latest add <name>`), motion
+  for animation, DialKit for tuning in development.
+- Server components by default; `'use client'` only for interactivity.
+- Shared: `src/app/layout.tsx` (fixed header with pill nav, footer, reveal),
+  `src/components/SectionIntro.tsx`, `src/components/Logo.tsx`,
+  `src/components/site/*`, `src/lib/palette.ts` (the one tile palette).
 - Copy comes from `src/data/site.ts`. Arithmetic (formatting, projection, URL
   building) lives in `src/lib/*.ts` with a `*.test.ts` beside it.

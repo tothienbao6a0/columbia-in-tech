@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * The hero object: an arc of glyph tiles that unfolds from the apex, slowly
  * drifts along itself, leans gently toward the pointer, and names each tile on
@@ -8,6 +10,7 @@
  */
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { animate, type AnimationPlaybackControls } from 'motion/react';
+import Link from 'next/link';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   approach,
@@ -197,7 +200,7 @@ export default function PantheonArc({ options, armed, playKey, tilesOut, driftin
               <div>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <a
+                    <Link
                       href={tile.href}
                       tabIndex={-1}
                       className="block rounded-[28%] transition-transform duration-500 ease-[var(--ease-out-soft)] hover:-translate-y-1.5 hover:scale-[1.06] active:scale-[0.98]"
@@ -209,7 +212,7 @@ export default function PantheonArc({ options, armed, playKey, tilesOut, driftin
                       }}
                     >
                       <TileArt tone={tile.tone} glyph={tile.glyph} float className="w-full" />
-                    </a>
+                    </Link>
                   </TooltipTrigger>
                   <TooltipContent
                     side="bottom"

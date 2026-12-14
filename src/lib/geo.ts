@@ -1,6 +1,6 @@
 /**
  * Map arithmetic for the geography dot-map. Pure functions only: the
- * component (GeoMap.astro) just turns their output into SVG.
+ * component (components/about/GeoMap.tsx) just turns their output into SVG.
  *
  * Projection is equirectangular, cropped to the inhabited latitudes so the
  * map is not mostly ice. Land is a coarse hand-traced mask (continent outlines

@@ -1,3 +1,5 @@
+'use client';
+
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD — home hero entrance
  *
@@ -13,8 +15,10 @@
  *  780ms   Join button rises in, y 16 → 0
  * 1400ms   arc starts its slow drift
  * ───────────────────────────────────────────────────────── */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import { arcDefaults, type ArcOptions } from '@/lib/home-arc';
 import { cn } from '@/lib/utils';
@@ -73,7 +77,8 @@ const DIAL_DEFAULTS: HeroDialValues = {
 };
 
 /** DialKit panel: development only, so it is never in the production bundle. */
-const HeroDials = import.meta.env.DEV ? lazy(() => import('./HeroDials')) : null;
+const HeroDials =
+  process.env.NODE_ENV === 'development' ? dynamic(() => import('./HeroDials'), { ssr: false }) : null;
 
 type Props = {
   lead: string;
@@ -96,6 +101,9 @@ export default function HeroStage({ lead, accent, joinHref, joinLabel }: Props) 
   // Arm before paint, so at most the first painted frame is the server frame.
   useLayoutEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Hidden tabs (background loads, prerender, link previews) get no animation
+    // frames, so an entrance would stall mid-blur. Keep the final frame instead.
+    if (document.visibilityState !== 'visible') return;
     setArmed(true);
     setStage(0);
   }, [replayTrigger]);
@@ -129,7 +137,7 @@ export default function HeroStage({ lead, accent, joinHref, joinLabel }: Props) 
         spring={dials.tileSpring}
       />
 
-      <div className="shell flex flex-1 flex-col items-center justify-center pt-6 text-center sm:pt-2">
+      <div className="shell flex flex-1 flex-col items-center justify-start pt-10 text-center sm:justify-center sm:pt-2">
         <motion.h1
           key={`h-${playKey}`}
           id="hero-title"
@@ -152,7 +160,7 @@ export default function HeroStage({ lead, accent, joinHref, joinLabel }: Props) 
           animate={{ opacity: stage >= 3 ? 1 : 0, y: stage >= 3 ? 0 : BUTTON.offsetY }}
           transition={BUTTON.spring}
         >
-          <a
+          <Link
             href={joinHref}
             className={cn(
               buttonVariants({ size: 'lg' }),
@@ -160,15 +168,11 @@ export default function HeroStage({ lead, accent, joinHref, joinLabel }: Props) 
             )}
           >
             {joinLabel}
-          </a>
+          </Link>
         </motion.div>
       </div>
 
-      {HeroDials && (
-        <Suspense fallback={null}>
-          <HeroDials defaults={DIAL_DEFAULTS} onChange={setDials} onReplay={replay} />
-        </Suspense>
-      )}
+      {HeroDials && <HeroDials defaults={DIAL_DEFAULTS} onChange={setDials} onReplay={replay} />}
     </>
   );
 }

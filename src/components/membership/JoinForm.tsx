@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * The one sign-up flow. Validation and the mailto fallback live in
  * src/lib/signup.ts; this file only wires them to the DOM.

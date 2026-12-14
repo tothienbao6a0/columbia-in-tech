@@ -1,6 +1,8 @@
+'use client';
+
 /**
  * Development-only DialKit panel for the hero entrance. HeroStage loads this
- * lazily behind `import.meta.env.DEV`, so dialkit and its styles never reach
+ * lazily behind `process.env.NODE_ENV === 'development'`, so dialkit and its styles never reach
  * the production bundle. Values flow back up through `onChange`.
  */
 import { useEffect, useRef } from 'react';

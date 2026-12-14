@@ -4,9 +4,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * Organizer avatar: initials on a tone from the site palette (stable per
- * name), or a photo when one is supplied. Renders statically; hydrate it
- * (client:visible) only when there is a photo, since Radix shows the image
- * after it loads on the client.
+ * name), or a photo when one is supplied. Radix shows the image only after
+ * it loads on the client; until then the initials render.
  */
 interface Props {
   name: string;

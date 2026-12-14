@@ -2,8 +2,8 @@ READ ~/bao-agent-scripts/AGENTS.md BEFORE ANYTHING (skip if missing).
 
 # Columbia in Tech website
 
-Static marketing site for Columbia in Tech, an alumni community. Astro 7,
-Tailwind v4, shadcn/ui (React islands only where interactive). pnpm (see `pnpm-lock.yaml`), Node 22 (`.node-version`).
+Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
+(every route prerendered static), Tailwind v4, shadcn/ui, motion. pnpm (see `pnpm-lock.yaml`), Node 22 (`.node-version`).
 
 ## Content
 
@@ -18,20 +18,21 @@ Tailwind v4, shadcn/ui (React islands only where interactive). pnpm (see `pnpm-l
 ## Design
 
 - Rules and tokens: `docs/design.md`. Primitives: `src/styles/global.css`.
-  Every page uses `src/layouts/Base.astro`; section openers use `SectionIntro`.
+  `src/app/layout.tsx` renders the header, footer and scroll reveal for every
+  route; section openers use `SectionIntro`. Server components by default;
+  `'use client'` only where a component needs state, effects or the browser.
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
-- In `.astro` files, shadcn `asChild` does not work (Astro wraps children in
-  `<astro-slot>`): style a plain `<a>` with `buttonVariants()` instead. Compose
-  multi-part primitives (e.g. `Avatar` + `AvatarFallback`) inside one `.tsx`
-  wrapper; nesting them from `.astro` renders separate React roots and throws.
+- DialKit (live animation controls) loads only when `NODE_ENV` is
+  `development`; it must never reach the production bundle.
 
 ## Agent surface
 
 - `/llms.txt`, `/site.json`, `/robots.txt` are generated at build time from
-  `src/data/site.ts` by the pure functions in `src/lib/agent.ts`. The endpoint
-  files in `src/pages/` only call them. Change the output there, with a test in
+  `src/data/site.ts` by the pure functions in `src/lib/agent.ts`. The route
+  handlers in `src/app/llms.txt/`, `src/app/site.json/` and `src/app/robots.ts`
+  only call them. Change the output there, with a test in
   `src/lib/agent.test.ts`.
 - `site.json` carries `schemaVersion`. Bump `SITE_JSON_SCHEMA_VERSION` when a
   field is renamed or removed; additions do not need a bump.
@@ -45,7 +46,7 @@ Tailwind v4, shadcn/ui (React islands only where interactive). pnpm (see `pnpm-l
 
 Same steps as CI (`.github/workflows/ci.yml`), in order:
 
-- `pnpm typecheck` (`astro check`, covers `.astro` and `.ts`)
+- `pnpm typecheck` (`tsc --noEmit`)
 - `pnpm test` (vitest)
 - `pnpm build`
 
@@ -53,9 +54,27 @@ Same steps as CI (`.github/workflows/ci.yml`), in order:
 
 ## Dev server
 
-- `pnpm dev`. In Astro 7 it daemonizes and prints its pid; stop it with
-  `pnpm astro dev stop` or by that pid, not by killing the pnpm wrapper.
+- `pnpm dev` (http://localhost:3000). One dev server per checkout; `pnpm build`
+  shares `.next/`, so don't build while another agent's dev server runs.
 
 ## Commits
 
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

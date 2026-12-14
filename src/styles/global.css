@@ -134,6 +134,10 @@
   p {
     text-wrap: pretty;
   }
+  /* Anchor targets clear the fixed header. */
+  [id] {
+    scroll-margin-top: 6rem;
+  }
   ::selection {
     background: var(--columbia);
     color: var(--foreground);

@@ -1,7 +1,7 @@
 # Columbia in Tech
 
 The website for [Columbia in Tech](https://www.columbiaintech.com), a
-volunteer-run community of Columbia alumni in technology. A static Astro site styled with Tailwind and shadcn/ui.
+volunteer-run community of Columbia alumni in technology. A Next.js site styled with Tailwind and shadcn/ui.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ Needs Node 22 and pnpm.
 pnpm install
 pnpm dev        # http://localhost:4321
 pnpm test
-pnpm build      # output in dist/
+pnpm build      # output in .next/
 ```
 
 ## Edit the copy

@@ -115,8 +115,7 @@
 .title {
   max-width: 19ch;
   font-size: clamp(1.9rem, 3.5vw, 3.6rem);
-  font-weight: 420;
-  font-variation-settings: 'ROND' 70;
+  font-weight: 400;
   letter-spacing: -0.028em;
   line-height: 0.98;
   color: var(--columbia-ink);
@@ -189,8 +188,7 @@
 .stack {
   position: relative;
   font-size: min(17vw, 22svh);
-  font-weight: 420;
-  font-variation-settings: 'ROND' 70;
+  font-weight: 400;
   letter-spacing: -0.028em;
   line-height: 1;
   white-space: nowrap;

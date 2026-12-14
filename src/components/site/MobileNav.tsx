@@ -29,7 +29,7 @@ export default function MobileNav({ items, current }: { items: Item[]; current: 
                   <a
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className="flex min-h-12 items-center rounded-2xl px-4 text-2xl font-medium tracking-tight transition-colors hover:bg-surface aria-[current=page]:bg-surface"
+                    className="flex min-h-12 items-center rounded-2xl px-4 text-2xl tracking-tight transition-colors hover:bg-surface aria-[current=page]:bg-surface"
                   >
                     {item.label}
                   </a>

@@ -59,7 +59,7 @@ export default function InitiativesPage() {
               href={fellowship.namesake.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="link-line font-medium text-heading"
+              className="link-line text-heading"
             >
               {fellowship.namesake.name}
             </a>
@@ -90,7 +90,7 @@ export default function InitiativesPage() {
               key: e.name,
               title: (
                 <>
-                  {e.name} <span className="ml-1.5 font-normal text-accent-ink">{e.meta}</span>
+                  {e.name} <span className="ml-1.5 text-accent-ink">{e.meta}</span>
                 </>
               ),
               body: e.body,

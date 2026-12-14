@@ -30,7 +30,7 @@ export default function MembershipPage() {
         </Say>
         <Note className="mt-6">
           {copy.gradPrompt}{' '}
-          <a href={mailto(site.email, 'Graduate alumni membership')} className="link-line font-medium text-heading">
+          <a href={mailto(site.email, 'Graduate alumni membership')} className="link-line text-heading">
             {copy.gradLink}
           </a>
           .
@@ -54,11 +54,11 @@ export default function MembershipPage() {
       <Row label={copy.helpLabel}>
         <Note>
           {copy.helpPrompt}{' '}
-          <a href={mailto(site.email, 'Volunteer')} className="link-line font-medium text-heading">
+          <a href={mailto(site.email, 'Volunteer')} className="link-line text-heading">
             {copy.volunteer}
           </a>
           {' or '}
-          <a href={mailto(site.email, 'Partnerships & press')} className="link-line font-medium text-heading">
+          <a href={mailto(site.email, 'Partnerships & press')} className="link-line text-heading">
             {copy.partner}
           </a>
           .

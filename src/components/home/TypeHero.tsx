@@ -42,7 +42,7 @@ import styles from './TypeHero.module.css';
 
 const PIVOT = 'converge';
 /** Stack weight runs from a hairline to the sentence's weight as the echoes collapse. */
-const STACK_WEIGHT = { from: 140, to: 420 };
+const STACK_WEIGHT = { from: 140, to: 400 }; // lands on the site's one weight
 
 type Props = { sentence: string; accent: string; joinHref: string; joinLabel: string };
 

@@ -65,7 +65,7 @@ export function Note({ children, className }: { children: ReactNode; className?:
 
 /** A plain text link with an arrow that leans the way it goes. Site paths use client navigation. */
 export function More({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
-  const className = 'group inline-flex items-center gap-2 font-medium text-heading';
+  const className = 'group inline-flex items-center gap-2 text-heading';
   const body = (
     <>
       <span className="link-line">{children}</span>
@@ -101,7 +101,7 @@ export function Items({ items, className }: { items: { title: ReactNode; body?: 
     <dl className={cn('grid gap-x-10 gap-y-8 sm:grid-cols-2', className)}>
       {items.map((item) => (
         <div key={item.key} className="flex flex-col gap-1.5">
-          <dt className="font-medium tracking-[-0.012em] text-heading">{item.title}</dt>
+          <dt className="tracking-[-0.012em] text-heading">{item.title}</dt>
           {item.body && <dd className="leading-relaxed text-muted-foreground">{item.body}</dd>}
         </div>
       ))}
@@ -122,7 +122,7 @@ export function People({ people, showClass = true, className }: { people: Person
                 href={p.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group inline-flex w-fit items-center gap-1.5 font-medium tracking-[-0.012em] text-heading"
+                className="group inline-flex w-fit items-center gap-1.5 tracking-[-0.012em] text-heading"
               >
                 <span className="link-line">{p.name}</span>
                 <Arrow
@@ -132,7 +132,7 @@ export function People({ people, showClass = true, className }: { people: Person
                 <span className="sr-only">(LinkedIn, opens in a new tab)</span>
               </a>
             ) : (
-              <span className="font-medium tracking-[-0.012em] text-heading">{p.name}</span>
+              <span className="tracking-[-0.012em] text-heading">{p.name}</span>
             )}
             {line && <span className="text-[0.95rem] leading-snug text-muted-foreground">{line}</span>}
           </li>

@@ -128,8 +128,14 @@
     text-size-adjust: 100%;
     scroll-behavior: smooth;
   }
+  /*
+   * One face, one weight, one roundness: Allo Regular (400) at ROND 55 for every word on the site.
+   * Hierarchy comes from size and colour; only buttons take Medium (500), to read as controls.
+   */
   body {
     @apply bg-background text-foreground antialiased;
+    font-weight: 400;
+    font-variation-settings: 'ROND' 55;
     font-variant-numeric: tabular-nums;
     overflow-x: hidden;
   }
@@ -171,11 +177,10 @@
 
   /*
    * Display type: Allo at its display optical size, a touch sharper than the
-   * text cut (ROND 55) so headlines read serious; tight, in the heading ink.
+   * text cut, same weight and roundness as everything else; tight, in the heading ink.
    */
   .display {
-    font-weight: 420;
-    font-variation-settings: 'ROND' 55;
+    font-weight: 400;
     letter-spacing: -0.038em;
     line-height: 0.98;
     color: var(--heading);
@@ -221,7 +226,6 @@
   /* Small label: same face, small, muted. */
   .label {
     font-size: 0.875rem;
-    font-weight: 500;
     letter-spacing: -0.005em;
     color: var(--muted-foreground);
   }

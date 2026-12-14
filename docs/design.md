@@ -54,11 +54,14 @@ per page.
 - **Generous space.** Rows sit `gap-24 sm:gap-36` apart. When in doubt, add
   space and remove an element.
 - **One typeface: Allo. No exceptions.** ([allo.joshpuckett.me](https://allo.joshpuckett.me), OFL, npm `allo-font`; variable weight, roundness, optical size.) No serif, no mono, no italics, no
-  uppercase tracked labels. Hierarchy comes from size, weight (400/500), and
-  color only. Display with `.display` (weight 520, ROND 55, tight tracking,
-  `--heading` navy-black). An accent phrase is the same face in the slate-blue
-  `--accent-ink`: `<Accented text accent />` or `<span class="accent">`. Labels
-  with `.label` (14px, 500, muted, sentence case).
+  uppercase tracked labels. **One weight and one roundness for every word:**
+  Regular 400 at ROND 55, set once on `body`. Hierarchy comes from size and
+  color only; Medium 500 is for buttons alone (`Button`, `Cta`, the header's
+  Join), so controls read as controls. (The site once mixed 400, 420, 500,
+  520 and 560 at two roundnesses, and it read as several fonts.) Display with
+  `.display` (tight tracking, `--heading` navy-black). An accent phrase is the
+  same face in the slate-blue `--accent-ink`: `<Accented text accent />` or
+  `<span class="accent">`. Labels with `.label` (14px, muted, sentence case).
 - **Left-aligned, one axis.** Text starts at the same x on every page
   (`Doc`'s label column). Only the home hero is centered.
 - **Color is rare.** Warm white ground, navy-black headings, slate-blue

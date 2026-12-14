@@ -189,7 +189,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
       </p>
     ) : null;
 
-  const opt = <span className="font-normal text-muted-foreground">Optional</span>;
+  const opt = <span className="text-muted-foreground">Optional</span>;
 
   const selectField = (name: 'school' | 'city', label: string, options: string[]) => (
     <div className="grid content-start gap-2.5">

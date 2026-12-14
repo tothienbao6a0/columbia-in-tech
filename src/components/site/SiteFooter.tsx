@@ -20,7 +20,7 @@ export default function SiteFooter() {
           </p>
           <nav aria-label="Footer" className="mt-12 flex flex-wrap gap-x-7 gap-y-3 sm:mt-16">
             {links.map((l) => (
-              <Link key={l.href} href={l.href} className="link-line font-medium text-heading">
+              <Link key={l.href} href={l.href} className="link-line text-heading">
                 {l.label}
               </Link>
             ))}

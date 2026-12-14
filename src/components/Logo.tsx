@@ -20,7 +20,7 @@ export default function Logo({ showText = true, className }: { showText?: boolea
         </svg>
       </span>
       {showText && (
-        <span className="text-[0.95rem] font-medium leading-none tracking-[-0.02em]">
+        <span className="text-[0.95rem] leading-none tracking-[-0.02em]">
           Columbia <span className="accent">in</span> Tech
         </span>
       )}

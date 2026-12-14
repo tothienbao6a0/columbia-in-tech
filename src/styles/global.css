@@ -174,9 +174,9 @@
    * text cut (ROND 55) so headlines read serious; tight, in the heading ink.
    */
   .display {
-    font-weight: 520;
+    font-weight: 420;
     font-variation-settings: 'ROND' 55;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.038em;
     line-height: 0.98;
     color: var(--heading);
   }

@@ -1,55 +1,58 @@
 import { describe, expect, it } from 'vitest';
-import { INTRO, convergeAt, glitchAt, introEnd, joinAt, spreadOf, wordFrame, wordStarts } from './intro';
+import { INTRO, findWord, plan, registration, wordFrame } from './intro';
 
-const n = "Where Columbia's sharpest minds in tech converge to define what's next.".split(' ').length;
+const words = "Where Columbia’s sharpest minds in tech converge to define what’s next.".split(' ');
+const pivot = findWord(words, 'converge');
+const p = plan(words.length, pivot);
 
 describe('intro storyboard', () => {
-  it('cuts the words in one at a time, whole', () => {
-    const s = wordStarts(n);
-    for (let i = 1; i < n; i++) expect(s[i] - s[i - 1]).toBe(INTRO.wordGap);
-    expect(wordFrame(s[3] - 1, 3, n).opacity).toBe(0); // not yet
-    expect(wordFrame(s[3] + INTRO.burst, 3, n).opacity).toBe(1); // in, and clean
-    expect(wordFrame(s[3] + INTRO.burst, 3, n).ghost).toBe(0);
+  it('finds the verb and times every word in order, with a breath before the verb', () => {
+    expect(pivot).toBe(6);
+    for (let i = 1; i < words.length; i++) expect(p.starts[i]).toBeGreaterThan(p.starts[i - 1]);
+    expect(p.starts[pivot] - p.starts[pivot - 1]).toBe(INTRO.pivotGap);
   });
-  it('glitches each word as it arrives, decaying to clean', () => {
-    const at = 1000;
-    const early = glitchAt(at + 20, at, INTRO.burst, 3);
-    const late = glitchAt(at + INTRO.burst * 0.8, at, INTRO.burst, 3);
-    expect(early.ghost).toBeGreaterThan(late.ghost);
-    expect(Math.abs(early.redX)).toBeGreaterThan(0);
-    expect(early.redX).toBeLessThan(0); // red to the left, cyan to the right
-    expect(early.cyanX).toBeGreaterThan(0);
-    for (const [top, bottom] of [early.redBand, early.cyanBand]) expect(top + bottom).toBeLessThan(100); // a visible slice
-    expect(glitchAt(at + INTRO.burst, at, INTRO.burst, 3)).toEqual({ opacity: 1, dx: 0, ghost: 0, redX: 0, cyanX: 0, redBand: [0, 100], cyanBand: [0, 100], block: null });
-  });
-  it('flashes a corrupted block across some words early in the burst, never at rest', () => {
-    let blocks = 0;
-    for (let seed = 0; seed < 40; seed++) for (let t = 0; t < INTRO.burst; t += INTRO.tick) if (glitchAt(1000 + t, 1000, INTRO.burst, seed).block) blocks++;
-    expect(blocks).toBeGreaterThan(6);
-    expect(glitchAt(1000 + INTRO.burst, 1000, INTRO.burst, 1).block).toBeNull();
-    for (let seed = 0; seed < 40; seed++) for (let t = 0; t < INTRO.impact; t += INTRO.tick) expect(glitchAt(1000 + t, 1000, INTRO.impact, seed, false).block).toBeNull();
-  });
-  it('is deterministic: the same moment draws the same frame', () => {
-    expect(wordFrame(777, 4, n)).toEqual(wordFrame(777, 4, n));
-  });
-  it('lands the words loose, then converges the whole line into place at once', () => {
-    const { from, land } = convergeAt(n);
-    expect(from).toBeGreaterThan(wordStarts(n)[n - 1] + INTRO.burst); // every word is in first
-    expect(Math.abs(spreadOf(0, n))).toBeGreaterThan(1); // the ends start well out
-    expect(wordFrame(from - 1, 0, n).x).toBeCloseTo(spreadOf(0, n), 9);
-    for (let i = 0; i < n; i++) expect(wordFrame(land, i, n).x).toBeCloseTo(0, 9);
-    expect(spreadOf((n - 1) / 2, n)).toBe(0); // symmetric about the centre
-  });
-  it('hits the whole line with one more glitch on impact, then settles', () => {
-    const { land } = convergeAt(n);
-    for (let i = 0; i < n; i++) {
-      expect(wordFrame(land + 10, i, n).ghost).toBeGreaterThan(0);
-      expect(wordFrame(land + 10, i, n).opacity).toBeGreaterThan(0); // never vanishes on impact
-      expect(wordFrame(land + INTRO.impact, i, n).ghost).toBe(0);
+  it('brings the words before the verb in whole, one at a time, out of register, and keeps them so', () => {
+    expect(wordFrame(p.starts[2] - 1, 2, p).opacity).toBe(0);
+    for (let i = 0; i < pivot; i++) {
+      const settled = wordFrame(p.starts[pivot] - 1, i, p); // after its own burst, before the verb
+      expect(settled.opacity).toBe(1);
+      expect(settled.ghost).toBeGreaterThan(0.9);
+      expect(settled.redX).toBeLessThan(-0.1); // red plate one way, cyan the other
+      expect(settled.cyanX).toBeGreaterThan(0.1);
     }
   });
-  it('raises the Join button on impact and is over in about three seconds', () => {
-    expect(joinAt(n)).toBeGreaterThan(convergeAt(n).land);
-    expect(introEnd(n)).toBeLessThan(3300);
+  it('registers every plate of every word together when the verb arrives, and closes the line up', () => {
+    const mid = (p.registerFrom + p.registered) / 2;
+    expect(wordFrame(mid, 0, p).ghost).toBeGreaterThan(0);
+    expect(Math.abs(wordFrame(mid, 0, p).x)).toBeLessThan(Math.abs(wordFrame(p.registerFrom, 0, p).x));
+    for (let i = 0; i <= pivot; i++) {
+      const done = wordFrame(p.registered + INTRO.snap, i, p);
+      expect(done.ghost).toBe(0);
+      expect(done.redX).toBe(0);
+      expect(done.cyanX).toBe(0);
+      expect(done.x).toBe(0);
+      expect(done.dx).toBe(0);
+      expect(done.opacity).toBe(1);
+    }
+    expect(registration(p.registered, p)).toBe(1);
+  });
+  it('lands the words after the verb clean, and only once the line has converged', () => {
+    for (let i = pivot + 1; i < words.length; i++) {
+      expect(p.starts[i]).toBeGreaterThan(p.registered);
+      const f = wordFrame(p.starts[i] + 60, i, p);
+      expect(f.ghost).toBe(0);
+      expect(f.opacity).toBeGreaterThan(0);
+      expect(wordFrame(p.starts[i] + INTRO.rise, i, p).dy).toBeCloseTo(0, 9);
+    }
+  });
+  it('is deterministic, raises the Join button last, and is over in under three seconds', () => {
+    expect(wordFrame(777, 3, p)).toEqual(wordFrame(777, 3, p));
+    expect(p.joinAt).toBeGreaterThan(p.starts[words.length - 1]);
+    expect(p.end).toBeLessThan(3000);
+  });
+  it('without the verb, simply lands the line clean', () => {
+    const q = plan(4, -1);
+    expect(q.starts).toHaveLength(4);
+    expect(wordFrame(q.starts[0] + 50, 0, q).ghost).toBe(0);
   });
 });

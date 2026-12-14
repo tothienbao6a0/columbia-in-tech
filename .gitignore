@@ -25,3 +25,4 @@ pnpm-debug.log*
 
 # local agent config
 .claude/
+.vercel

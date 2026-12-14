@@ -293,3 +293,17 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* In the hero's world (Walk sets data-hero-stage) the site header steps aside: the world and a × only. */
+html[data-hero-stage='dive'] header,
+html[data-hero-stage='play'] header {
+  opacity: 0;
+  translate: 0 -12px;
+  pointer-events: none;
+}
+header {
+  transition:
+    opacity 400ms ease,
+    translate 400ms ease;
+}
+

@@ -294,6 +294,8 @@ export default function Walk({ className }: { className?: string }) {
         stage = next;
         const hero = host.closest<HTMLElement>('[data-intro]');
         if (hero && orbEl) hero.dataset.stage = next;
+        // While you are in the world the site header steps aside (global.css): just the world and a ×.
+        if (orbEl) document.documentElement.dataset.heroStage = next;
         setStageView(next);
         if (next !== 'play') keys.clear();
         loop(true);
@@ -545,6 +547,7 @@ export default function Walk({ className }: { className?: string }) {
         window.removeEventListener(CONVERGE_EVENT, rise);
         orbEl?.removeEventListener('click', onOrb);
         window.removeEventListener('pointermove', onHover);
+        delete document.documentElement.dataset.heroStage;
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
         window.removeEventListener('blur', onBlur);
@@ -588,7 +591,7 @@ export default function Walk({ className }: { className?: string }) {
           type="button"
           onClick={() => leaveRef.current()}
           aria-label={heroGame.leave}
-          className="absolute top-20 right-4 z-10 grid size-10 place-items-center rounded-full bg-white/75 text-[#13284b] shadow-[0_1px_2px_rgb(19_40_75/0.12),0_6px_20px_-8px_rgb(19_40_75/0.3)] backdrop-blur-md transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13284b] sm:right-6"
+          className="absolute top-4 right-4 z-[60] grid size-10 place-items-center rounded-full bg-white/75 text-[#13284b] shadow-[0_1px_2px_rgb(19_40_75/0.12),0_6px_20px_-8px_rgb(19_40_75/0.3)] backdrop-blur-md transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#13284b] sm:top-6 sm:right-6"
         >
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />

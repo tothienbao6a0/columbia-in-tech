@@ -359,6 +359,9 @@ export default function Walk({ className }: { className?: string }) {
       let backEase: number = CAM.back, riseEase = 0;
       const perch = createPerch(), probe = new THREE.Vector3(), probeDir: Vec3 = [0, 0, 0];
       let roll = 0;
+      // Development only (see __walk below): a held camera pose and a pending frame grab.
+      let devPose: { pos: [number, number, number]; look: [number, number, number]; up: [number, number, number]; fov: number; sky: number } | null = null;
+      let devGrab: ((url: string) => void) | null = null;
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
       let lastText = '';
       const loopFwd = new THREE.Vector3();
@@ -548,7 +551,31 @@ export default function Walk({ className }: { className?: string }) {
         sun.target.position.copy(pos);
         hemi.position.copy(up);
 
+        // Development only: hold the camera on a set pose (to render stills of the world, e.g. the footer art).
+        if (devPose) {
+          camera.position.set(...devPose.pos);
+          camera.up.set(...devPose.up);
+          camera.lookAt(...devPose.look);
+          camera.fov = devPose.fov;
+          camera.far = Math.max(700, camera.position.length() + R + 60);
+          camera.clearViewOffset();
+          camera.updateProjectionMatrix();
+          const f = fogAt(camera.position.length() - R);
+          fog.near = f.near;
+          fog.far = f.far;
+          horizon.group.visible = false;
+          inkPass.setSkyAlpha(devPose.sky);
+          sky.mesh.visible = devPose.sky > 0;
+          // The sky dome rides with the camera; up is the pose's up.
+          sky.mesh.position.copy(camera.position);
+          sky.uniforms.uUp.value.copy(camera.up);
+        }
         inkPass.render(renderer, scene, camera);
+        if (devGrab) {
+          const grab = devGrab;
+          devGrab = null;
+          grab(canvas.toDataURL('image/webp', 0.9));
+        }
         if (!reduced) loop();
       };
       redraw = () => loop(true);
@@ -558,7 +585,23 @@ export default function Walk({ className }: { className?: string }) {
         raf = requestAnimationFrame(frameStep);
       };
 
-      if (process.env.NODE_ENV === 'development') Object.assign(window, { __walk: { scene, camera, game, lion, body } });
+      if (process.env.NODE_ENV === 'development')
+        Object.assign(window, {
+          __walk: {
+            scene,
+            camera,
+            game,
+            lion,
+            body,
+            /** Hold the camera on a pose (null releases it). */
+            pose: (p: typeof devPose) => {
+              devPose = p;
+              loop(true);
+            },
+            /** The next frame, as a WebP data URL (transparent where the sky is see-through). */
+            capture: () => new Promise<string>((res) => (devGrab = res)),
+          },
+        });
 
       cleanup = () => {
         cancelAnimationFrame(raf);

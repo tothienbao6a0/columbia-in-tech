@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { STAGE, diveMix, fogAt, lerpLog, orbitDistance, windowRadius } from './stage';
+
+describe('hero stages', () => {
+  it('puts the camera where the planet fills the orb', () => {
+    const R = 130, px = 120, H = 900, fov = 47;
+    const d = orbitDistance(R, px, H, fov);
+    // Project the silhouette back: its angular radius must land on `px`.
+    const focal = H / 2 / Math.tan((fov * Math.PI) / 360);
+    expect(focal * Math.tan(Math.asin(R / d))).toBeCloseTo(px, 6);
+    expect(orbitDistance(R, px * 2, H, fov)).toBeLessThan(d); // a bigger orb is a closer camera
+  });
+  it('dives from the orb to play and nothing jumps', () => {
+    const a = diveMix(0), b = diveMix(1);
+    expect(a).toEqual({ fall: 0, turn: 0, look: 0, open: 0, text: 1 });
+    expect(b).toEqual({ fall: 1, turn: 1, look: 1, open: 1, text: 0 });
+    let prev = a;
+    for (let t = 0.01; t <= 1.0001; t += 0.01) {
+      const m = diveMix(t);
+      for (const k of ['fall', 'turn', 'look', 'open'] as const) {
+        expect(m[k]).toBeGreaterThanOrEqual(prev[k] - 1e-12);
+        expect(m[k] - prev[k]).toBeLessThan(0.06);
+      }
+      expect(m.text).toBeLessThanOrEqual(prev.text + 1e-12);
+      prev = m;
+    }
+  });
+  it('finishes swinging behind the lion before it comes down', () => {
+    const swung = diveMix(0.72);
+    expect(swung.turn).toBeCloseTo(1, 9);
+    expect(swung.look).toBeCloseTo(1, 9); // and is looking ahead, not at the ground
+    // Log altitude: from ~900 m it is still several metres up when the swing ends.
+    expect(lerpLog(900, 1.5, swung.fall)).toBeGreaterThan(2);
+  });
+  it('clears the headline before the window covers it, and opens the window before landing', () => {
+    expect(diveMix(0.3).text).toBe(0);
+    expect(diveMix(0.62).open).toBeCloseTo(1, 9);
+    expect(diveMix(0.62).fall).toBeLessThan(1);
+  });
+  it('opens the window from the orb to past every corner', () => {
+    const orb = { x: 700, y: 640, r: 130 };
+    expect(windowRadius(orb, 1440, 900, 0)).toBe(130);
+    const full = windowRadius(orb, 1440, 900, 1);
+    for (const [x, y] of [[0, 0], [1440, 0], [0, 900], [1440, 900]]) expect(Math.hypot(x - orb.x, y - orb.y)).toBeLessThan(full);
+  });
+  it('falls in log space: most of the distance goes early, the last metres slow', () => {
+    expect(lerpLog(1000, 10, 0)).toBeCloseTo(1000);
+    expect(lerpLog(1000, 10, 1)).toBeCloseTo(10);
+    expect(lerpLog(1000, 10, 0.5)).toBeCloseTo(100);
+  });
+  it('keeps street fog at street level and lifts it with altitude', () => {
+    expect(fogAt(0)).toEqual({ near: 70, far: 220 });
+    const d = orbitDistance(130, 130, 900, 47);
+    const f = fogAt(d - 130);
+    expect(f.near).toBeGreaterThan(d - 130); // the near face of the planet is clear
+    expect(STAGE.fill).toBeLessThan(1);
+  });
+});

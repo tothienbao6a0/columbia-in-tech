@@ -12,7 +12,8 @@
  * Drawn the way life.ts draws its cast: a few unit shapes as instanced
  * meshes in the toon material, outlined by the ink pass, one matrix per part
  * written in a fixed order each frame (the first pass counts the parts and
- * fixes their colours). Everything is found in the built world (layout.ts
+ * fixes their colours). The people are person.ts's rig, each an authored
+ * character over a seeded look. Everything is found in the built world (layout.ts
  * PLAN and buildWorld) rather than placed by coordinates, so it follows the
  * plan when the plan moves. How anything moves lives in soul-motion.ts.
  */
@@ -43,12 +44,32 @@ import {
   wrapDelta,
   type Idle,
   type Mover,
-  type Pose,
   type Route,
   type Stroll,
   type Track,
   type TrackPoint,
 } from './life-motion';
+import {
+  BOX,
+  CAPSULE,
+  CYLINDER,
+  SPHERE,
+  TAPER,
+  armTo,
+  beat,
+  createRig,
+  gesture,
+  holdArms,
+  newAct,
+  newBody,
+  pickAppearance,
+  rest,
+  stance,
+  taperGeometry,
+  toChest,
+  type Appearance,
+  type PickOptions,
+} from './person';
 import { FLAG, steamStack } from './props/extra';
 import { partMatrix, type PlacedPart } from './render';
 import {
@@ -135,11 +156,7 @@ const C = {
   cream: '#f1e9d6',
 };
 
-/** A person's look: height, build, head size, clothes. style: 0 short, 1 long, 2 bun, 3 beanie, 4 hat with a brim. */
-type LookSpec = { h: number; build?: number; head?: number; skin: string; hair: string; style: number; hat?: string; top: string; legs: string; shins?: string; skirt?: string; shoes: string };
-type Look = { h: number; build: number; head: number; skin: Color; hair: Color; style: number; hat: Color; top: Color; legs: Color; shins: Color; skirt: Color | null; shoes: Color };
-
-const SPHERE = 0, CAPSULE = 1, BOX = 2, CYLINDER = 3, CONE = 4, PUFF = 5;
+const PUFF = 5;
 
 export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: boolean }) {
   const small = opts.small;
@@ -149,20 +166,6 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     if (!c) colors.set(hex, (c = new THREE.Color(hex)));
     return c;
   };
-  const look = (l: LookSpec): Look => ({
-    h: l.h,
-    build: l.build ?? 1,
-    head: l.head ?? 1,
-    skin: col(l.skin),
-    hair: col(l.hair),
-    style: l.style,
-    hat: col(l.hat ?? '#34445e'),
-    top: col(l.top),
-    legs: col(l.legs),
-    shins: col(l.shins ?? l.legs),
-    skirt: l.skirt ? col(l.skirt) : null,
-    shoes: col(l.shoes),
-  });
 
   /* ── Instancing: six shapes, one matrix per part, written in a fixed order ── */
 
@@ -209,69 +212,16 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     return out.makeBasis(vX, vU, vF).setPosition(fr[0] * (R + h), fr[1] * (R + h), fr[2] * (R + h));
   }
 
-  /* ── People: life.ts's rig, with each arm's swing and spread under control ── */
+  /* ── People: person.ts's rig; each character authored over a seeded look ── */
 
-  type Body = { lean: number; headPitch: number; headYaw: number; headRoll: number; outL: number; outR: number };
-  const body: Body = { lean: 0, headPitch: 0, headYaw: 0, headRoll: 0, outL: 0, outR: 0 };
-  const J = { hip: new THREE.Matrix4(), knee: new THREE.Matrix4(), b: new THREE.Matrix4(), head: new THREE.Matrix4(), sh: new THREE.Matrix4() };
-  const handL = new THREE.Vector3(), handR = new THREE.Vector3(), shR = new THREE.Matrix4();
-
-  /**
-   * One person from their root (feet on the ground at y = 0, facing +z).
-   * pose.armL / armR swing each arm forward; body.outL / outR spread it out
-   * to the side (negative: across the body). Leaves both hands in handL /
-   * handR, the right shoulder in shR and the body in J.b.
-   */
-  function person(L: Look, root: M4, p: Pose, b: Body) {
-    const H = L.h, k = L.build;
-    const hipY = 0.5 * H, thigh = 0.245 * H, shin = 0.225 * H, shY = 0.805 * H, arm = 0.31 * H, headD = 0.15 * H * L.head;
-    for (let i = 0; i < 2; i++) {
-      const side = i === 0 ? 1 : -1;
-      const hip = side > 0 ? p.hipL : p.hipR, knee = side > 0 ? p.kneeL : p.kneeR;
-      joint(root, side * 0.056 * H, hipY + p.bob, 0, -hip, 0, 0, J.hip);
-      part(CAPSULE, L.legs, J.hip, 0, -thigh / 2, 0, 0.08 * H, thigh + 0.05, 0.086 * H);
-      joint(J.hip, 0, -thigh, 0, knee, 0, 0, J.knee);
-      part(CAPSULE, L.shins, J.knee, 0, -shin / 2, 0, 0.066 * H, shin + 0.04, 0.07 * H);
-      part(SPHERE, L.shoes, J.knee, 0, -shin - 0.012 * H, 0.024 * H, 0.068 * H, 0.05 * H, 0.15 * H, hip - knee);
-    }
-    joint(root, 0, hipY + p.bob, 0, b.lean, 0, p.sway, J.b);
-    part(SPHERE, L.legs, J.b, 0, 0, 0, 0.2 * H * k, 0.11 * H, 0.13 * H);
-    part(CAPSULE, L.top, J.b, 0, (shY - hipY) / 2 + 0.012 * H, 0, 0.215 * H * k, shY - hipY + 0.075 * H, 0.13 * H);
-    if (L.skirt) part(CAPSULE, L.skirt, J.b, 0, -0.045 * H, 0.004 * H, 0.235 * H * k, 0.2 * H, 0.165 * H);
-
-    joint(J.b, 0, shY - hipY + 0.028 * H, 0, b.headPitch, b.headYaw, b.headRoll, J.head);
-    const yc = headD / 2 + 0.006 * H;
-    part(SPHERE, L.skin, J.head, 0, yc, 0.004 * H, headD * 0.92, headD, headD * 0.95);
-    if (L.style === 3) {
-      part(SPHERE, L.hat, J.head, 0, yc + 0.03 * H, -0.004 * H, headD * 1.06, headD * 0.74, headD * 1.06);
-    } else if (L.style === 4) {
-      part(SPHERE, L.hair, J.head, 0, yc + 0.01 * H, -0.014 * H, headD * 1.0, headD * 0.8, headD * 1.02);
-      part(CYLINDER, L.hat, J.head, 0, yc + 0.035 * H, 0, headD * 1.75, 0.012 * H, headD * 1.75);
-      part(CYLINDER, L.hat, J.head, 0, yc + 0.07 * H, 0, headD * 1.02, headD * 0.5, headD * 1.02);
-    } else {
-      part(SPHERE, L.hair, J.head, 0, yc + 0.018 * H, -0.012 * H, headD * 1.02, headD * 0.84, headD * 1.03);
-      if (L.style === 1) part(CAPSULE, L.hair, J.head, 0, yc - 0.045 * H, -0.03 * H, headD * 0.96, headD * 1.15, headD * 0.55);
-      if (L.style === 2) part(SPHERE, L.hair, J.head, 0, yc + 0.07 * H, -0.055 * H, 0.068 * H, 0.068 * H, 0.068 * H);
-    }
-
-    for (let i = 0; i < 2; i++) {
-      const side = i === 0 ? 1 : -1;
-      const swing = side > 0 ? p.armL : p.armR, out = side > 0 ? b.outL : b.outR;
-      joint(J.b, side * (0.112 * H * k + 0.012), shY - hipY - 0.012 * H, 0, -swing, 0, side * (0.07 + out), J.sh);
-      part(CAPSULE, L.top, J.sh, 0, -arm / 2, 0, 0.058 * H, arm, 0.062 * H);
-      part(SPHERE, L.skin, J.sh, 0, -arm - 0.01 * H, 0, 0.05 * H, 0.056 * H, 0.05 * H);
-      (side > 0 ? handL : handR).set(0, -arm - 0.01 * H, 0).applyMatrix4(J.sh);
-      if (side < 0) shR.copy(J.sh);
-    }
-  }
-  /** A body standing at ease. */
-  function rest(b: Body) {
-    b.lean = 0.02;
-    b.headPitch = 0.02;
-    b.headYaw = 0;
-    b.headRoll = 0;
-    b.outL = b.outR = 0;
-  }
+  const rig = createRig(THREE, emit);
+  const lookRand = rng(2718);
+  /** A character: the spec wins over the seeded picks (which add the details nobody wrote down). */
+  const look = (opts: PickOptions, spec: Partial<Appearance>) => rig.dress({ ...pickAppearance(lookRand, opts), ...spec });
+  const body = newBody();
+  const act = newAct();
+  const J = { hip: new THREE.Matrix4(), knee: new THREE.Matrix4(), head: new THREE.Matrix4() };
+  const NO_HANDS: PickOptions = { hands: false, back: false };
 
   /* ── Finding places in the built world ──────────────────────────── */
 
@@ -321,16 +271,17 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const X = G.crossing;
   const busker = { s: lowS + X.half - 2.4, o: (X.from + X.to) / 2 + 0.8, heading: 0 };
   busker.heading = headingTo(busker.s, busker.o, lowS + 2, X.from + 0.5);
-  const buskerLook = look({ h: 1.8, skin: '#7a4e36', hair: '#1d1a19', style: 4, hat: '#3a3532', top: '#7a8a6a', legs: '#2f3a4c', shoes: '#3a3836' });
-  const crowdSpec: { along: number; across: number; turn: number; seed: number; spec: LookSpec }[] = [
-    { along: 2.4, across: -1.05, turn: 0.25, seed: 0.7, spec: { h: 1.66, skin: '#f3d6c1', hair: '#b98d5b', style: 1, top: '#e9dfc8', legs: '#5b7391', shoes: '#f1e9d6' } },
-    { along: 2.0, across: 0.1, turn: 0, seed: 2.9, spec: { h: 1.78, skin: '#c8916c', hair: '#2a2320', style: 0, top: '#34445e', legs: '#c9b79c', shoes: '#6e5b45' } },
-    { along: 2.5, across: 1.15, turn: -0.3, seed: 4.6, spec: { h: 1.62, skin: '#e6b994', hair: '#4b3427', style: 2, top: '#b8674f', legs: '#3a3532', skirt: '#34445e', shoes: '#3a3836' } },
+  const buskerLook = look(NO_HANDS, { h: 1.8, skin: '#7a4b33', hair: '#1d1a19', hairStyle: 'brim', beard: true, accent: '#3a3532', top: 'shirt', topColor: '#7a8a6a', rolled: true, bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#2e2c2b', scarf: false, headphones: false });
+  // Listeners: one with a coffee, the coin tosser (hands free), one with a book under her arm.
+  const crowdSpec: { along: number; across: number; turn: number; seed: number; opts: PickOptions; spec: Partial<Appearance> }[] = [
+    { along: 2.4, across: -1.05, turn: 0.25, seed: 0.7, opts: {}, spec: { h: 1.66, skin: '#f6dcc8', hair: '#cdb383', hairStyle: 'long', beard: false, top: 'sweater', topColor: '#e9dfc8', bottom: 'jeans', bottomColor: '#5b7391', shoes: '#efe9dc', coffee: true, phone: false, book: false, umbrella: false } },
+    { along: 2.0, across: 0.1, turn: 0, seed: 2.9, opts: { hands: false }, spec: { h: 1.78, skin: '#b8805b', hair: '#2a2320', hairStyle: 'crop', top: 'coat', topColor: '#34445e', inner: '#e9dfc8', bottom: 'trousers', bottomColor: '#c2ae8c', shoes: '#6b4a35' } },
+    { along: 2.5, across: 1.15, turn: -0.3, seed: 4.6, opts: {}, spec: { h: 1.62, skin: '#e2b38e', hair: '#4b3427', hairStyle: 'bun', beard: false, top: 'sweater', topColor: '#b8674f', bottom: 'skirt', bottomColor: '#34445e', tights: '#3a3532', shoes: '#2e2c2b', book: true, coffee: false, phone: false, umbrella: false } },
   ];
   const crowd = (small ? crowdSpec.slice(0, 2) : crowdSpec).map((c) => {
     const s = busker.s + Math.cos(busker.heading) * c.along - Math.sin(busker.heading) * c.across;
     const o = busker.o + Math.sin(busker.heading) * c.along + Math.cos(busker.heading) * c.across;
-    return { s, o, heading: headingTo(s, o, busker.s, busker.o) + c.turn * 0.3, seed: c.seed, look: look(c.spec), yaw: 0 };
+    return { s, o, heading: headingTo(s, o, busker.s, busker.o) + c.turn * 0.3, seed: c.seed, look: look(c.opts, c.spec), yaw: 0 };
   });
   const tosser = crowd[1];
 
@@ -338,21 +289,21 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
 
   const blanket = { ...spot(butlerS - 14, -19, 1.6, 'lawn'), heading: 0.4 };
   const picnic = [
-    { x: -0.42, z: -0.3, yaw: 0.55, seed: 0.3, knees: true, look: look({ h: 1.7, skin: '#a46c4b', hair: '#1d1a19', style: 2, top: '#c9a24e', legs: '#2f3a4c', shoes: '#f1e9d6' }), yawNow: 0 },
-    { x: 0.45, z: 0.32, yaw: 0.55 + Math.PI, seed: 0.3 + Math.PI, knees: false, look: look({ h: 1.82, skin: '#efc9ab', hair: '#7b5335', style: 0, top: '#6d8296', legs: '#c9b79c', shoes: '#3a3836' }), yawNow: 0 },
+    { x: -0.42, z: -0.3, yaw: 0.55, seed: 0.3, knees: true, look: look(NO_HANDS, { h: 1.7, skin: '#9a6545', hair: '#1d1a19', hairStyle: 'afro', beard: false, top: 'sweater', topColor: '#c9a24e', bottom: 'jeans', bottomColor: '#2f3a4c', shoes: '#efe9dc' }), yawNow: 0 },
+    { x: 0.45, z: 0.32, yaw: 0.55 + Math.PI, seed: 0.3 + Math.PI, knees: false, look: look(NO_HANDS, { h: 1.82, skin: '#efc9ab', hair: '#6e4430', hairStyle: 'crop', top: 'shirt', topColor: '#6d8296', bottom: 'trousers', bottomColor: '#c2ae8c', shoes: '#2e2c2b' }), yawNow: 0 },
   ];
-  const reader = { ...spot(butlerS + 13, -15.5, 1.3, 'lawn'), heading: -2.6, look: look({ h: 1.68, skin: '#f3d6c1', hair: '#d6c09a', style: 1, top: '#9aae8c', legs: '#4a4f55', shoes: '#8a3f35' }), lift: 0 };
+  const reader = { ...spot(butlerS + 13, -15.5, 1.3, 'lawn'), heading: -2.6, look: look(NO_HANDS, { h: 1.68, skin: '#f6dcc8', hair: '#cdb383', hairStyle: 'long', beard: false, top: 'sweater', topColor: '#9aae8c', bottom: 'trousers', bottomColor: '#3a3d40', shoes: '#a07850', headphones: false }), lift: 0 };
   const thrower0 = spot(butlerS + 21, -25, 0.8, 'lawn');
   const thrower1 = spot(butlerS + 32, -19.5, 0.8, 'lawn');
   const players = [
-    { ...thrower0, heading: headingTo(thrower0.s, thrower0.o, thrower1.s, thrower1.o), seed: 1.1, look: look({ h: 1.76, skin: '#c8916c', hair: '#2a2320', style: 3, hat: '#8fc0e0', top: '#e9dfc8', legs: '#3a3532', shins: '#c8916c', shoes: '#f1e9d6' }), yaw: 0, sh: new THREE.Matrix4() },
-    { ...thrower1, heading: headingTo(thrower1.s, thrower1.o, thrower0.s, thrower0.o), seed: 3.3, look: look({ h: 1.69, skin: '#efc9ab', hair: '#5c3a2b', style: 2, top: '#7d3f45', legs: '#5b7391', shoes: '#f1e9d6' }), yaw: 0, sh: new THREE.Matrix4() },
+    { ...thrower0, heading: headingTo(thrower0.s, thrower0.o, thrower1.s, thrower1.o), seed: 1.1, look: look(NO_HANDS, { h: 1.76, skin: '#b8805b', hair: '#2a2320', hairStyle: 'beanie', accent: '#8fc0e0', top: 'sweatshirt', topColor: '#e9dfc8', bottom: 'shorts', bottomColor: '#3a3d40', shoes: '#efe9dc', scarf: false }), yaw: 0, hand: new THREE.Matrix4() },
+    { ...thrower1, heading: headingTo(thrower1.s, thrower1.o, thrower0.s, thrower0.o), seed: 3.3, look: look(NO_HANDS, { h: 1.69, skin: '#efc9ab', hair: '#4b3427', hairStyle: 'ponytail', beard: false, accent: '#d9714f', top: 'hoodie', topColor: '#6c4a5a', bottom: 'jeans', bottomColor: '#5b7391', shoes: '#efe9dc', scarf: false }), yaw: 0, hand: new THREE.Matrix4() },
   ];
   const throwDS = wrapDelta(thrower1.s - thrower0.s), throwDO = thrower1.o - thrower0.o, throwLen = Math.hypot(throwDS, throwDO) || 1;
 
   /* ── A kid on Low's steps ───────────────────────────────────────── */
 
-  const kid = { root: new THREE.Matrix4(), s: lowS, o: 14, heading: -Math.PI / 2, wave: 0, yaw: 0, look: look({ h: 1.12, head: 1.3, skin: '#e6b994', hair: '#4b3427', style: 0, top: '#c9a24e', legs: '#34445e', shoes: '#b5483c' }) };
+  const kid = { root: new THREE.Matrix4(), s: lowS, o: 14, heading: -Math.PI / 2, wave: 0, yaw: 0, look: look({ hands: false }, { h: 1.12, head: 1.3, build: 1, skin: '#e2b38e', hair: '#4b3427', hairStyle: 'crop', beard: false, top: 'hoodie', topColor: '#c9a24e', bottom: 'jeans', bottomColor: '#34445e', shoes: '#b5483c', backpack: true, tote: false, bag: '#8fc0e0', glasses: false, scarf: false, headphones: false }) };
   if (low) {
     const kL = low.scale ?? 1, step = 1, x = 4;
     const z = (LOW_FLIGHT.z0 + (step + 0.5) * LOW_FLIGHT.run) * kL;
@@ -376,15 +327,15 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     return { ...t, keep: roadKeepOuts(placed, t) };
   };
   const riders = [
-    { track: lanes('broadway', 4.7), speed: 4.6, phase: 40, color: col(C.bikes[0]), shift: 0, yaw: 0, look: look({ h: 1.76, skin: '#c8916c', hair: '#2a2320', style: 3, hat: '#c9a24e', top: '#34445e', legs: '#2f3a4c', shoes: '#f1e9d6' }) },
-    { track: lanes('morningside', 4.7), speed: 4.0, phase: 260, color: col(C.bikes[1]), shift: 0, yaw: 0, look: look({ h: 1.7, skin: '#f3d6c1', hair: '#b98d5b', style: 1, top: '#8fc0e0', legs: '#4a4f55', shoes: '#3a3836' }) },
+    { track: lanes('broadway', 4.7), speed: 4.6, phase: 40, color: col(C.bikes[0]), shift: 0, yaw: 0, grip: { arm: 0.9, out: 0, elbow: 0.5 }, look: look({ hands: false }, { h: 1.76, skin: '#b8805b', hair: '#2a2320', hairStyle: 'beanie', accent: '#c9a24e', top: 'hoodie', topColor: '#34445e', bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#efe9dc', tote: false }) },
+    { track: lanes('morningside', 4.7), speed: 4.0, phase: 260, color: col(C.bikes[1]), shift: 0, yaw: 0, grip: { arm: 0.9, out: 0, elbow: 0.5 }, look: look({ hands: false }, { h: 1.7, skin: '#f6dcc8', hair: '#a8885e', hairStyle: 'long', beard: false, top: 'sweatshirt', topColor: '#8fc0e0', bottom: 'jeans', bottomColor: '#4c607a', shoes: '#2e2c2b', tote: false }) },
   ].slice(0, small ? 1 : 2);
 
   const rv = zone('riverside');
   const jogTrack: Track = { a: rv.from + 12, b: rv.to - 12, lane: 2.6 };
-  const jogger = { speed: 3.0, phase: 60, lift: 0.6, shift: 0, yaw: 0, look: look({ h: 1.74, skin: '#a46c4b', hair: '#1d1a19', style: 3, hat: '#b8674f', top: '#b8674f', legs: '#34445e', shins: '#a46c4b', shoes: '#f1e9d6' }) };
+  const jogger = { speed: 3.0, phase: 60, lift: 0.6, shift: 0, yaw: 0, look: look(NO_HANDS, { h: 1.74, skin: '#9a6545', hair: '#1d1a19', hairStyle: 'beanie', beard: false, accent: '#e9dfc8', top: 'sweater', topColor: '#b8674f', stripe: false, bottom: 'shorts', bottomColor: '#34445e', shoes: '#efe9dc', headphones: true, scarf: false, glasses: false }) };
   const walkRoute: Route = { s0: rv.from + 18, s1: rv.to - 22, o: -3.5, speed: 1.1, pause: 4, phase: 0 };
-  const walker = { shift: 0, yaw: 0, look: look({ h: 1.84, skin: '#efc9ab', hair: '#8e8c86', style: 0, top: '#6e5b45', legs: '#2f3a4c', shoes: '#3a3836' }) };
+  const walker = { shift: 0, yaw: 0, look: look({ hands: false, back: false }, { h: 1.84, skin: '#efc9ab', hair: '#8e8c86', hairStyle: 'crop', beard: true, top: 'coat', topColor: '#6e5b45', bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#2e2c2b', scarf: true, accent: '#b5563f', headphones: false }) };
   const dog: Mover & { k: number } = { s: 0, o: 0, heading: 0, distance: 0, k: 0 };
   const DOG = 1.5; // a big dog: life.ts's dog, half as big again
 
@@ -538,7 +489,10 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const ik = { hip: 0, knee: 0 }, foot = { forward: 0, down: 0 }, wv = { raise: 0, waggle: 0 }, lead = { s: 0, o: 0 };
   const lf: Leaf = { ds: 0, dO: 0, h: 0, yaw: 0, rx: 0, rz: 0, scale: 0, landed: false };
   const pf: Puff = { rise: 0, drift: 0, side: 0, size: 0 };
-  const root = new THREE.Matrix4(), aux = new THREE.Matrix4(), aux2 = new THREE.Matrix4(), caseM = new THREE.Matrix4(), tosserSh = new THREE.Matrix4();
+  const root = new THREE.Matrix4(), aux = new THREE.Matrix4(), aux2 = new THREE.Matrix4(), caseM = new THREE.Matrix4(), tosserHand = new THREE.Matrix4();
+  // Arm solutions, each warm-started from its own last frame.
+  const keyL = { arm: 0.4, out: 0, elbow: 1.6 }, keyR = { arm: 0.4, out: 0, elbow: 1.2 }, bar = { y: 0, z: 0 }, key = new THREE.Vector3(), saxM = new THREE.Matrix4(), I = new THREE.Matrix4();
+  const SAX_TURN = 0.45, BAR_TURN = 0.1;
   const coinFrom = new THREE.Vector3(), coinTo = new THREE.Vector3(), coinUp = new THREE.Vector3(), coinAt = new THREE.Vector3();
   const collar = new THREE.Vector3(), leadMid = new THREE.Vector3(), leadDir = new THREE.Vector3(), leadQ = new THREE.Quaternion(), leadS = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   const dogScale = new THREE.Vector3(DOG, DOG, DOG);
@@ -554,15 +508,15 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     columbia: col(C.columbia), cream: col(C.cream),
   };
 
+  /** Standing about: weight on one leg, then the other (person.ts), and the idle mood for the head. */
   function standing(time: number, seed: number) {
     idle(time, seed, mood);
-    pose.hipL = 0.03 * Math.sin(time * 0.5 + seed);
-    pose.hipR = -pose.hipL;
-    pose.kneeL = pose.kneeR = 0.04;
-    pose.armL = 0.06 + 0.04 * Math.sin(time * 0.8 + seed);
-    pose.armR = 0.08 + 0.03 * Math.sin(time * 0.7 + seed * 2);
-    pose.bob = 0;
-    pose.sway = mood.sway;
+    stance(time, seed, pose);
+  }
+  /** Sitting or lying: nothing turns or shifts unless the scene says so. */
+  function still() {
+    pose.twist = pose.shift = 0;
+    pose.elbowL = pose.elbowR = 0.2;
   }
 
   function draw(time: number, dt: number, all: boolean) {
@@ -570,28 +524,34 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
 
     // ── The busker: sway, dip, lean back on the long note; the horn, the case, the coins.
     busk(time, bk);
-    pose.kneeL = pose.kneeR = bk.knee;
-    pose.hipL = pose.hipR = bk.knee * 0.5;
-    pose.armL = 0.72 + 0.25 * bk.tilt;
-    pose.armR = 0.5 + 0.25 * bk.tilt;
-    pose.bob = bk.bob;
-    pose.sway = bk.sway;
-    body.lean = bk.lean;
-    body.headPitch = 0.12 - 0.4 * bk.tilt;
-    body.headYaw = 0.4 * look2(busker.s, busker.o, busker.heading, 6, 0.6);
-    body.headRoll = 0;
-    body.outL = -0.5;
-    body.outR = -0.42;
-    rootAt(busker.s, busker.o, busker.heading, 0, root);
-    person(buskerLook, root, pose, body);
     {
-      const H = buskerLook.h;
-      joint(J.b, 0.03, 0.3 * H, 0.15, 0.3 + bk.tilt, 0, 0.2, aux);
+      const H = buskerLook.h, k = buskerLook.a.build;
+      still();
+      pose.kneeL = pose.kneeR = bk.knee;
+      pose.hipL = pose.hipR = bk.knee * 0.5;
+      pose.bob = bk.bob;
+      pose.sway = bk.sway;
+      rest(body);
+      body.lean = bk.lean;
+      body.headPitch = 0.12 - 0.4 * bk.tilt;
+      body.headYaw = 0.4 * look2(busker.s, busker.o, busker.heading, 6, 0.6);
+      // Hands on the keys, wherever the horn is: the left high on it, the right low.
+      joint(I, 0.03, 0.26 * H, 0.15, 0.3 + bk.tilt, 0, 0.2, saxM);
+      key.set(0.03, -0.12, 0.06).applyMatrix4(saxM);
+      armTo(H, k, 1, key.x, key.y, key.z, keyL, SAX_TURN);
+      (pose.armL = keyL.arm), (body.outL = keyL.out), (pose.elbowL = keyL.elbow);
+      key.set(-0.03, -0.36, 0.07).applyMatrix4(saxM);
+      armTo(H, k, -1, key.x, key.y, key.z, keyR, SAX_TURN);
+      (pose.armR = keyR.arm), (body.outR = keyR.out), (pose.elbowR = keyR.elbow);
+      body.turnL = body.turnR = SAX_TURN;
+      rootAt(busker.s, busker.o, busker.heading, 0, root);
+      rig.draw(buskerLook, root, pose, body);
+      aux.multiplyMatrices(rig.chest, saxM);
       part(CYLINDER, K.brass, aux, 0, 0.05, -0.04, 0.026, 0.13, 0.026, -0.9);
       part(CYLINDER, K.brass, aux, 0, -0.26, 0, 0.075, 0.55, 0.075);
       part(SPHERE, K.brass, aux, 0, -0.54, 0.05, 0.12, 0.1, 0.15);
       part(CYLINDER, K.brass, aux, 0, -0.44, 0.13, 0.1, 0.24, 0.1, 0.25);
-      part(CONE, K.brass, aux, 0, -0.28, 0.18, 0.21, 0.12, 0.21, Math.PI + 0.25);
+      part(TAPER, K.brass, aux, 0, -0.28, 0.18, 0.21, 0.12, 0.21, Math.PI + 0.25);
       for (let i = 0; i < 3; i++) part(SPHERE, K.brassDark, aux, 0, -0.1 - i * 0.12, 0.04, 0.035, 0.035, 0.035);
     }
     joint(root, 0.15, 0, 0.85, 0, 0.25, 0, caseM);
@@ -611,24 +571,28 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       rest(body);
       body.headPitch = 0.04 + nodBeat(time, c.seed) + mood.nod * 0.3;
       body.headYaw = c.yaw;
+      act.phone = act.read = act.lead = 0;
+      act.sip = beat(time, c.seed, 10, 0.2);
+      holdArms(c.look.a, pose, body, act);
       if (c === tosser) {
         pose.armR = 0.1 + tz.arm * 0.9;
+        pose.elbowR = 0.25 - 0.1 * Math.max(0, tz.arm);
         body.outR = -0.08;
         body.lean = 0.02 + 0.06 * Math.max(0, tz.arm);
       }
       rootAt(c.s, c.o, c.heading, 0, root);
-      person(c.look, root, pose, body);
+      rig.draw(c.look, root, pose, body);
       if (c === tosser) {
-        if (tz.phase === TOSS_FLY && lastToss !== TOSS_FLY) coinFrom.copy(handR);
+        if (tz.phase === TOSS_FLY && lastToss !== TOSS_FLY) coinFrom.copy(rig.hand[1]);
         lastToss = tz.phase;
-        if (tz.phase === TOSS_HAND) coinFrom.copy(handR);
-        tosserSh.copy(shR);
+        if (tz.phase === TOSS_HAND) coinFrom.copy(rig.hand[1]);
+        tosserHand.copy(rig.handMat[1]);
       }
     }
     if (tosser) {
       coinTo.set(0.12, 0.112, 0.05).applyMatrix4(caseM);
       coinUp.setFromMatrixColumn(caseM, 1);
-      if (tz.phase === TOSS_HAND) part(CYLINDER, K.coin, tosserSh, 0, -0.31 * tosser.look.h - 0.03, 0.03, 0.035, 0.006, 0.035, Math.PI / 2);
+      if (tz.phase === TOSS_HAND) part(CYLINDER, K.coin, tosserHand, 0, -0.03 * tosser.look.h, 0.025 * tosser.look.h, 0.035, 0.006, 0.035, Math.PI / 2);
       else {
         coinAt.lerpVectors(coinFrom, coinTo, tz.u).addScaledVector(coinUp, arc(tz.u, TOSS.peak));
         aux.copy(caseM).setPosition(coinAt);
@@ -648,6 +612,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     for (let i = 0; i < picnic.length; i++) {
       const p = picnic[i], L = p.look, H = L.h;
       idle(time, p.seed, mood);
+      still();
       const hipH = 0.13;
       legIK(0.245 * H, 0.225 * H, p.knees ? 0.42 : 0.74, hipH - 0.03, ik);
       pose.hipL = ik.hip + 0.03 * Math.sin(time * 0.4 + p.seed);
@@ -662,20 +627,28 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       body.headPitch = 0.08 + mood.nod - 0.1 * mood.talk;
       body.headYaw = p.yawNow + 0.1 * Math.sin(time * 0.3 + p.seed);
       body.headRoll = 0;
+      body.sip = body.read = 0;
       if (p.knees) {
+        // Arms round her knees; one comes off them to talk.
         body.lean = 0.18;
-        pose.armL = 0.95;
-        pose.armR = 0.9 + 0.5 * mood.talk * (0.5 + 0.5 * Math.sin(time * 2.2 + p.seed));
+        pose.armL = 0.85;
+        pose.elbowL = 0.75;
+        pose.armR = 0.8;
+        pose.elbowR = 0.7;
         body.outL = -0.4;
-        body.outR = -0.35 + 0.2 * mood.talk;
+        body.outR = -0.35;
+        gesture(time, p.seed, mood.talk, -1, pose, body);
       } else {
+        // Leaning back on straight arms; a hand talks.
         body.lean = -0.28;
         pose.armL = pose.armR = -0.45;
+        pose.elbowL = pose.elbowR = 0.05;
         body.outL = body.outR = 0.12;
         pose.armR += 0.9 * mood.talk * (0.5 + 0.5 * Math.sin(time * 2.4 + p.seed));
+        pose.elbowR += 0.9 * mood.talk;
       }
       joint(root, p.x, 0.02, p.z, 0, p.yaw, 0, aux);
-      person(L, aux, pose, body);
+      rig.draw(L, aux, pose, body);
     }
 
     // ── The reader, lying on her front, kicking her feet; she looks up as the lion passes.
@@ -688,15 +661,18 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       pose.hipL = pose.hipR = 0;
       pose.kneeL = 1.25 + 0.45 * Math.sin(time * 1.6) * (1 - reader.lift);
       pose.kneeR = 1.25 + 0.45 * Math.sin(time * 1.6 + Math.PI) * (1 - reader.lift);
-      pose.armL = pose.armR = 2.3;
+      still();
+      pose.armL = pose.armR = 1.95; // propped on her elbows, forearms on the grass
+      pose.elbowL = pose.elbowR = 1.0;
       pose.bob = 0; // feet at the root: the body lies along it
       pose.sway = 0;
+      body.sip = body.read = 0;
       body.lean = -0.35;
       body.headPitch = -0.45 - 0.5 * reader.lift + 0.04 * Math.sin(time * 0.5);
       body.headYaw = 0;
       body.headRoll = 0.8 * near;
       body.outL = body.outR = -0.25;
-      person(L, aux, pose, body);
+      rig.draw(L, aux, pose, body);
       part(BOX, K.book, aux, 0, 1.08 * H, 0.085, 0.24, 0.17, 0.02, -0.25);
       part(BOX, K.page, aux, 0, 1.08 * H, 0.072, 0.22, 0.15, 0.012, -0.25);
     }
@@ -711,6 +687,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       pose.hipL = pose.hipR = 0.05 + 0.05 * reach;
       pose.sway = mood.sway + 0.12 * reach;
       pose.armR = 0.15 + 0.9 * Math.abs(a) + 1.45 * reach;
+      pose.elbowR = 0.2 + 0.5 * Math.max(0, -a) + 0.2 * reach;
       rest(body);
       body.outR = 0.05 + 0.9 * a + 0.3 * reach;
       body.lean = 0.04 + 0.1 * reach + 0.08 * Math.abs(a);
@@ -718,8 +695,8 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       body.headYaw = p.yaw;
       body.headPitch = -0.15 * reach;
       rootAt(p.s, p.o, p.heading, 0, root);
-      person(p.look, root, pose, body);
-      p.sh.copy(shR);
+      rig.draw(p.look, root, pose, body);
+      p.hand.copy(rig.handMat[1]);
     }
     if (fz.flying) {
       const s = players[0].s + throwDS * fz.along + (throwDO / throwLen) * fz.side;
@@ -728,7 +705,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       part(CYLINDER, K.disc, aux, 0, 0, 0, 0.27, 0.025, 0.27, fz.bank, time * 18, 0);
     } else {
       const holder = players[1 - fz.from];
-      part(CYLINDER, K.disc, holder.sh, 0, -0.31 * holder.look.h - 0.02, 0.07, 0.27, 0.025, 0.27, Math.PI / 2);
+      part(CYLINDER, K.disc, holder.hand, 0, -0.025 * holder.look.h, 0.07, 0.27, 0.025, 0.27, Math.PI / 2);
     }
 
     // ── The kid on the steps: waves when the lion comes near.
@@ -740,11 +717,12 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       standing(time, 6.1);
       pose.bob = 0.03 * kid.wave * Math.abs(Math.sin(time * 6));
       pose.armR = 0.25;
+      pose.elbowR = 0.2 + 0.5 * kid.wave + 0.4 * wv.waggle;
       rest(body);
       body.outR = wv.raise + wv.waggle;
       body.headYaw = kid.yaw;
       body.headPitch = -0.1;
-      if (low) person(kid.look, kid.root, pose, body);
+      if (low) rig.draw(kid.look, kid.root, pose, body);
     }
 
     // ── Cyclists: legs on the pedals, wheels turning, a swerve round the lion.
@@ -762,17 +740,24 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
         if (side > 0) (pose.hipL = ik.hip), (pose.kneeL = ik.knee);
         else (pose.hipR = ik.hip), (pose.kneeR = ik.knee);
       }
-      pose.armL = pose.armR = 1.33;
+      // Hands on the grips, elbows soft.
+      toChest(H, 0.55, 0, 0.99, 0.56, bar);
+      armTo(H, L.a.build, 1, 0.22, bar.y, bar.z, r.grip, BAR_TURN);
+      pose.armL = pose.armR = r.grip.arm;
+      pose.elbowL = pose.elbowR = r.grip.elbow;
       pose.bob = 0;
       pose.sway = 0.03 * Math.sin(crank);
+      pose.twist = 0.04 * Math.sin(crank);
+      pose.shift = 0;
       r.yaw = approach(r.yaw, look2(s, o, tp0.heading, 8, 0.8), 4, dt);
+      rest(body);
       body.lean = 0.55;
       body.headPitch = -0.45;
       body.headYaw = r.yaw;
-      body.headRoll = 0;
-      body.outL = body.outR = -0.12;
+      body.outL = body.outR = r.grip.out;
+      body.turnL = body.turnR = BAR_TURN;
       rootAt(s, o, tp0.heading, 0, root);
-      person(L, root, pose, body);
+      rig.draw(L, root, pose, body);
       const bb = 0.5 * H - 0.59 * (H / 1.75), bz = 0.16 * (H / 1.75);
       for (let w = 0; w < 2; w++) {
         const z = w ? 0.63 : -0.43;
@@ -806,13 +791,13 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       const o = o0 + jogger.shift;
       run((u / runStride(H)) * TAU, 1, pose);
       jogger.yaw = approach(jogger.yaw, look2(tp0.s, o, tp0.heading, 7, 0.9), 5, dt);
+      rest(body);
       body.lean = 0.16;
       body.headPitch = -0.08;
       body.headYaw = jogger.yaw;
-      body.headRoll = 0;
       body.outL = body.outR = -0.18;
       rootAt(tp0.s, o, tp0.heading, 0, root);
-      person(L, root, pose, body);
+      rig.draw(L, root, pose, body);
     }
 
     // ── The big dog and its person; the dog lunges at the pigeons that land ahead.
@@ -824,17 +809,19 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       const lunge = lungeCurve(flush.lunge);
       const leadSide = Math.cos(st.heading) > 0 ? -1 : 1; // the river side: +o
       gait((st.distance / strideLength(L.h)) * TAU, st.k, pose);
-      if (leadSide > 0) pose.armL = 0.32 + 0.75 * lunge;
-      else pose.armR = 0.32 + 0.75 * lunge;
+      rest(body);
+      act.phone = act.sip = act.read = 0;
+      act.lead = leadSide;
+      holdArms(L.a, pose, body, act);
+      if (leadSide > 0) (pose.armL += 0.75 * lunge), (pose.elbowL *= 1 - lunge);
+      else (pose.armR += 0.75 * lunge), (pose.elbowR *= 1 - lunge);
       walker.yaw = approach(walker.yaw, look2(st.s, o, st.heading), 5, dt);
       body.lean = 0.05 * st.k - 0.22 * lunge;
       body.headPitch = 0.04;
       body.headYaw = walker.yaw;
-      body.headRoll = 0;
-      body.outL = body.outR = 0;
       rootAt(st.s, o, st.heading, 0, root);
-      person(L, root, pose, body);
-      const hand = leadSide > 0 ? handL : handR;
+      rig.draw(L, root, pose, body);
+      const hand = rig.hand[leadSide > 0 ? 0 : 1];
       // Trot a little ahead on the river side; on a lunge, dash for the pigeons as far as the lead allows.
       let ts0 = st.s + Math.cos(st.heading) * (1.25 + (1 - st.k) * 0.4 * Math.sin(time * 0.6)), to0 = o + 0.7 + 0.12 * Math.sin(time * 0.9);
       if (lunge > 0) {
@@ -982,7 +969,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     new THREE.CapsuleGeometry(0.5, 3, 4, segs), // diameter 1, length 4: part() scales y by length / 4
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.CylinderGeometry(0.5, 0.5, 1, segs),
-    new THREE.ConeGeometry(0.5, 1, segs),
+    taperGeometry(THREE, segs), // clothes, hats, cups; the saxophone's bell
     new THREE.SphereGeometry(0.5, 12, 8), // steam: faceted puffs
   ];
   meshes = geometries.map((g, shape) => {

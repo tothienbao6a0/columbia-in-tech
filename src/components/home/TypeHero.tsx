@@ -11,6 +11,11 @@
  * first paint is already the intro's first frame. Without scripts, a CSS
  * failsafe clears the ground; with reduced motion there is no intro at all.
  * Any key or click skips it.
+ *
+ * Below the line sits the orb: a round window onto the hero's world, seen
+ * from orbit. Clicking it dives in (Walk.tsx and walk/stage.ts run that,
+ * setting data-stage and --hero-text here); the line steps aside while you
+ * play and comes back when you leave.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
@@ -32,6 +37,7 @@ import {
   type WordStart,
 } from '@/lib/intro';
 import { cn } from '@/lib/utils';
+import { heroGame } from '@/data/site';
 import styles from './TypeHero.module.css';
 
 const PIVOT = 'converge';
@@ -212,6 +218,14 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
           {joinLabel}
         </Link>
       </div>
+      {/* The way in: a round window onto the planet (drawn by Walk underneath), opened by a click. */}
+      <button type="button" data-orb className={styles.orb} aria-label={heroGame.enter}>
+        <span className={styles.play} aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22">
+            <path d="M8.5 5.6v12.8a1 1 0 0 0 1.53.85l10.1-6.4a1 1 0 0 0 0-1.7l-10.1-6.4A1 1 0 0 0 8.5 5.6z" fill="currentColor" />
+          </svg>
+        </span>
+      </button>
       <div ref={groundRef} className={styles.ground} aria-hidden="true">
         <div ref={stackRef} className={styles.stack}>
           {rows.map((r) => (

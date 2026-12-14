@@ -31,8 +31,9 @@
  * checked without a GPU (ground.test.ts).
  */
 import type * as THREE_NS from 'three';
+import { CAP, GREEN, PARK_EDGE, PITCH, POLE, capSurfaceAt, columnWidth, rowPhase } from './fabric';
 import { NOISE } from './sky';
-import { LOOP, ZONES, wrap, zoneAt, type Zone } from './world';
+import { LOOP, R as RADIUS, ZONES, wrap, zoneAt, type Zone } from './world';
 
 type Three = typeof THREE_NS;
 
@@ -334,10 +335,14 @@ export type Surface =
   | 'promenade'
   | 'gravel'
   | 'wall'
-  | 'water';
+  | 'water'
+  | 'yard';
 
 /** What the ground is at (s, offset), to the band the shader draws. */
 export function surfaceAt(s: number, offset: number): Surface {
+  // Beyond the margin, the city's grid (fabric.ts) covers both caps, the Hudson's far bank included.
+  const cap = capSurfaceAt(s, offset);
+  if (cap) return cap;
   const o = Math.abs(offset);
   switch (zoneKind(s)) {
     case 'campus': {
@@ -430,6 +435,11 @@ const int BND_HI[NBD] = int[NBD](${bounds.map((b) => KIND_ID[b.above]).join(', '
 const int NBED = ${BEDS.length};
 const vec2 BED_C[NBED] = ${vecs(BEDS.map((b) => [b.s, b.offset]))};
 const vec2 BED_H[NBED] = ${vecs(BEDS.map((b) => [b.hs, b.ho]))};
+const int CAP_ROWS = ${CAP.rows};
+const float CAP_COLW[CAP_ROWS] = ${arr(Array.from({ length: CAP.rows }, (_, k) => columnWidth(k)))};
+const float CAP_PHASE[${2 * CAP.rows}] = ${arr([1, -1].flatMap((side) => Array.from({ length: CAP.rows }, (_, k) => rowPhase(side as 1 | -1, k))))};
+const int NGREEN = ${GREEN.length};
+const vec3 CAP_GREEN[NGREEN] = vec3[NGREEN](${GREEN.map((g) => `vec3(${f(g.side > 0 ? 0 : 1)}, ${f(g.row)}, ${f(g.col)})`).join(', ')});
 
 // The pixel's footprint on the ground: metres of (s, offset) per screen pixel in x and y.
 vec2 gJx, gJy;
@@ -787,6 +797,69 @@ vec3 river(float s, float off) {
   return mix(col, c_ink, ${f(INK.alpha)} * kerbInk_river(off));
 }
 
+// ── The city on the caps (fabric.ts) ──
+/**
+ * The cap's grid: d = metres in from the nearest kerb line (negative on
+ * asphalt), as capCell() in fabric.ts. The perimeter runs from ring street 0
+ * out to the cap's granite edge at |offset| = CAP.from; past it, \`base\` (the
+ * loop's own ground) shows.
+ */
+vec3 capCol(float s, float off, vec3 base) {
+  float a = abs(off);
+  float si = off > 0.0 ? 0.0 : 1.0;
+  float d, wd = gWO;
+  int zone = 0; // 0 perimeter, 1 ring street, 2 block, 3 polar park
+  bool green = false;
+  float rel = a - ${f(CAP.from + CAP.sidewalk)};
+  if (rel < 0.0) d = -rel;
+  else if (a >= ${f(PARK_EDGE)}) { zone = 3; d = a - ${f(PARK_EDGE)}; }
+  else {
+    float k = floor(rel / ${f(PITCH)});
+    float t = rel - k * ${f(PITCH)};
+    if (t < ${f(CAP.street)}) { zone = 1; d = -min(t, ${f(CAP.street)} - t); }
+    else {
+      zone = 2;
+      int ki = min(int(k), CAP_ROWS - 1);
+      float cw = CAP_COLW[ki];
+      float u = mod(s - CAP_PHASE[ki + (si > 0.5 ? CAP_ROWS : 0)], L);
+      float c = min(floor(u / cw), floor(L / cw + 0.5) - 1.0);
+      float uc = u - c * cw;
+      float e = min(uc, cw - uc) * cos(a / ${f(RADIUS)}) - ${f(CAP.street / 2)};
+      float dr = min(t - ${f(CAP.street)}, ${f(PITCH)} - t);
+      d = min(dr, e);
+      if (e < dr) wd = gWS;
+      for (int i = 0; i < NGREEN; i++) if (CAP_GREEN[i] == vec3(si, k, c)) green = true;
+    }
+  }
+  // Asphalt, kerb, sidewalk flags.
+  vec3 col = mix(c_asphalt, c_asphalt * 1.08, over(nA - 0.6, wA) * 0.8);
+  col *= 1.0 - 0.14 * over(d + 0.3, wd); // the gutter darkens at the kerb's foot
+  col = mix(col, c_kerb, over(d, wd));
+  col = mix(col, c_sidewalk * (0.97 + 0.06 * nB), over(d - ${f(CAP.kerb)}, wd));
+  float ink = max(inkLine(d, wd, ${f(CAP.kerb)}), inkLine(d - ${f(CAP.kerb)}, wd, ${f(CAP.kerb)}));
+  if (zone == 0) {
+    // The cap's granite edge (a quay along the Hudson), and the loop's ground beyond it.
+    col = mix(col, c_kerb, over(d - ${f(CAP.sidewalk - CAP.edge)}, wd));
+    col = mix(col, base, over(d - ${f(CAP.sidewalk)}, wd));
+    ink = max(ink, max(inkLine(d - ${f(CAP.sidewalk - CAP.edge)}, wd, ${f(CAP.edge)}), inkLine(d - ${f(CAP.sidewalk)}, wd, ${f(CAP.edge)})));
+  } else if (zone >= 2) {
+    // Rear yards inside a block; lawn in the parks, the churchyards and round the poles.
+    vec3 lawn = mix(c_lawn, c_lawnDeep, over(nA - 0.55, wA) * 0.6);
+    vec3 yard = mix(c_lawnDeep, c_joint, 0.45) * (0.95 + 0.1 * nB);
+    bool planted = zone == 3 || green;
+    vec3 inner = planted ? lawn : yard;
+    if (zone == 3) {
+      float rho = ${f(POLE)} - a;
+      float paved = max(over(rho - ${f(CAP.path[0])}, gWO) * over(${f(CAP.path[1])} - rho, gWO), over(${f(CAP.plaza)} - rho, gWO));
+      inner = mix(inner, c_paving * (0.98 + 0.04 * nB), paved);
+      ink = max(ink, max(max(inkLine(rho - ${f(CAP.path[0])}, gWO, ${f(CAP.path[1] - CAP.path[0])}), inkLine(rho - ${f(CAP.path[1])}, gWO, ${f(CAP.path[1] - CAP.path[0])})), inkLine(rho - ${f(CAP.plaza)}, gWO, 1.0)));
+    }
+    col = mix(col, inner, over(d - ${f(CAP.sidewalk)}, wd));
+    if (planted) ink = max(ink, inkLine(d - ${f(CAP.sidewalk)}, wd, 1.0));
+  }
+  return mix(col, c_ink, ${f(INK.alpha)} * ink);
+}
+
 vec3 surface(int kind, float s, float sC, float off) {
   if (kind == 0) return campus(sC, off);
   if (kind == 1) return street(s, off);
@@ -821,6 +894,7 @@ vec3 surface(int kind, float s, float sC, float off) {
     if (d < -0.5 * L) d += L;
     if (abs(d) < gWS + 0.01) col = mix(surface(BND_LO[i], s, sC, off), surface(BND_HI[i], s, sC, off), over(d, gWS));
   }
+  if (abs(off) > ${f(CAP.from - 1)}) col = capCol(s, off, col);
   col *= 0.98 + 0.04 * nA;
   diffuseColor.rgb = col;
 }`;

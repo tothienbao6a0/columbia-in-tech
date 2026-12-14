@@ -250,12 +250,9 @@ export const about = {
 
 /** The hero's little game: a lion carries alumni letters home to Columbia. */
 export const heroGame = {
-  invite: 'WASD or arrow keys to steer. Bring every letter home to Columbia.',
-  inviteTouch: 'Hold and drag to steer. Bring every letter home.',
-  progress: (done: number, total: number) => `${done} of ${total} letters home`,
-  carrying: (city: string) => `Carrying a letter from ${city}`,
-  finished: 'Every city connected.',
   sound: 'Sound on/off',
+  enter: 'Walk Morningside',
+  leave: 'Back to the page (Esc)',
 };
 
 export type City = { name: string; lat: number; lon: number; anchor?: boolean };

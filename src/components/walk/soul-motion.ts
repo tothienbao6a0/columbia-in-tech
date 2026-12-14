@@ -262,8 +262,9 @@ export const runStride = (height: number) => 2.3 * (height / 1.75);
 
 /**
  * The run cycle at phase φ and effort k: a long leg swing, knees folding
- * high on the way through, both legs a little bent, arms pumping, and a
- * bounce: the body is highest between footfalls.
+ * high on the way through, both legs a little bent, arms pumping with the
+ * elbows bent, hips turning against the shoulders, and a bounce: the body
+ * is highest between footfalls.
  */
 export function run(phase: number, k: number, out: Pose): Pose {
   const sn = Math.sin(phase), cs = Math.cos(phase);
@@ -273,8 +274,12 @@ export function run(phase: number, k: number, out: Pose): Pose {
   out.kneeR = 1.35 * k * Math.max(0, -cs) ** 1.2 + 0.28 * k;
   out.armL = -0.7 * k * sn + 0.35 * k;
   out.armR = 0.7 * k * sn + 0.35 * k;
+  out.elbowL = k * (1.45 + 0.2 * Math.max(0, -sn));
+  out.elbowR = k * (1.45 + 0.2 * Math.max(0, sn));
   out.bob = 0.075 * k * Math.abs(sn) - 0.04 * k;
-  out.sway = 0.03 * k * sn;
+  out.sway = -0.04 * k * cs;
+  out.twist = -0.16 * k * sn;
+  out.shift = -0.01 * k * cs;
   return out;
 }
 

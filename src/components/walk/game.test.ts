@@ -15,6 +15,25 @@ const letters = [latLonToVec3(37.77, -122.42), latLonToVec3(42.36, -71.06)];
 const north = latLonToVec3(90, 0);
 const still = { forward: 0, turn: 0 };
 
+describe('sprint', () => {
+  const run = (input: { forward: number; turn: number; sprint?: boolean }) => {
+    const s = createGame(latLonToVec3(0, 0), latLonToVec3(0, 90), 1);
+    s.idleFor = 0; // the player has the lion: no autopilot
+    const start = s.pos;
+    for (let i = 0; i < 120; i++) stepGame(s, input, 1 / 60, [], hub);
+    return arc(start, s.pos);
+  };
+  it('runs faster with Shift held, by the sprint factor', () => {
+    const walk = run({ forward: 1, turn: 0 }), sprint = run({ forward: 1, turn: 0, sprint: true });
+    expect(sprint / walk).toBeGreaterThan(RULES.sprint * 0.9);
+    expect(sprint / walk).toBeLessThan(RULES.sprint * 1.05);
+  });
+  it('does not sprint backwards or standing still', () => {
+    expect(run({ forward: -1, turn: 0, sprint: true })).toBeCloseTo(run({ forward: -1, turn: 0 }), 9);
+    expect(run({ forward: 0, turn: 0, sprint: true })).toBe(0);
+  });
+});
+
 describe('letters game', () => {
   it('walks along the surface at the walking speed, staying on the sphere', () => {
     const s = createGame(latLonToVec3(0, 0), north, 2);

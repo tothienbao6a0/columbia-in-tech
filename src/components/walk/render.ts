@@ -96,7 +96,9 @@ export function geometryFor(THREE: Three, shape: Shape): THREE_NS.BufferGeometry
     case 'cone':
       return new THREE.ConeGeometry(0.5, 1, 20).translate(0, 0.5, 0);
     case 'sphere':
-      return new THREE.SphereGeometry(0.5, 24, 15).translate(0, 0.5, 0); // canopies: 18×12 faceted; 28×18 dropped frames
+      // 3,900 spheres (crowns, heads, lamps, the city's trees): at 24×15 they were 2.6 M triangles a pass and
+      // the frame went from 8 ms to 34. Crowns shade as one mass now (aBend), so 16×10 no longer shows facets.
+      return new THREE.SphereGeometry(0.5, 16, 10).translate(0, 0.5, 0);
     case 'dome':
       return new THREE.SphereGeometry(0.5, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
     case 'pyramid':
@@ -104,7 +106,7 @@ export function geometryFor(THREE: Three, shape: Shape): THREE_NS.BufferGeometry
     case 'wedge':
       return wedgeGeometry(THREE);
     case 'torus':
-      return new THREE.TorusGeometry(0.4, 0.1, 8, 24).rotateX(Math.PI / 2);
+      return new THREE.TorusGeometry(0.4, 0.1, 6, 16).rotateX(Math.PI / 2); // 2,200 rings: keep them light
   }
 }
 

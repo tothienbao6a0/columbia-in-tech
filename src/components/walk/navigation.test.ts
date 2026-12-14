@@ -6,7 +6,7 @@ import { RULES, createGame, stepGame } from './game';
 
 /** Time budgets below were measured at walk 0.06 rad/s; scale them with the lion's actual pace. */
 const PACE = 0.06 / RULES.walk;
-import { HUB, LETTERS, isBlocked } from './layout';
+import { HUB, TOUR, isBlocked } from './layout';
 import {
   NAV,
   arc,
@@ -177,13 +177,13 @@ describe('path planning', () => {
 });
 
 describe('the autopilot on the real Morningside', () => {
-  const letterDirs = LETTERS.map((l) => onLoop(l.s, l.offset).dir);
+  const letterDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
   const hubDir = onLoop(HUB.s, HUB.offset).dir;
   const idle = { forward: 0, turn: 0 };
 
   it('delivers every letter from the opening shot without ever getting stuck or walking into anything', () => {
     const start = onLoop(HUB.s, -6); // as Walk.tsx opens
-    const s = createGame(start.dir, start.right, LETTERS.length);
+    const s = createGame(start.dir, start.right, TOUR.length);
     const dt = 1 / 60;
     let t = 0, delivered = 0, lastProgress = 0, worstGap = 0, wanderedOff = 0, throughHedge = 0, carrying = -1;
     for (let i = 0; i < 60 * 900 * PACE && s.finishedFor < 0; i++) {
@@ -205,7 +205,7 @@ describe('the autopilot on the real Morningside', () => {
       // Never through the park's hedge and fence (offset −0.5 to −3) along Riverside.
       if (riverside && here.offset < -0.5 && here.offset > -3) throughHedge++;
     }
-    expect(delivered).toBe(LETTERS.length);
+    expect(delivered).toBe(TOUR.length);
     expect(s.finishedFor).toBeGreaterThanOrEqual(0);
     expect(t).toBeLessThan(12.5 * 60 * PACE); // ~11.3 min at walk 0.06 for 11 round trips
     expect(worstGap).toBeLessThan(75 * PACE); // the longest leg, hub to the far side of the planet, ~60 s at walk 0.06
@@ -220,7 +220,7 @@ describe('the autopilot on the real Morningside', () => {
         const p = onLoop(s0, o0);
         if (isBlocked(p.dir)) continue;
         runs++;
-        const s = createGame(p.dir, runs % 2 ? p.forward : p.right, LETTERS.length);
+        const s = createGame(p.dir, runs % 2 ? p.forward : p.right, TOUR.length);
         let t = 0;
         for (let i = 0; i < 60 * 20 * PACE && s.carrying < 0; i++) {
           stepGame(s, idle, 1 / 60, letterDirs, hubDir, isBlocked);
@@ -240,7 +240,7 @@ describe('the autopilot on the real Morningside', () => {
     // Straight across is through Butler; the way round its end is outside a tight planning window.
     for (const [s0, o0] of [[2, -60], [LOOP - 3, -90]]) {
       const p = onLoop(s0, o0);
-      const s = createGame(p.dir, p.forward, LETTERS.length);
+      const s = createGame(p.dir, p.forward, TOUR.length);
       s.carrying = 0;
       let t = 0;
       for (let i = 0; i < 60 * 40 && s.carrying >= 0; i++) {

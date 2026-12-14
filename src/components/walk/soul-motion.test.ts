@@ -339,6 +339,15 @@ describe('running', () => {
     expect(bobMax - bobMin).toBeGreaterThan(0.06);
   });
 
+  it('runs with the elbows bent hard', () => {
+    const p = newPose();
+    for (const ph of range(0, 2 * Math.PI, 0.3)) {
+      run(ph, 1, p);
+      expect(p.elbowL).toBeGreaterThan(1.4);
+      expect(p.elbowR).toBeGreaterThan(1.4);
+    }
+  });
+
   it('a runner covers more ground per stride than a walker', () => {
     expect(runStride(1.75)).toBeGreaterThan(1.4);
   });

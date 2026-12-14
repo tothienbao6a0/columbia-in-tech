@@ -3,13 +3,14 @@
  * hero world, drawn the way the props are: a few clean rounded primitives in
  * the toon material, outlined by the ink pass.
  *
- * All of them are instances of four shapes (sphere, capsule, box, cylinder),
- * so the whole cast is four draws (×3 with the ink and shadow passes). Every
- * body is a little rig (root → hips → knees, shoulders, head); each frame
- * walks the rigs in a fixed order and writes one matrix per part. The order
- * never depends on state, so the first pass (with nothing to write to)
- * counts the parts and fixes their colours. How anything moves lives in
- * life-motion.ts; this file only poses and places.
+ * All of them are instances of five shapes (sphere, capsule, box, cylinder,
+ * taper), so the whole cast is five draws (×3 with the ink and shadow
+ * passes). People are person.ts's rig, each with a seeded look; animals and
+ * vehicles are little rigs of their own. Each frame walks them in a fixed
+ * order and writes one matrix per part. The order never depends on state,
+ * so the first pass (with nothing to write to) counts the parts and fixes
+ * their colours. How anything moves lives in life-motion.ts (and the
+ * people's hands and stance in person.ts); this file only poses and places.
  */
 import { withRim } from './rim';
 import { withNearFade } from './fade';
@@ -56,32 +57,23 @@ import {
   type Lawn,
   type Mover,
   type Pigeon,
-  type Pose,
   type Squirrel,
   type Stroll,
   type Track,
   type TrackPoint,
   type Vehicle,
 } from './life-motion';
+import { BOX, CAPSULE, CYLINDER, SPHERE, beat, createRig, gesture, holdArms, newAct, newBody, pickAppearance, rest, stance, taperGeometry, type PickOptions } from './person';
 import { R, onLoop, propFrame } from './world';
 
 type Three = typeof THREE_NS;
 type M4 = THREE_NS.Matrix4;
 type Color = THREE_NS.Color;
 
-/* ── Palette: the scene's muted warm stone, Columbia blue, cream, navy, terracotta, sage ── */
+/* ── Palette: the scene's muted warm stone, Columbia blue, cream, navy, terracotta, sage (people's: person.ts) ── */
 
-const SKIN = ['#f3d6c1', '#e6b994', '#c8916c', '#a46c4b', '#7a4e36', '#efc9ab'];
-const HAIR = ['#2a2320', '#4b3427', '#7b5335', '#b98d5b', '#d6c09a', '#1d1a19', '#8e8c86', '#5c3a2b'];
-const TOPS = ['#34445e', '#8fc0e0', '#b8674f', '#9aae8c', '#e9dfc8', '#c9a24e', '#6d8296', '#7d3f45', '#d8ccb4', '#4a4f55', '#a9654f', '#7a8a6a'];
-const BOTTOMS = ['#2f3a4c', '#4a4f55', '#5b7391', '#c9b79c', '#3a3532', '#6e5b45'];
-const SHOES = ['#f1e9d6', '#3a3836', '#6e5b45', '#8a3f35', '#f1e9d6'];
-const BAGS = ['#6e5b45', '#34445e', '#b8674f', '#7a8a6a', '#e9dfc8', '#8fc0e0', '#c9a24e'];
-const BOOKS = ['#b8674f', '#34445e', '#9aae8c', '#c9a24e', '#7d3f45'];
 const CARS = ['#d0a54c', '#3a4a63', '#b5694f', '#8fa58a', '#6d8296'];
 const MISC = {
-  cup: '#efe6d2',
-  sleeve: '#9c6b4a',
   pigeon: '#8d979c',
   pigeonHead: '#69757d',
   pigeonWing: '#a1aaae',
@@ -102,25 +94,6 @@ const MISC = {
   taxiSign: '#f1e9d6',
 };
 
-/** A person's look: height, build and clothes. acc: 0 none, 1 backpack, 2 tote, 3 books, 4 coffee. */
-type Look = {
-  h: number;
-  build: number;
-  skin: Color;
-  hair: Color;
-  style: number; // 0 short, 1 long, 2 bun, 3 beanie
-  hat: Color;
-  top: Color;
-  legs: Color;
-  shins: Color;
-  skirt: Color | null;
-  shoes: Color;
-  acc: number;
-  accColor: Color;
-};
-
-const SPHERE = 0, CAPSULE = 1, BOX = 2, CYLINDER = 3;
-
 export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: boolean }) {
   const small = opts.small;
   const keep = <T extends { small?: boolean }>(list: readonly T[]) => (small ? list.filter((x) => x.small) : list.slice());
@@ -130,12 +103,11 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     if (!c) colors.set(hex, (c = new THREE.Color(hex)));
     return c;
   };
-  const pick = <T,>(list: readonly T[], r: () => number) => list[Math.floor(r() * list.length) % list.length];
 
-  /* ── Instancing: four shapes, one matrix per part, written in a fixed order ── */
+  /* ── Instancing: five shapes, one matrix per part, written in a fixed order ── */
 
-  const tints: Color[][] = [[], [], [], []];
-  const cursor = [0, 0, 0, 0];
+  const tints: Color[][] = [[], [], [], [], []];
+  const cursor = [0, 0, 0, 0, 0];
   let meshes: THREE_NS.InstancedMesh[] | null = null;
   const tq = new THREE.Quaternion(), te = new THREE.Euler(), tp = new THREE.Vector3(), ts = new THREE.Vector3(), tl = new THREE.Matrix4(), tm = new THREE.Matrix4();
 
@@ -173,113 +145,23 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     return out.makeBasis(vX, vU, vF).setPosition(fr[0] * (R + h), fr[1] * (R + h), fr[2] * (R + h));
   }
 
-  /* ── People ─────────────────────────────────────────────────────── */
+  /* ── People: person.ts's rig, each with a seeded look ────────────── */
 
+  const rig = createRig(THREE, emit);
   const lookRand = rng(1907);
-  function makeLook(i: number, acc: number): Look {
-    const r = lookRand;
-    const h = 1.6 + r() * 0.25;
-    const skirt = r() < 0.22;
-    const shorts = !skirt && r() < 0.12;
-    const legs = col(pick(BOTTOMS, r));
-    const skin = col(pick(SKIN, r));
-    const style = Math.floor(r() * 4) % 4;
-    return {
-      h,
-      build: 0.92 + r() * 0.18,
-      skin,
-      hair: col(pick(HAIR, r)),
-      style,
-      hat: col(pick(['#34445e', '#b8674f', '#8fc0e0', '#c9a24e', '#9aae8c'], r)),
-      top: col(TOPS[(i * 5 + Math.floor(r() * 3)) % TOPS.length]),
-      legs: skirt ? col(pick(['#3a3532', '#4a4f55', '#34445e'], r)) : legs,
-      shins: shorts ? skin : skirt ? col(pick(['#3a3532', '#4a4f55', '#34445e'], r)) : legs,
-      skirt: skirt ? col(pick(['#b8674f', '#34445e', '#7a8a6a', '#c9b79c', '#7d3f45'], r)) : null,
-      shoes: col(pick(SHOES, r)),
-      acc,
-      accColor: col(acc === 3 ? pick(BOOKS, r) : acc === 4 ? MISC.cup : pick(BAGS, r)),
-    };
-  }
-
-  /** Per-frame body controls, beyond the walk cycle. */
-  type Body = { lean: number; headPitch: number; headYaw: number; armIn: number; sitBook: boolean; leadSide: number };
-  const body: Body = { lean: 0, headPitch: 0, headYaw: 0, armIn: 0, sitBook: false, leadSide: 0 };
-  const J = { hip: new THREE.Matrix4(), knee: new THREE.Matrix4(), b: new THREE.Matrix4(), head: new THREE.Matrix4(), sh: new THREE.Matrix4() };
+  const look = (opts: PickOptions) => rig.dress(pickAppearance(lookRand, opts));
+  const body = newBody();
+  const act = newAct();
+  const J = { hip: new THREE.Matrix4(), knee: new THREE.Matrix4(), head: new THREE.Matrix4() };
   const hand = new THREE.Vector3();
 
-  /**
-   * One person from their root (feet on the ground at y = 0, facing +z):
-   * legs from the hips, then the body (lean, sway) carrying torso, arms,
-   * head and whatever they carry. Writes the lead hand into `hand`.
-   */
-  function person(L: Look, root: M4, p: Pose, b: Body) {
-    const H = L.h, k = L.build;
-    const hipY = 0.5 * H, thigh = 0.245 * H, shin = 0.225 * H, shY = 0.805 * H, arm = 0.31 * H, headD = 0.15 * H;
-    for (let i = 0; i < 2; i++) {
-      const side = i === 0 ? 1 : -1; // +x is the left
-      const hip = side > 0 ? p.hipL : p.hipR, knee = side > 0 ? p.kneeL : p.kneeR;
-      joint(root, side * 0.056 * H, hipY + p.bob, 0, -hip, 0, 0, J.hip);
-      part(CAPSULE, L.legs, J.hip, 0, -thigh / 2, 0, 0.08 * H, thigh + 0.05, 0.086 * H);
-      joint(J.hip, 0, -thigh, 0, knee, 0, 0, J.knee);
-      part(CAPSULE, L.shins, J.knee, 0, -shin / 2, 0, 0.066 * H, shin + 0.04, 0.07 * H);
-      part(SPHERE, L.shoes, J.knee, 0, -shin - 0.012 * H, 0.024 * H, 0.068 * H, 0.05 * H, 0.15 * H, hip - knee);
-    }
-    joint(root, 0, hipY + p.bob, 0, b.lean, 0, p.sway, J.b);
-    part(SPHERE, L.legs, J.b, 0, 0, 0, 0.2 * H * k, 0.11 * H, 0.13 * H);
-    part(CAPSULE, L.top, J.b, 0, (shY - hipY) / 2 + 0.012 * H, 0, 0.215 * H * k, shY - hipY + 0.075 * H, 0.13 * H);
-    if (L.skirt) part(CAPSULE, L.skirt, J.b, 0, -0.045 * H, 0.004 * H, 0.235 * H * k, 0.2 * H, 0.165 * H);
-
-    // Head and hair.
-    joint(J.b, 0, shY - hipY + 0.028 * H, 0, b.headPitch, b.headYaw, 0, J.head);
-    const yc = headD / 2 + 0.006 * H;
-    part(SPHERE, L.skin, J.head, 0, yc, 0.004 * H, headD * 0.92, headD, headD * 0.95);
-    if (L.style === 3) {
-      part(SPHERE, L.hat, J.head, 0, yc + 0.03 * H, -0.004 * H, headD * 1.06, headD * 0.74, headD * 1.06);
-    } else {
-      part(SPHERE, L.hair, J.head, 0, yc + 0.018 * H, -0.012 * H, headD * 1.02, headD * 0.84, headD * 1.03);
-      if (L.style === 1) part(CAPSULE, L.hair, J.head, 0, yc - 0.045 * H, -0.03 * H, headD * 0.96, headD * 1.15, headD * 0.55);
-      if (L.style === 2) part(SPHERE, L.hair, J.head, 0, yc + 0.07 * H, -0.055 * H, 0.068 * H, 0.068 * H, 0.068 * H);
-    }
-
-    // Arms: what they carry decides which one swings.
-    for (let i = 0; i < 2; i++) {
-      const side = i === 0 ? 1 : -1;
-      let swing = side > 0 ? p.armL : p.armR, inward = b.armIn;
-      if (b.sitBook) {
-        swing = 0.85;
-      } else if (side === b.leadSide) {
-        swing = 0.32; // holding the lead
-        inward = 0.05;
-      } else if (side < 0 && L.acc === 4) {
-        swing = 0.75; // coffee
-        inward = 0.15;
-      } else if (side < 0 && L.acc === 2) {
-        swing = 0.04; // a tote on the shoulder
-        inward = -0.06;
-      } else if (side > 0 && L.acc === 3) {
-        swing = 0.45; // books against the chest
-        inward = 0.55;
-      }
-      joint(J.b, side * (0.112 * H * k + 0.012), shY - hipY - 0.012 * H, 0, -swing, 0, side * (0.07 - inward), J.sh);
-      part(CAPSULE, L.top, J.sh, 0, -arm / 2, 0, 0.058 * H, arm, 0.062 * H);
-      part(SPHERE, L.skin, J.sh, 0, -arm - 0.01 * H, 0, 0.05 * H, 0.056 * H, 0.05 * H);
-      if (side < 0 && L.acc === 4) {
-        part(CYLINDER, L.accColor, J.sh, 0, -arm - 0.035 * H, 0.016 * H, 0.046 * H, 0.074 * H, 0.046 * H, swing);
-        part(CYLINDER, col(MISC.sleeve), J.sh, 0, -arm - 0.035 * H, 0.016 * H, 0.049 * H, 0.028 * H, 0.049 * H, swing);
-      }
-      if (side === b.leadSide) hand.set(0, -arm - 0.01 * H, 0).applyMatrix4(J.sh);
-    }
-
-    if (L.acc === 1) part(CAPSULE, L.accColor, J.b, 0, shY - hipY - 0.14 * H, -0.11 * H, 0.19 * H * k, 0.25 * H, 0.1 * H);
-    if (L.acc === 2) part(BOX, L.accColor, J.b, -0.145 * H * k, 0.025 * H, 0.01 * H, 0.035 * H, 0.2 * H, 0.18 * H, 0, 0, 0.06);
-    if (L.acc === 3) part(BOX, L.accColor, J.b, 0.045 * H, 0.17 * H, 0.085 * H, 0.12 * H, 0.16 * H, 0.035 * H, 0.1, -0.3, 0);
-    if (b.sitBook) part(BOX, L.accColor, J.b, 0, 0.115 * H, 0.2 * H, 0.15 * H, 0.016 * H, 0.105 * H, -0.95, 0, 0);
-  }
-
-  // Walkers (one may have a dog), standers, students on the steps.
-  const walkers = keep(WALKERS).map((w, i) => ({ ...w, look: makeLook(i, w.dog ? 0 : [1, 0, 2, 4, 1, 3, 0, 1, 2, 0, 4, 1, 0, 2][i % 14]), shift: 0 }));
-  const standers = keep(STANDERS).map((s, i) => ({ ...s, look: makeLook(20 + i, [4, 0, 1, 0, 0, 2][i % 6]) }));
-  const sitters = keep(SITTERS).map((s, i) => ({ ...s, look: { ...makeLook(40 + i, 0), accColor: col(BOOKS[i % BOOKS.length]) }, root: new THREE.Matrix4(), hip: 0, knee: 0 }));
+  // Walkers (the one with a dog keeps a hand free for the lead), standers, students reading on the steps.
+  // Looks are dealt over the whole cast before the small screen's cut, so everyone keeps theirs.
+  const walkers = keep(WALKERS.map((w, i) => ({ ...w, look: look({ hands: !w.dog, student: i < 6 }), seed: i * 1.37, shift: 0 })));
+  const standers = keep(STANDERS.map((s) => ({ ...s, look: look({ student: s.s < 100 }) })));
+  const sitters = keep(
+    SITTERS.map((s) => ({ ...s, look: rig.dress({ ...pickAppearance(lookRand, { student: true, hands: false }), book: true }), root: new THREE.Matrix4(), hip: 0, knee: 0 })),
+  );
 
   // The students sit in Low Library's own (rigid, sunk) frame, so they stay on the treads it draws.
   const placed = buildWorld();
@@ -401,24 +283,27 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const dogColor = { coat: col(MISC.dog), ear: col(MISC.dogEar), snout: col(MISC.dogSnout), lead: col(MISC.lead) };
 
   function draw(time: number, dt: number) {
-    cursor[0] = cursor[1] = cursor[2] = cursor[3] = 0;
+    cursor.fill(0);
 
-    // Walkers.
+    // Walkers: a phone checked now and then, a coffee sipped, the dog's lead.
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
       stroll(w.route, time, st);
       w.shift = approach(w.shift, sidestep(wrapDelta(lion.s - st.s), lion.o - (st.o + w.shift)), 4, dt);
       const o = Math.min(w.hi, Math.max(w.lo, st.o + w.shift));
       gait((st.distance / strideLength(w.look.h)) * TAU, st.k, pose);
+      rest(body);
       body.lean = 0.05 * st.k;
       body.headPitch = 0.04;
-      body.headYaw = 0;
-      body.armIn = 0;
-      body.sitBook = false;
-      body.leadSide = w.dog ? (Math.cos(st.heading) > 0 ? 1 : -1) : 0;
+      act.phone = beat(time, w.seed, 13, 0.45);
+      act.sip = beat(time, w.seed + 0.4, 9, 0.2);
+      act.read = 0;
+      act.lead = w.dog ? (Math.cos(st.heading) > 0 ? 1 : -1) : 0;
+      holdArms(w.look.a, pose, body, act);
       rootAt(st.s, o, st.heading, 0, root);
-      person(w.look, root, pose, body);
+      rig.draw(w.look, root, pose, body);
       if (w === dogWalker) {
+        hand.copy(rig.hand[act.lead > 0 ? 0 : 1]);
         // The dog trots a little ahead on the outside, sniffing about when its person stops.
         const ahead = 1.15 + (1 - st.k) * 0.4 * Math.sin(time * 0.6);
         const speed = follow(dog, st.s + Math.cos(st.heading) * ahead, o - 0.75 + 0.15 * Math.sin(time * 0.9), dt, 2.6, 2.6);
@@ -434,28 +319,25 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       }
     }
 
-    // Standing about, talking.
+    // Standing about, talking: weight on one leg then the other, a hand that talks; the phone, the coffee when quiet.
     for (let i = 0; i < standers.length; i++) {
-      const s = standers[i];
+      const s = standers[i], a = s.look.a;
       idle(time, s.seed, mood);
-      still.hipL = 0.03 * Math.sin(time * 0.5 + s.seed);
-      still.hipR = -still.hipL;
-      still.kneeL = still.kneeR = 0.04;
-      still.armL = 0.06 + 0.04 * Math.sin(time * 0.8 + s.seed);
-      still.armR = 0.1 + 0.55 * mood.talk * (0.55 + 0.45 * Math.sin(time * 2.4 + s.seed));
-      still.bob = 0;
-      still.sway = mood.sway;
-      body.lean = 0.02;
+      stance(time, s.seed, still);
+      rest(body);
       body.headPitch = mood.nod - 0.05 * mood.talk;
       body.headYaw = 0.12 * Math.sin(time * 0.37 + s.seed * 2);
-      body.armIn = 0.12 * mood.talk;
-      body.sitBook = false;
-      body.leadSide = 0;
+      gesture(time, s.seed, mood.talk, a.coffee ? 1 : -1, still, body);
+      act.phone = (1 - mood.talk) * beat(time, s.seed, 12, 0.5);
+      act.sip = (1 - mood.talk) * beat(time, s.seed + 0.5, 8, 0.2);
+      act.read = 0;
+      act.lead = 0;
+      holdArms(a, still, body, act);
       rootAt(s.s, s.o, s.heading, 0, root);
-      person(s.look, root, still, body);
+      rig.draw(s.look, root, still, body);
     }
 
-    // Reading on the steps.
+    // Reading on the steps; looking up now and then, sitting back with a gesture.
     for (let i = 0; i < sitters.length; i++) {
       const s = sitters[i];
       idle(time, s.seed, mood);
@@ -463,16 +345,24 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       still.hipR = s.hip - 0.03 * Math.sin(time * 0.4 + s.seed);
       still.kneeL = s.knee;
       still.kneeR = s.knee;
-      still.armL = still.armR = 0.85;
+      still.armL = 0.25;
+      still.armR = 0.55; // a forearm resting on the knee
+      still.elbowL = 1.75;
+      still.elbowR = 0.55;
       still.bob = 0;
       still.sway = mood.sway * 0.4;
-      body.lean = 0.24 - 0.12 * mood.glance;
-      body.headPitch = 0.45 - 0.5 * mood.glance + mood.nod * 0.5;
+      still.twist = 0.05 * Math.sin(time * 0.23 + s.seed);
+      still.shift = 0;
+      rest(body);
+      body.lean = 0.26 - 0.2 * mood.glance;
+      body.headPitch = -0.5 * mood.glance + mood.nod * 0.5;
       body.headYaw = mood.glance * 0.35 * Math.sin(s.seed * 3);
-      body.armIn = 0.36;
-      body.sitBook = true;
-      body.leadSide = 0;
-      person(s.look, s.root, still, body);
+      gesture(time, s.seed, mood.glance, -1, still, body);
+      act.phone = act.sip = 0;
+      act.read = 1 - mood.glance;
+      act.lead = 0;
+      holdArms(s.look.a, still, body, act);
+      rig.draw(s.look, s.root, still, body);
     }
 
     // Pigeons.
@@ -538,7 +428,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     part(CAPSULE, dogColor.coat, J.knee, 0, 0.09, 0, 0.042, 0.2, 0.042);
   }
 
-  /* ── Build: count once, then make the four instanced meshes ─────── */
+  /* ── Build: count once, then make the five instanced meshes ─────── */
 
   if (dogWalker) {
     stroll(dogWalker.route, 0, st);
@@ -561,6 +451,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     new THREE.CapsuleGeometry(0.5, 3, 4, segs), // diameter 1, length 4: part() scales y by length / 4
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.CylinderGeometry(0.5, 0.5, 1, segs),
+    taperGeometry(THREE, segs),
   ];
   meshes = geometries.map((g, shape) => {
     const mesh = new THREE.InstancedMesh(g, material, Math.max(1, tints[shape].length));

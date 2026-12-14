@@ -5,7 +5,6 @@
  * it along the road (bent to the curve). Also the letters' spots, the
  * delivery spot at Low Library's steps, and which ground is solid.
  */
-import { cities } from '@/data/site';
 import type { Part, Prop } from './kit';
 import { butlerLibrary } from './props/butler-library';
 import { campusHall } from './props/campus-hall';
@@ -20,18 +19,17 @@ import { laundryLine, parkedCar, puddle, sawhorse, trafficCone } from './props/d
 import type { PlacedPart } from './render';
 import { K, LOOP, R, norm, onLoop, propFrame, zoneAt, type Placement, type Vec3 } from './world';
 
-/** Where letters are delivered: the foot of Low Library's steps. */
+/** Home: the foot of Low Library's steps. With no one steering, the lion's rounds come back here. */
 export const HUB = { s: 0, offset: 12 };
 
-/** One letter per alumni city, spread round the loop, on the road. */
-export const LETTERS = cities
-  .filter((c) => c.name !== 'New York')
-  .map((c, i, all) => {
-    const s = 40 + ((LOOP - 80) * i) / Math.max(1, all.length - 1);
-    // Along Riverside the walkable lane is the promenade by the wall, so letters wait there.
-    const offset = zoneAt(s) === 'riverside' ? 4 : i % 2 ? 2.5 : -2.5;
-    return { city: c.name, s, offset };
-  });
+/** Stops on the lion's rounds when no one is steering, spread round the loop, on the road. */
+const STOPS = 11;
+export const TOUR: { s: number; offset: number }[] = Array.from({ length: STOPS }, (_, i) => {
+  const s = 40 + ((LOOP - 80) * i) / (STOPS - 1);
+  // Along Riverside the walkable lane is the promenade by the wall.
+  const offset = zoneAt(s) === 'riverside' ? 4 : i % 2 ? 2.5 : -2.5;
+  return { s, offset };
+});
 
 type Maker = (pl: Placement) => Prop;
 

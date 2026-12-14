@@ -13,6 +13,7 @@ import {
   PIGEON_IDLE,
   SITTERS,
   STANDERS,
+  TAU,
   TRAFFIC,
   WALKERS,
   createPigeon,
@@ -141,6 +142,21 @@ describe('walkers', () => {
     }
     gait(1.3, 0, p);
     for (const v of Object.values(p)) expect(Math.abs(v)).toBeLessThan(1e-12);
+  });
+
+  it('walks with elbows bending on the forward swing, hips turning against the stride, the swinging side dropping', () => {
+    const p = newPose();
+    for (let ph = 0; ph < TAU; ph += 0.2) {
+      gait(ph, 1, p);
+      expect(p.elbowL).toBeGreaterThanOrEqual(0.2);
+      expect(p.elbowR).toBeGreaterThanOrEqual(0.2);
+      if (p.armL > 0.1) expect(p.elbowL).toBeGreaterThan(p.elbowR);
+      if (Math.abs(p.hipL) > 0.05) expect(Math.sign(p.twist)).toBe(-Math.sign(p.hipL)); // the left leg forward turns the pelvis right
+      expect(Math.abs(p.shift)).toBeLessThan(0.02);
+    }
+    gait(0, 1, p); // left leg swinging through: its side drops, the body over the right foot
+    expect(p.sway).toBeLessThan(0);
+    expect(p.shift).toBeLessThan(0);
   });
 
   it('folds the knee of the leg that is swinging forward', () => {

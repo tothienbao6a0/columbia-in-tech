@@ -114,17 +114,35 @@ export function stroll(r: Route, t: number, out: Stroll): Stroll {
 
 /**
  * A body's joint angles, radians. hip/arm > 0 swings the limb forward; knee
- * > 0 bends it (the shin folds back). bob lifts the body, metres; sway
- * rolls it.
+ * and elbow > 0 bend it (the shin folds back, the forearm forward). bob
+ * lifts the body, metres; sway rolls the pelvis (> 0 raises its left side);
+ * twist turns it (> 0 to its left); shift moves it sideways over the feet,
+ * metres (> 0 to its left).
  */
-export type Pose = { hipL: number; hipR: number; kneeL: number; kneeR: number; armL: number; armR: number; bob: number; sway: number };
+export type Pose = {
+  hipL: number;
+  hipR: number;
+  kneeL: number;
+  kneeR: number;
+  armL: number;
+  armR: number;
+  elbowL: number;
+  elbowR: number;
+  bob: number;
+  sway: number;
+  twist: number;
+  shift: number;
+};
 
-export const newPose = (): Pose => ({ hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, armL: 0, armR: 0, bob: 0, sway: 0 });
+export const newPose = (): Pose => ({ hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, armL: 0, armR: 0, elbowL: 0, elbowR: 0, bob: 0, sway: 0, twist: 0, shift: 0 });
 
 /**
  * The walk cycle at phase φ (one full cycle = two steps) and stride amount
  * k: legs swing in opposition, each knee folds while its leg swings
- * through, arms counter-swing, the body rises over each planted foot.
+ * through, arms counter-swing with the elbow bending as each comes
+ * forward, the body rises over each planted foot and shifts toward it, the
+ * pelvis drops on the swinging side and turns with the leg going forward
+ * (the shoulders, in the rig, turn against it).
  */
 export function gait(phase: number, k: number, out: Pose): Pose {
   const sn = Math.sin(phase), cs = Math.cos(phase);
@@ -135,8 +153,12 @@ export function gait(phase: number, k: number, out: Pose): Pose {
   out.kneeR = 0.75 * k * Math.max(0, -cs) ** 1.5 + 0.06 * k;
   out.armL = -0.34 * k * sn;
   out.armR = 0.34 * k * sn;
+  out.elbowL = k * (0.2 + 0.32 * Math.max(0, -sn));
+  out.elbowR = k * (0.2 + 0.32 * Math.max(0, sn));
   out.bob = 0.032 * k * Math.abs(cs);
-  out.sway = 0.035 * k * sn;
+  out.sway = -0.05 * k * cs; // the swinging leg's side drops
+  out.twist = -0.12 * k * sn; // the hip of the leg going forward comes forward
+  out.shift = -0.014 * k * cs; // over the standing foot
   return out;
 }
 

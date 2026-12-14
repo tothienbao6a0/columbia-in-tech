@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASPHALT, BEDS, G, INK, MELT, campusSpan, centred, crossBars, crossings, grazing, groundShader, hairline, hexCell, herringbone, horizonMelt, kindBoundaries, kindSpans, rep, sdRoundBox, surfaceAt, zoneKind } from './ground';
+import { CAP, GREEN, POLE, ringStreet } from './fabric';
 import { horizonDip } from './horizon-motion';
 import { K, LOOP, R, ZONES, wrap, zoneAt } from './world';
 
@@ -173,6 +174,21 @@ describe('surfaceAt', () => {
     expect(surfaceAt(s, 7.8)).toBe('wall');
     expect(surfaceAt(s, 9)).toBe('water');
     expect(surfaceAt(s, 40)).toBe('water');
+    // The Hudson is 70 m wide: its far bank is the city's granite edge.
+    expect(surfaceAt(s, CAP.from - 0.5)).toBe('water');
+    expect(surfaceAt(s, CAP.from + 0.1)).toBe('kerb');
+  });
+
+  it('covers both caps in the city grid beyond the margin, whatever the loop has there', () => {
+    for (const s of [30, 150 * K, 260 * K, 400 * K]) {
+      for (const side of [1, -1]) {
+        expect(surfaceAt(s, side * (CAP.from + 0.8))).toBe('sidewalk');
+        expect(surfaceAt(s, side * (ringStreet(0).o0 + 3))).toBe('asphalt');
+        expect(surfaceAt(s, side * (POLE - 1))).toBe('plaza');
+      }
+    }
+    // Rear yards, kerbs and lawns appear only on the caps.
+    for (let o = -CAP.from + 0.01; o < CAP.from; o += 0.37) for (const s of [30, 260 * K]) expect(['yard']).not.toContain(surfaceAt(s, o));
   });
 
   it('keeps s continuous across College Walk', () => {
@@ -182,6 +198,19 @@ describe('surfaceAt', () => {
 });
 
 describe('ground shader', () => {
+  it('draws the cap’s grid from fabric.ts', () => {
+    const { decl, body } = groundShader(['asphalt', 'kerb', 'sidewalk', 'lawn', 'lawnDeep', 'joint', 'paving', 'ink']);
+    expect(decl).toContain('vec3 capCol(float s, float off, vec3 base)');
+    expect(decl).toContain(`const int CAP_ROWS = ${CAP.rows};`);
+    expect(decl).toContain(`const int NGREEN = ${GREEN.length};`);
+    expect(decl).toContain(`float rel = a - ${(CAP.from + CAP.sidewalk).toFixed(1)};`);
+    expect(body).toContain(`if (abs(off) > ${(CAP.from - 1).toFixed(1)}) col = capCol(s, off, col);`);
+    // The kerb's two faces and the cap's edge are inked, as on the loop.
+    expect(decl).toContain(`inkLine(d - ${CAP.kerb}, wd, ${CAP.kerb})`);
+    expect(decl).toContain(`inkLine(d - ${CAP.sidewalk}, wd, ${CAP.edge})`);
+  });
+
+
   it('writes every constant as a GLSL literal', () => {
     const names = ['paving', 'joint', 'lawn', 'lawnDeep', 'asphalt', 'marking', 'sidewalk', 'kerb', 'gravel', 'water', 'brick', 'centre', 'patch', 'iron', 'soil', 'flower', 'flowerAlt', 'hex', 'waterLight', 'waterDeep', 'ink', 'horizon'];
     const { decl, body, melt } = groundShader(names);
@@ -197,8 +226,8 @@ describe('ground shader', () => {
   it('declares the ink colour and draws every line with it', () => {
     const { decl } = groundShader(['ink', 'kerb']);
     expect(decl).toContain('uniform vec3 c_ink;');
-    // Each kind of ground mixes its ink in at the line opacity.
-    expect(decl.match(/mix\(col, c_ink, 0\.85 \* /g)?.length).toBe(3);
+    // Each kind of ground, and the city on the caps, mixes its ink in at the line opacity.
+    expect(decl.match(/mix\(col, c_ink, 0\.85 \* /g)?.length).toBe(4);
     for (const k of ['campus', 'street', 'river']) expect(decl).toMatch(new RegExp(`kerbInk_${k}\\(`));
     // Beds, manholes, drains, crosswalk bars and the lawn's edge are outlined too.
     for (const shape of ['inkLine(b.x,', 'inkLine(r - MR,', 'inkLine(dbx.x,', 'inkLine(bx.x,', 'inkLine(lawnEdge.x,']) expect(decl).toContain(shape);

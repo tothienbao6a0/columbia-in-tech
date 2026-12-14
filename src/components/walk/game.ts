@@ -40,8 +40,10 @@ import { R, onLoop, toStreet, type Vec3 } from './world';
 export { arc, normalize, tangent };
 
 export const RULES = {
-  /** Top walking speed, radians of arc per second (on the 130 m planet, ~7.8 m/s: a lion's trot). */
-  walk: 0.045,
+  /** Top speed, radians of arc per second (on the 130 m planet, ~8.5 m/s: a lion's lope). */
+  walk: 0.065,
+  /** Holding Shift: how much faster than `walk` the player can run. */
+  sprint: 1.45,
   /** Turning speed, radians of heading per second, at full stick. */
   turn: 2.4,
   /** How close counts as reaching a letter or the delivery spot, radians (~5 m). */
@@ -79,7 +81,8 @@ export const FEEL = {
   retry: 1.5,
 } as const;
 
-export type Input = { forward: number; turn: number };
+/** Stick input; `sprint` (Shift) lets the player run past top walking speed. */
+export type Input = { forward: number; turn: number; sprint?: boolean };
 
 /** What the autopilot remembers between steps (internal; the host need not read it). */
 export type NavMemory = {
@@ -269,7 +272,8 @@ export function stepGame(s: GameState, input: Input, dt: number, letters: readon
 
   let prefer: Vec3 | undefined;
   if (playing) {
-    nav.vel = approach(nav.vel, clamp(input.forward, -0.5, 1), FEEL.playerAccel * dt, FEEL.playerBrake * dt);
+    const top = input.sprint && input.forward > 0 ? RULES.sprint : 1;
+    nav.vel = approach(nav.vel, clamp(input.forward * top, -0.5, top), FEEL.playerAccel * dt, FEEL.playerBrake * dt);
     nav.turnRate = clamp(input.turn, -1, 1) * RULES.turn;
     s.target = nextTarget(s, letters, hub).target;
   } else if (auto) {

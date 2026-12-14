@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crossings } from './ground';
-import { HALLS, HUB, LANDMARK_SPOTS, LAUNDRY, LETTERS, PARKED, PLAN, isBlocked, placedProps } from './layout';
+import { HALLS, HUB, LANDMARK_SPOTS, LAUNDRY, TOUR, PARKED, PLAN, isBlocked, placedProps } from './layout';
 import { TRAFFIC } from './life-motion';
 import * as LANDMARKS from './props/landmarks';
 import { K, LOOP, groundAt, onLoop, zoneAt } from './world';
@@ -17,7 +17,7 @@ describe('Morningside layout', () => {
 
   it('keeps every letter and the delivery spot on open ground', () => {
     expect(isBlocked(onLoop(HUB.s, HUB.offset).dir)).toBe(false);
-    for (const l of LETTERS) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
+    for (const l of TOUR) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
   });
 });
 
@@ -97,7 +97,7 @@ describe('landmark spots', () => {
   });
 
   it('keeps the letters and the hub clear of the landmarks', () => {
-    for (const l of [...LETTERS, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
+    for (const l of [...TOUR, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
   });
 
   it('places nothing else in a spot, soft props and trees included', () => {
@@ -202,7 +202,7 @@ describe('warm details on the street', () => {
   });
 
   it('keeps the letters, the hub and the walkers’ ground clear of everything new', () => {
-    for (const l of [...LETTERS, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
+    for (const l of [...TOUR, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
     for (const c of cars) expect(isBlocked(onLoop(c.pl.s, c.pl.offset).dir)).toBe(true); // a parked car is solid
   });
 });

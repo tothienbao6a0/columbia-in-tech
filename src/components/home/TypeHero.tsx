@@ -3,15 +3,13 @@
 /*
  * The home hero: the sentence and one Join button, with the planet below it.
  *
- * The intro is a text animation that acts out the sentence's verb (the
- * storyboard and every number are in src/lib/intro.ts). Word by word the
- * line decodes in place: letters cycle through glyphs and lock left to
- * right while the word shivers and splits in red and blue, then settles.
- * "converge" does not decode: its letters gather from all over the page and
- * land on one frame together. Then the rest of the line, the Join button,
- * and the planet springs in (Walk listens for CONVERGE_EVENT).
+ * The intro (storyboard and numbers in src/lib/intro.ts): the words cut in
+ * one at a time, whole, each in a burst of visual glitch (torn red and cyan
+ * ghosts, a jitter, a flicker), landing loose; then the line converges into
+ * place at once and takes a last hit of glitch on impact; the Join button
+ * rises and the planet springs in (Walk listens for CONVERGE_EVENT).
  *
- * The server renders the finished sentence (letters hidden until the script
+ * The server renders the finished sentence (words hidden until the script
  * runs; a CSS failsafe shows them if it never does). With reduced motion
  * there is no intro. Any key or click skips it. Below the line sits the orb
  * (Walk.tsx, walk/stage.ts): click it to dive into the world; the line
@@ -21,29 +19,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import Walk, { CONVERGE_EVENT } from '@/components/walk/Walk';
-import {
-  INTRO,
-  beat,
-  decodeLetter,
-  easeOutQuint,
-  findWord,
-  flightAt,
-  flightStart,
-  introEnd,
-  joinAt,
-  landAt,
-  lockAt,
-  wordGlitch,
-  wordStarts,
-  type FlightStart,
-} from '@/lib/intro';
+import { INTRO, beat, easeOutQuint, introEnd, joinAt, wordFrame } from '@/lib/intro';
 import { cn } from '@/lib/utils';
 import { heroGame } from '@/data/site';
 import styles from './TypeHero.module.css';
 
-const PIVOT = 'converge';
-/** The glitch's colour split: a warm and a cool ghost either side of the ink. */
-const SPLIT = { warm: 'rgb(214 72 72 / 0.7)', cool: 'rgb(72 140 214 / 0.7)' };
 
 type Props = { sentence: string; accent: string; joinHref: string; joinLabel: string };
 
@@ -53,14 +33,11 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
     const n = accent.trim().split(/\s+/).length;
     return sentence.trim().endsWith(accent.trim()) ? words.length - n : words.length;
   }, [sentence, accent, words.length]);
-  const pivot = useMemo(() => findWord(words, PIVOT), [words]);
   const heroRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const hero = heroRef.current!;
     const wordEls = Array.from(hero.querySelectorAll<HTMLElement>('[data-w]'));
-    const letterEls = wordEls.map((w) => Array.from(w.querySelectorAll<HTMLElement>('[data-l]')));
-    const real = letterEls.map((ls) => ls.map((l) => l.textContent ?? ''));
     const footer = hero.querySelector<HTMLElement>('[data-footer]')!;
     // A previous run's cleanup (StrictMode, fast refresh) marks the hero done; start over.
     hero.dataset.intro = 'pending';
@@ -84,12 +61,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       if (done) return;
       done = true;
       cancelAnimationFrame(raf);
-      letterEls.forEach((ls, i) =>
-        ls.forEach((l, k) => {
-          l.textContent = real[i][k];
-          l.removeAttribute('style');
-        }),
-      );
       wordEls.forEach((w) => w.removeAttribute('style'));
       footer.removeAttribute('style');
       hero.dataset.intro = 'done';
@@ -107,55 +78,32 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       return;
     }
     // The script is running the intro, so the no-JS failsafe (a CSS timer) must not fire mid-way.
-    for (const el of [footer, ...letterEls.flat()]) el.style.animation = 'none';
+    for (const el of [footer, ...wordEls]) el.style.animation = 'none';
     if (!frozen) {
       window.addEventListener('keydown', finish);
       window.addEventListener('pointerdown', finish);
     }
 
-    const starts = wordStarts(words.length, pivot);
-    const land = landAt(starts, pivot);
-    const lastLetters = real[real.length - 1]?.length ?? 0;
-    const join = joinAt(starts, lastLetters);
-    const end = introEnd(starts, lastLetters);
-    let flights: FlightStart[] = [];
-    /** Hold each letter's real width while it scrambles, so the line never reflows. */
-    const measure = () => {
-      letterEls.flat().forEach((l) => Object.assign(l.style, { display: '', width: '' }));
-      const widths = letterEls.map((ls) => ls.map((l) => l.getBoundingClientRect().width));
-      letterEls.forEach((ls, i) => ls.forEach((l, k) => (l.dataset.width = String(widths[i][k]))));
-      const n = pivot >= 0 ? letterEls[pivot].length : 0;
-      flights = Array.from({ length: n }, (_, k) => flightStart(k, n, window.innerWidth, window.innerHeight, 3.7));
-    };
+    const n = wordEls.length;
+    const join = joinAt(n);
+    const end = introEnd(n);
 
-    /* One clock draws every element; any t gives the same frame. */
+    /* One clock draws every word; any t gives the same frame. */
     const draw = (t: number) => {
-      letterEls.forEach((ls, i) => {
-        const w = wordEls[i];
-        if (i === pivot) {
-          // The verb gathers from everywhere and lands on one frame.
-          ls.forEach((l, k) => {
-            const f = flightAt(flights[k], k, starts[i], land, t);
-            const moving = t < land + INTRO.swell;
-            l.style.display = moving ? 'inline-block' : '';
-            l.style.opacity = String(f.opacity);
-            l.style.transform = moving ? `translate(${f.dx.toFixed(1)}px, ${f.dy.toFixed(1)}px) rotate(${f.rot.toFixed(2)}deg) scale(${f.scale.toFixed(4)})` : '';
-            l.style.filter = f.blur > 0.05 ? `blur(${f.blur.toFixed(2)}px)` : '';
-          });
-          return;
-        }
-        ls.forEach((l, k) => {
-          const f = decodeLetter(real[i][k], starts[i], k, t, i * 13.1 + 2);
-          const scrambling = t >= starts[i] && t < lockAt(starts[i], k);
-          if (l.textContent !== f.char) l.textContent = f.char;
-          l.style.opacity = String(f.opacity);
-          // While a glyph stands in, the letter keeps its own width; once locked it is plain text again (kerning back).
-          l.style.display = scrambling ? 'inline-block' : '';
-          l.style.width = scrambling ? `${l.dataset.width}px` : '';
-        });
-        const g = wordGlitch(starts[i], ls.length, t, i * 5.3 + 1);
-        w.style.transform = g.dx || g.skew ? `translateX(${g.dx.toFixed(3)}em) skewX(${g.skew.toFixed(2)}deg)` : '';
-        w.style.textShadow = g.split > 0.001 ? `${(-g.split).toFixed(3)}em 0 ${SPLIT.warm}, ${g.split.toFixed(3)}em 0 ${SPLIT.cool}` : '';
+      wordEls.forEach((w, i) => {
+        const f = wordFrame(t, i, n);
+        const s = w.style;
+        s.opacity = String(f.opacity);
+        s.transform = `translateX(${(f.x + f.dx).toFixed(3)}em)`;
+        s.setProperty('--ghost', f.ghost.toFixed(3));
+        s.setProperty('--red-x', `${f.redX.toFixed(3)}em`);
+        s.setProperty('--cyan-x', `${f.cyanX.toFixed(3)}em`);
+        s.setProperty('--red-band', `inset(${f.redBand[0].toFixed(1)}% -0.2em ${f.redBand[1].toFixed(1)}% -0.2em)`);
+        s.setProperty('--cyan-band', `inset(${f.cyanBand[0].toFixed(1)}% -0.2em ${f.cyanBand[1].toFixed(1)}% -0.2em)`);
+        // A corrupted block: a bar of ink across part of the word, which swallows the letters it covers.
+        s.backgroundImage = f.block
+          ? `linear-gradient(to bottom, transparent ${f.block[0].toFixed(1)}%, currentColor ${f.block[0].toFixed(1)}%, currentColor ${(100 - f.block[1]).toFixed(1)}%, transparent ${(100 - f.block[1]).toFixed(1)}%)`
+          : '';
       });
       const j = easeOutQuint(beat(t, join, INTRO.join));
       footer.style.opacity = String(j);
@@ -166,7 +114,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
 
     const start = () => {
       if (done) return;
-      measure();
       if (frozen) return draw(freezeAt);
       const t0 = performance.now();
       const frame = (now: number) => {
@@ -180,10 +127,10 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       raf = requestAnimationFrame(frame);
     };
 
-    // Glyph widths must be final before anything is measured; never wait long.
+    // The words are measured by the font; never wait long for it.
     Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]).then(start);
     return finish;
-  }, [words, pivot]);
+  }, [words]);
 
   return (
     <section ref={heroRef} className={styles.hero} data-intro="pending" aria-labelledby="hero-title">
@@ -191,12 +138,8 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       <h1 id="hero-title" className={styles.title} aria-label={sentence}>
         {words.map((w, i) => (
           <span key={i} aria-hidden="true">
-            <span data-w className={cn(styles.word, i >= accentFrom && styles.accent)}>
-              {Array.from(w).map((ch, k) => (
-                <span key={k} data-l className={styles.letter}>
-                  {ch}
-                </span>
-              ))}
+            <span data-w data-text={w} className={cn(styles.word, i >= accentFrom && styles.accent)}>
+              {w}
             </span>
             {i < words.length - 1 ? ' ' : null}
           </span>

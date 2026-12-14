@@ -36,7 +36,7 @@ export default function SiteFooter() {
           className="display flex items-center justify-between whitespace-nowrap text-[15.2cqi] leading-[0.8] tracking-[-0.055em]"
         >
           <span>Columbia</span>
-          <Mark className="size-[0.72em] translate-y-[0.02em]" />
+          <Mark weight={1.35} className="size-[0.72em] translate-y-[0.02em]" />
           <span>Tech</span>
         </p>
       </div>

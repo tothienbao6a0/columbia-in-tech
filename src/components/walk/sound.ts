@@ -66,7 +66,7 @@ export type Soundscape = {
 };
 
 /** Master level before the compressor: modest on purpose. */
-const MASTER = 0.5;
+const MASTER = 3.0; // measured in the browser: 0.5 sat at −45 dBFS RMS (inaudible on laptops); 3.0 ≈ −34 median, peaks ≈ −11
 const FADE_IN = 2.5, FADE_OUT = 0.6, LOOKAHEAD = 1.2, TICK_MS = 200, GLIDE = 0.7;
 
 /** Absolute levels of each kind of sound, before its layer's mix and the master. */
@@ -158,7 +158,7 @@ function build(ctx: AudioContext, seed: number) {
   // master → gentle compressor → speakers
   const master = own(gainNode(0));
   const comp = own(ctx.createDynamicsCompressor());
-  comp.threshold.value = -26;
+  comp.threshold.value = -20;
   comp.knee.value = 12;
   comp.ratio.value = 3;
   comp.attack.value = 0.01;

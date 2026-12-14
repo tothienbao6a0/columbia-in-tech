@@ -192,7 +192,8 @@ export default function Walk({ className }: { className?: string }) {
       lion.group.matrixAutoUpdate = false;
       scene.add(lion.group);
       // Open on the iconic shot: on College Walk, facing Low Library's steps and dome.
-      const start = onLoop(HUB.s, -6);
+      // Mid-walk, so the camera sits clear of the benches and hoop fence; a step off the axis so Alma Mater shows.
+      const start = onLoop(HUB.s - 1.6, 0);
       const game = createGame(start.dir, start.right, LETTERS.length);
       game.idleFor = 0; // hold the Low Library shot for a beat before the courier sets off
       const blocked = (p: Vec3) => isBlocked(p);

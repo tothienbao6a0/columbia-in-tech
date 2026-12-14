@@ -1,7 +1,7 @@
 /**
  * The home page's glyph tiles: soft tonal squircles, each carrying one crisp
  * glyph for something real in CIT. Colors come only from src/lib/palette.ts.
- * Used by the hero arc (as an island) and the "ways in" cards (static, zero JS).
+ * Used by the "ways in" cards (static, zero JS).
  */
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -14,23 +14,6 @@ const stroke = {
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
 };
-
-function Monogram({ children }: { children: string }) {
-  return (
-    <text
-      x="12"
-      y="15.6"
-      textAnchor="middle"
-      fill="currentColor"
-      fontSize="9.6"
-      fontWeight="600"
-      letterSpacing="-0.4"
-      style={{ fontFamily: 'var(--font-sans)' }}
-    >
-      {children}
-    </text>
-  );
-}
 
 export const glyphs = {
   council: (
@@ -99,44 +82,19 @@ export const glyphs = {
       <path d="M5 12h13M13 7l5 5-5 5" />
     </g>
   ),
-  ny: <Monogram>NY</Monogram>,
-  sf: <Monogram>SF</Monogram>,
 } satisfies Record<string, ReactNode>;
 
 export type Glyph = keyof typeof glyphs;
 
-export type Tile = { id: string; name: string; href: string; tone: ToneName; glyph: Glyph };
-
-/**
- * The arc, left to right at rest. One tonal ramp: navy at the apex (the
- * Council), stepping lighter outward to sand at both ends. The two ends are
- * neighbours when the drift wraps, so the ramp is seamless in motion too.
- */
-export const arcTiles: Tile[] = [
-  { id: 'ny', name: 'New York chapter', href: '/about', tone: 'sand', glyph: 'ny' },
-  { id: 'fellowship', name: 'Hsing Fellowship', href: '/initiatives#fellowship', tone: 'mist', glyph: 'fellowship' },
-  { id: 'grants', name: 'CIT Grants', href: '/initiatives#grants', tone: 'columbia', glyph: 'grants' },
-  { id: 'dinners', name: 'Speaker dinners', href: '/initiatives#events', tone: 'sky', glyph: 'dinners' },
-  { id: 'letter', name: 'The monthly letter', href: '/membership', tone: 'royal', glyph: 'letter' },
-  { id: 'council', name: 'The Council', href: '/about', tone: 'navy', glyph: 'council' },
-  { id: 'hours', name: 'Alumni office hours', href: '/initiatives', tone: 'royal', glyph: 'hours' },
-  { id: 'reunions', name: 'Spring & summer reunions', href: '/initiatives#events', tone: 'sky', glyph: 'reunions' },
-  { id: 'hike', name: 'Summer hike', href: '/initiatives#events', tone: 'columbia', glyph: 'hike' },
-  { id: 'qa', name: 'Q&As', href: '/initiatives', tone: 'mist', glyph: 'qa' },
-  { id: 'sf', name: 'San Francisco chapter', href: '/about', tone: 'sand', glyph: 'sf' },
-];
-
 type TileArtProps = {
   tone: ToneName;
   glyph: Glyph;
-  /** Floating tiles get the deep shadow; inline tiles a soft one. */
-  float?: boolean;
   className?: string;
   style?: CSSProperties;
 };
 
 /** One squircle: tonal fill, top sheen, inner highlight, glyph. */
-export function TileArt({ tone, glyph, float = false, className, style }: TileArtProps) {
+export function TileArt({ tone, glyph, className, style }: TileArtProps) {
   return (
     <span
       aria-hidden="true"
@@ -147,7 +105,7 @@ export function TileArt({ tone, glyph, float = false, className, style }: TileAr
         boxShadow: [
           'inset 0 1px 0.5px 0 oklch(1 0 0 / 0.55)',
           'inset 0 -0.5em 1em -0.5em oklch(0.2 0.03 260 / 0.14)',
-          float ? 'var(--shadow-float)' : 'var(--shadow-soft)',
+          'var(--shadow-soft)',
         ].join(', '),
         ...style,
       }}

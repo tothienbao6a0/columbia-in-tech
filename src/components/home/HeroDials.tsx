@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * Development-only DialKit panel for the hero entrance. HeroStage loads this
- * lazily behind `process.env.NODE_ENV === 'development'`, so dialkit and its styles never reach
- * the production bundle. Values flow back up through `onChange`.
+ * Development-only DialKit panel for the hero type. HeroStage loads this
+ * lazily behind `process.env.NODE_ENV === 'development'`, so dialkit and its
+ * styles never reach the production bundle. Values flow back up through `onChange`.
  */
 import { useEffect, useRef } from 'react';
 import { DialRoot, useDialKit } from 'dialkit';
@@ -19,19 +19,19 @@ type Props = {
 export default function HeroDials({ defaults, onChange, onReplay }: Props) {
   const replayRef = useRef(onReplay);
   replayRef.current = onReplay;
+  const { axes, spring } = defaults;
 
   const params = useDialKit(
-    'Hero entrance',
+    'Hero type',
     {
-      tileStagger: [defaults.tileStagger, 0, 0.3], // s between tile pairs
-      tileSpring: {
-        type: 'spring',
-        visualDuration: defaults.tileSpring.visualDuration ?? 0.7,
-        bounce: defaults.tileSpring.bounce ?? 0.18,
-      },
-      arcRadius: [defaults.arcRadius, 0.45, 0.8], // fraction of arc width
-      driftSpeed: [defaults.driftSpeed, 0, 0.6], // slots per second
-      headlineDelay: [defaults.headlineDelay, 0, 2000], // ms after hydration
+      waveSpeed: [defaults.waveSpeed, 0.25, 3], // × entrance crest and ambient loop speed
+      radius: [defaults.radius, 0.3, 4], // em the cursor's swell reaches
+      minWght: [axes.minWght, 100, 900],
+      maxWght: [axes.maxWght, 100, 900],
+      minRond: [axes.minRond, 0, 100],
+      maxRond: [axes.maxRond, 0, 100],
+      stiffness: [spring.stiffness, 20, 600], // spring pull
+      damping: [spring.damping, 2, 60], // critical ≈ 2·√stiffness
       replay: { type: 'action', label: 'Replay entrance' },
     },
     { onAction: (action) => action === 'replay' && replayRef.current() },
@@ -40,11 +40,10 @@ export default function HeroDials({ defaults, onChange, onReplay }: Props) {
   const key = JSON.stringify(params);
   useEffect(() => {
     onChange({
-      tileStagger: params.tileStagger,
-      tileSpring: params.tileSpring as HeroDialValues['tileSpring'],
-      arcRadius: params.arcRadius,
-      driftSpeed: params.driftSpeed,
-      headlineDelay: params.headlineDelay,
+      waveSpeed: params.waveSpeed,
+      radius: params.radius,
+      axes: { minWght: params.minWght, maxWght: params.maxWght, minRond: params.minRond, maxRond: params.maxRond },
+      spring: { stiffness: params.stiffness, damping: params.damping },
     });
     // `key` captures every value; `params` is a fresh object each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps

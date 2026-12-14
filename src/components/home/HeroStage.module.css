@@ -1,0 +1,56 @@
+/*
+ * Type is the hero. Each glyph reads its own axes from two custom properties
+ * (--w weight, --r roundness) that the frame loop writes; the server frame and
+ * reduced motion use the values set on the headline.
+ */
+
+.title {
+  position: relative;
+  font-optical-sizing: auto;
+  font-size: clamp(2.9rem, 9.2vw + 0.4rem, 10.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* Width is locked (in em) after the font loads, so weight never reflows the line;
+   a glyph heavier than its box overflows evenly on both sides. */
+.glyph {
+  display: inline-flex;
+  justify-content: center;
+  font-variation-settings: 'wght' var(--w), 'ROND' var(--r);
+}
+
+/* One barely-there light, drifting slowly. Nothing else on the ground. */
+.light {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 46%;
+  width: max(70rem, 120vmax);
+  aspect-ratio: 1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, oklch(0.86 0.045 230 / 0.26), oklch(0.86 0.045 230 / 0.08) 45%, transparent);
+  transform: translate(-50%, -50%);
+  animation: drift 36s ease-in-out infinite alternate;
+}
+
+@keyframes drift {
+  from {
+    transform: translate(-58%, -52%) scale(0.92);
+  }
+  to {
+    transform: translate(-42%, -47%) scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .light {
+    animation: none;
+  }
+}

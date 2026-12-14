@@ -57,7 +57,7 @@ export type DiveMix = {
   turn: number;
   /** What it looks at: 0 = the planet's centre, 1 = ahead of the lion. */
   look: number;
-  /** The window: 0 = the orb, 1 = the whole hero. */
+  /** The sky: 0 = see-through (the page around the planet), 1 = painted. */
   open: number;
   /** The headline and its button: 1 = shown, 0 = gone. */
   text: number;
@@ -77,10 +77,19 @@ export function diveMix(t: number): DiveMix {
   };
 }
 
-/** Radius of the window at `open`: from the orb's own radius to past the farthest corner of the hero. */
-export function windowRadius(orb: { x: number; y: number; r: number }, w: number, h: number, open: number): number {
-  const corner = Math.max(Math.hypot(orb.x, orb.y), Math.hypot(w - orb.x, orb.y), Math.hypot(orb.x, h - orb.y), Math.hypot(w - orb.x, h - orb.y));
-  return orb.r + (corner + 2 - orb.r) * clamp01(open);
+
+/**
+ * The orb's life, in radians of camera motion. `appear` (0–1) is how far into its entrance: it spins in a
+ * turn and a half and settles; after that it breathes, precessing slowly so it reads as a solid globe; and
+ * it leans toward the cursor (`cx`, `cy` in −1…1 from the orb's centre).
+ */
+export function orbLife(time: number, appear: number, cx: number, cy: number) {
+  const settle = 1 - Math.pow(1 - Math.min(1, Math.max(0, appear)), 3);
+  return {
+    roll: (1 - settle) * -2.6,
+    pitch: 0.07 * Math.sin(time * 0.45) - cy * 0.3,
+    yaw: 0.14 * Math.sin(time * 0.27 + 1.3) + cx * 0.32,
+  };
 }
 
 /** Fog that keeps its look at street level but never swallows the planet seen from altitude `alt` metres. */

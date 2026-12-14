@@ -14,7 +14,7 @@
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
-import { HORIZON_ALT, STAGE, diveMix, easeOutBack, fogAt, lerpLog, orbitDistance, windowRadius, type Stage } from './stage';
+import { HORIZON_ALT, STAGE, diveMix, easeOutBack, fogAt, lerpLog, orbLife, orbitDistance, type Stage } from './stage';
 import { keyAction } from './controls';
 import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
 import { buildTerrain } from './terrain';
@@ -69,7 +69,7 @@ export default function Walk({ className }: { className?: string }) {
 
       let renderer: import('three').WebGLRenderer;
       try {
-        renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+        renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, premultipliedAlpha: false, powerPreference: 'high-performance' });
       } catch {
         return; // No WebGL: the headline stands on the paper alone.
       }
@@ -175,7 +175,7 @@ export default function Walk({ className }: { className?: string }) {
       const tourDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
       const hubDir = onLoop(HUB.s, HUB.offset).dir;
       const game = createGame(start.dir, start.right, TOUR.length);
-      game.idleFor = 0; // hold the Low Library shot for a beat before the courier sets off
+      game.idleFor = RULES.idle; // the courier is already on its rounds, so the orb turns from the start
       // The lion's body in the vertical (climb.ts). While you play, or once it is up off the street, what
       // stops it is real height: steps are walked up, walls climbed. The autopilot keeps its street plan.
       const body = createBody();
@@ -359,7 +359,17 @@ export default function Walk({ className }: { className?: string }) {
       let backEase: number = CAM.back;
       let roll = 0;
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
-      let lastClip = '', lastText = '';
+      let lastText = '';
+      const loopFwd = new THREE.Vector3();
+      const tilt = { x: 0, y: 0 }, tiltTo = { x: 0, y: 0 };
+      // The globe leans toward the cursor while it is the orb.
+      const onHover = (e: PointerEvent) => {
+        if (stage !== 'orb' || !orb.r) return void Object.assign(tiltTo, { x: 0, y: 0 });
+        const b = host.getBoundingClientRect();
+        tiltTo.x = Math.max(-1, Math.min(1, (e.clientX - b.left - orb.x) / (orb.r * 3)));
+        tiltTo.y = Math.max(-1, Math.min(1, (e.clientY - b.top - orb.y) / (orb.r * 3)));
+      };
+      window.addEventListener('pointermove', onHover, { passive: true });
       const lastFwd: [number, number, number] = [0, 0, 0];
       const touch = window.matchMedia('(hover: none)').matches;
 
@@ -448,13 +458,21 @@ export default function Walk({ className }: { className?: string }) {
         if (stage === 'orb') measureOrb(); // fonts and layout can still move it
         const mix = diveMix(stageT);
         const w = host.clientWidth || 1, h = host.clientHeight || 1;
+        // The orb arrives alive (orbLife in stage.ts): it springs up from nothing while it spins into place.
+        const appearT = revealAt < 0 ? 0 : reduced ? 1 : Math.min(1, (clock - revealAt) / STAGE.appearSeconds);
+        const appear = easeOutBack(appearT);
         if (stageT < 1) {
           // From orbit: along the loop's axis from the sunny side, so the street is the planet's rim and the lion on top.
-          const d = orbitDistance(R, Math.max(24, orb.r * STAGE.fill), h, baseFov);
+          const ol = orbLife(clock, appearT, tilt.x, tilt.y);
+          const d = orbitDistance(R, Math.max(24, orb.r * STAGE.fill), h, baseFov) / Math.max(0.02, appear);
           // The loop's axis, not the lion's heading: at the start it faces Low, across the loop.
-          loopAxis.set(...onLoop(toStreet(game.pos).s, 0).right);
-          orbitDir.copy(loopAxis).multiplyScalar(-Math.cos(STAGE.tilt)).addScaledVector(up, Math.sin(STAGE.tilt));
-          orbitUp.copy(up).multiplyScalar(Math.cos(STAGE.tilt)).addScaledVector(loopAxis, Math.sin(STAGE.tilt));
+          const lf = onLoop(toStreet(game.pos).s, 0);
+          loopAxis.set(...lf.right);
+          loopFwd.set(...lf.forward);
+          orbitDir.copy(loopAxis).multiplyScalar(-Math.cos(STAGE.tilt + ol.pitch)).addScaledVector(up, Math.sin(STAGE.tilt + ol.pitch)).addScaledVector(loopFwd, ol.yaw).normalize();
+          orbitUp.copy(up).addScaledVector(orbitDir, -up.dot(orbitDir)).normalize();
+          // The spin-in: a roll about the view axis that settles to nothing.
+          if (ol.roll) orbitUp.applyAxisAngle(orbitDir, ol.roll);
           const followR = camPos.length();
           diveDir.copy(camPos).normalize().multiplyScalar(mix.turn).addScaledVector(orbitDir, 1 - mix.turn).normalize();
           camera.position.copy(diveDir).multiplyScalar(R + lerpLog(d - R, Math.max(0.5, followR - R), mix.fall));
@@ -480,21 +498,20 @@ export default function Walk({ className }: { className?: string }) {
         fog.near = fg.near;
         fog.far = fg.far;
         horizon.group.visible = alt < HORIZON_ALT;
-        // The window: a circle that is the orb on the page and opens to the whole hero as you dive.
-        const appear = revealAt < 0 ? 0 : reduced ? 1 : easeOutBack(Math.min(1, (clock - revealAt) / STAGE.appearSeconds));
-        const clip = !orbEl || stageT >= 1 ? 'none' : `circle(${(windowRadius(orb, w, h, mix.open) * (mix.open > 0 ? 1 : appear)).toFixed(1)}px at ${orb.x.toFixed(1)}px ${orb.y.toFixed(1)}px)`;
-        if (clip !== lastClip) {
-          host.style.clipPath = clip;
-          lastClip = clip;
-        }
+        // The planet floats on the page: the sky is see-through until you dive, then it blooms in around you.
+        inkPass.setSkyAlpha(orbEl && !reduced ? mix.open : 1);
+        sky.mesh.visible = !orbEl || reduced || mix.open > 0;
+        // Ease the tilt toward the cursor.
+        tilt.x += (tiltTo.x - tilt.x) * Math.min(1, dt * 4);
+        tilt.y += (tiltTo.y - tilt.y) * Math.min(1, dt * 4);
         const heroEl = orbEl ? host.closest<HTMLElement>('[data-intro]') : null;
         if (heroEl) {
           const text = mix.text.toFixed(3);
           if (text !== lastText) {
             heroEl.style.setProperty('--hero-text', text);
-            heroEl.style.setProperty('--orb-appear', appear.toFixed(3));
+            heroEl.style.setProperty('--orb-appear', appearT.toFixed(3));
             lastText = text;
-          } else if (appear < 1) heroEl.style.setProperty('--orb-appear', appear.toFixed(3));
+          } else if (appearT < 1) heroEl.style.setProperty('--orb-appear', appearT.toFixed(3));
         }
         horizon.update(clock, dt, camera, up);
         ground.update?.(clock);
@@ -527,7 +544,7 @@ export default function Walk({ className }: { className?: string }) {
         watchDone.disconnect();
         window.removeEventListener(CONVERGE_EVENT, rise);
         orbEl?.removeEventListener('click', onOrb);
-        host.style.clipPath = '';
+        window.removeEventListener('pointermove', onHover);
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
         window.removeEventListener('blur', onBlur);

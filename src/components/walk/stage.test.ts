@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STAGE, diveMix, fogAt, lerpLog, orbitDistance, windowRadius } from './stage';
+import { STAGE, diveMix, fogAt, lerpLog, orbLife, orbitDistance } from './stage';
 
 describe('hero stages', () => {
   it('puts the camera where the planet fills the orb', () => {
@@ -37,11 +37,15 @@ describe('hero stages', () => {
     expect(diveMix(0.62).open).toBeCloseTo(1, 9);
     expect(diveMix(0.62).fall).toBeLessThan(1);
   });
-  it('opens the window from the orb to past every corner', () => {
-    const orb = { x: 700, y: 640, r: 130 };
-    expect(windowRadius(orb, 1440, 900, 0)).toBe(130);
-    const full = windowRadius(orb, 1440, 900, 1);
-    for (const [x, y] of [[0, 0], [1440, 0], [0, 900], [1440, 900]]) expect(Math.hypot(x - orb.x, y - orb.y)).toBeLessThan(full);
+  it('spins the orb in and settles, then only breathes and leans toward the cursor', () => {
+    expect(Math.abs(orbLife(0, 0, 0, 0).roll)).toBeGreaterThan(2);
+    expect(orbLife(5, 1, 0, 0).roll).toBeCloseTo(0, 9);
+    for (let t = 0; t < 60; t += 0.5) {
+      const l = orbLife(t, 1, 0, 0);
+      expect(Math.abs(l.pitch)).toBeLessThan(0.1);
+      expect(Math.abs(l.yaw)).toBeLessThan(0.15);
+    }
+    expect(orbLife(0, 1, 1, 0).yaw).toBeGreaterThan(orbLife(0, 1, -1, 0).yaw);
   });
   it('falls in log space: most of the distance goes early, the last metres slow', () => {
     expect(lerpLog(1000, 10, 0)).toBeCloseTo(1000);

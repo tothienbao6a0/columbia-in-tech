@@ -221,7 +221,8 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       {/* The way in: a round window onto the planet (drawn by Walk underneath), opened by a click. */}
       <button type="button" data-orb className={styles.orb} aria-label={heroGame.enter}>
         <span className={styles.play} aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22">
+          {/* The triangle sits on its centroid (x ≈ 12.4 of 24), the optical centre of a play mark. */}
+          <svg viewBox="0 0 24 24" width="22" height="22" style={{ display: 'block' }}>
             <path d="M8.5 5.6v12.8a1 1 0 0 0 1.53.85l10.1-6.4a1 1 0 0 0 0-1.7l-10.1-6.4A1 1 0 0 0 8.5 5.6z" fill="currentColor" />
           </svg>
         </span>

@@ -215,6 +215,7 @@ uniform sampler2D uDepth;
 uniform vec2 uTexel;
 uniform vec3 uInk;
 uniform float uWidth;
+uniform float uSkyAlpha; // 0: the sky is the page (the hero's orb), 1: painted sky
 varying vec2 vUv;
 
 float gFade; // this pixel's line opacity, from its own distance
@@ -286,7 +287,12 @@ void main() {
   // The painted sky keeps its saturation: only geometry is graded.
   bool sky = c.a <= 0.0 && texture2D(uDepth, vUv).r >= ${INK.skyDepth};
   vec3 base = sky ? color.rgb : grade(color.rgb);
-  gl_FragColor = vec4(mix(base, uInk, e * ${INK.opacity.toFixed(2)}), 1.0);
+  float ia = e * ${INK.opacity.toFixed(2)};
+  // Over the sky the canvas can be see-through (straight alpha): the planet floats on the page, its outline still drawn.
+  float sa = sky ? uSkyAlpha : 1.0;
+  float a = sa + ia * (1.0 - sa);
+  vec3 rgb = (base * sa * (1.0 - ia) + uInk * ia) / max(a, 1e-4);
+  gl_FragColor = vec4(rgb, a);
   #include <colorspace_fragment>
 }
 `;
@@ -310,10 +316,11 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
   const normalMat = createNormalMaterial(THREE);
   const texel = new THREE.Vector2();
   const width = { value: 1 };
+  const skyAlpha = { value: 1 };
   const composite = new THREE.ShaderMaterial({
     vertexShader: QUAD_VERTEX,
     fragmentShader: COMPOSITE_FRAGMENT,
-    uniforms: { uColor: { value: color.texture }, uNormal: { value: normal.texture }, uDepth: { value: depth }, uTexel: { value: texel }, uInk: { value: ink }, uWidth: width },
+    uniforms: { uColor: { value: color.texture }, uNormal: { value: normal.texture }, uDepth: { value: depth }, uTexel: { value: texel }, uInk: { value: ink }, uWidth: width, uSkyAlpha: skyAlpha },
     depthTest: false,
     depthWrite: false,
   });
@@ -325,6 +332,10 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
   const clear = new THREE.Color(0, 0, 0);
 
   return {
+    /** How much of the painted sky shows (0 = the page shows through around the world). */
+    setSkyAlpha(a: number) {
+      skyAlpha.value = Math.min(1, Math.max(0, a));
+    },
     setSize(w: number, h: number, pixel: number) {
       const W = Math.max(1, Math.round(w * pixel)), H = Math.max(1, Math.round(h * pixel));
       color.setSize(W, H);

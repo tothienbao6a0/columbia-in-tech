@@ -41,7 +41,8 @@
   pointer-events: none;
 }
 
-/* The orb: a window onto the planet. Walk clips its canvas to exactly this circle. */
+/* The orb: the planet itself floating on the page (Walk draws it there, with a see-through sky). The
+   button is just its round hit area; the only chrome is the play mark and a soft shadow beneath. */
 .orb {
   position: relative;
   z-index: 1;
@@ -53,23 +54,30 @@
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  box-shadow:
-    0 0 0 1.5px color-mix(in oklch, var(--columbia-ink) 85%, transparent),
-    0 24px 60px -24px rgb(19 40 75 / 0.45);
-  transition: box-shadow 220ms ease;
+}
+.orb::before {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 1%;
+  height: 9%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(19 40 75 / 0.26), transparent);
+  filter: blur(6px);
+  scale: var(--orb-appear, 1);
+  z-index: -1;
 }
 .hero[data-stage='orb'] .orb {
-  opacity: var(--orb-appear, 1);
+  opacity: 1;
   pointer-events: auto;
 }
 .hero[data-stage='dive'] .orb,
 .hero[data-stage='rise'] .orb {
   opacity: var(--hero-text, 1);
 }
-.orb:hover {
-  box-shadow:
-    0 0 0 2.5px var(--columbia-ink),
-    0 28px 70px -22px rgb(19 40 75 / 0.55);
+.hero[data-stage='orb'] .play {
+  opacity: clamp(0, calc(var(--orb-appear, 1) * 2 - 1), 1);
 }
 .orb:focus-visible {
   outline: 2px solid var(--columbia-ink);
@@ -81,10 +89,9 @@
   inset: 0;
   margin: auto;
   width: 4.25rem;
-  aspect-ratio: 1;
+  height: 4.25rem;
   display: grid;
   place-items: center;
-  padding-left: 0.2rem; /* the triangle's optical centre */
   border-radius: 999px;
   color: var(--columbia-ink);
   background: color-mix(in oklch, white 72%, transparent);

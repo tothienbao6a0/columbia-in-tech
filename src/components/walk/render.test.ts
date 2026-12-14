@@ -1,8 +1,57 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { box } from './kit';
-import { RAMP, geometryFor, partMatrix, rampTexel } from './render';
+import { TONES, box, sphere } from './kit';
+import {
+  BEND_GLSL,
+  FOLIAGE,
+  MAT,
+  RAMP,
+  SURFACE,
+  bendFor,
+  buildParts,
+  contactShade,
+  courseFade,
+  framePoint,
+  geometryFor,
+  materialId,
+  partMatrix,
+  partsShader,
+  patchToon,
+  rampTexel,
+  type CanopyPart,
+  type PlacedPart,
+} from './render';
 import { R, propFrame } from './world';
+
+/** GLSL ES 3.0 reserved words (that are not also keywords we mean to use). */
+const GLSL_RESERVED = [
+  'flat', 'smooth', 'sample', 'patch', 'input', 'output', 'filter', 'active', 'common', 'partition', 'centroid', 'invariant', 'precise',
+  'coherent', 'volatile', 'restrict', 'readonly', 'writeonly', 'resource', 'atomic_uint', 'noperspective', 'subroutine', 'superp', 'buffer',
+  'shared', 'asm', 'class', 'union', 'enum', 'typedef', 'template', 'this', 'goto', 'inline', 'noinline', 'public', 'static', 'extern',
+  'external', 'interface', 'long', 'short', 'double', 'half', 'fixed', 'unsigned', 'sizeof', 'cast', 'namespace', 'using', 'packed',
+];
+
+/** Every identifier a GLSL snippet uses (directives and comments stripped). */
+function glslWords(src: string): Set<string> {
+  const code = src
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('#'))
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  return new Set(code.match(/[A-Za-z_]\w*/g) ?? []);
+}
+
+/** Brackets balance: a cheap syntax check where there is no GLSL compiler. */
+function balanced(src: string): boolean {
+  const open = '([{', close = ')]}';
+  const stack: string[] = [];
+  for (const ch of src) {
+    if (open.includes(ch)) stack.push(ch);
+    else if (close.includes(ch) && stack.pop() !== open[close.indexOf(ch)]) return false;
+  }
+  return stack.length === 0;
+}
 
 describe('toon light ramp', () => {
   it('is teal in shade, a thin half-tone at the terminator, warm in light', () => {
@@ -49,5 +98,137 @@ describe('walk renderer geometry', () => {
     expect(p.length()).toBeCloseTo(R + 3, 4);
     const up = new THREE.Vector3(0, 1, 0).transformDirection(m);
     expect(up.dot(p.clone().normalize())).toBeCloseTo(1, 4);
+  });
+});
+
+describe('material ids', () => {
+  it('maps glass, brick and brownstone to their own ids and everything else to plain', () => {
+    expect(materialId('glass')).toBe(MAT.glass);
+    expect(materialId('brick')).toBe(MAT.brick);
+    expect(materialId('brownstone')).toBe(MAT.brownstone);
+    for (const t of TONES) if (!['glass', 'brick', 'brownstone'].includes(t)) expect(materialId(t)).toBe(MAT.plain);
+    expect(new Set(Object.values(MAT)).size).toBe(Object.keys(MAT).length);
+  });
+});
+
+describe('surface treatments', () => {
+  it('darkens to the contact floor at the ground and recovers by the contact height', () => {
+    expect(contactShade(0)).toBeCloseTo(SURFACE.contactFloor, 6);
+    expect(contactShade(-1)).toBeCloseTo(SURFACE.contactFloor, 6);
+    expect(contactShade(SURFACE.contactHeight)).toBe(1);
+    expect(contactShade(10)).toBe(1);
+    for (let h = 0; h < 1.2; h += 0.1) expect(contactShade(h + 0.1)).toBeGreaterThanOrEqual(contactShade(h));
+  });
+
+  it('draws course lines at ~15% up close and none by 25 m', () => {
+    expect(courseFade(5)).toBeCloseTo(0.15, 6);
+    expect(courseFade(20)).toBeGreaterThan(0);
+    expect(courseFade(20)).toBeLessThan(0.15);
+    expect(courseFade(SURFACE.courseFadeFar)).toBe(0);
+    expect(courseFade(60)).toBe(0);
+  });
+});
+
+describe('foliage bend', () => {
+  const tree = { ...propFrame({ prop: 'x', s: 40, offset: 11 }), scale: 1.2 };
+  const clump: CanopyPart = { ...sphere(1, 8, -1, 3, 'leaf'), canopy: { centre: [0.5, 9, -0.5], radius: 4 } };
+
+  it('maps a frame point exactly where partMatrix puts a part based there (rigid and bent)', () => {
+    for (const frame of [tree, { ...tree, bent: true, scale: undefined }]) {
+      const at: [number, number, number] = [2, 7, -3];
+      const p = new THREE.Vector3().setFromMatrixPosition(partMatrix(THREE, frame, box(...at, 1, 1, 1, 'leaf'), new THREE.Matrix4()));
+      const q = framePoint(frame, at);
+      expect(p.distanceTo(new THREE.Vector3(...q))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('puts the crown centre in world space and its radius, scaled, in w; solids stay at zero', () => {
+    const b = bendFor(tree, clump);
+    expect(b[3]).toBeCloseTo(4 * 1.2, 9);
+    expect(bendFor({ ...tree, bent: true }, clump)[3]).toBe(4);
+    expect(new THREE.Vector3(b[0], b[1], b[2]).distanceTo(new THREE.Vector3(...framePoint(tree, clump.canopy!.centre)))).toBeLessThan(1e-9);
+    expect(bendFor(tree, sphere(0, 2, 0, 0.4, 'leaf'))).toEqual([0, 0, 0, 0]);
+  });
+
+  it('keeps the rim jitter outward and about a tenth of the clump', () => {
+    expect(FOLIAGE.jitter).toBeGreaterThan(0.05);
+    expect(FOLIAGE.jitter).toBeLessThanOrEqual(0.15);
+  });
+
+  it('writes aBend and aMat per instance, one mesh (one draw) per shape', () => {
+    const placed: PlacedPart[] = [
+      { frame: tree, part: clump },
+      { frame: tree, part: box(0, 0, 0, 4, 10, 4, 'brick') },
+      { frame: tree, part: box(0, 3, -2.1, 1, 1.5, 0.1, 'glass') },
+      { frame: tree, part: sphere(0, 0, 0, 1, 'granite') },
+    ];
+    const tones = Object.fromEntries(TONES.map((t) => [t, new THREE.Color()])) as Record<(typeof TONES)[number], THREE.Color>;
+    const { group, dispose } = buildParts(THREE, placed, tones, new THREE.Texture());
+    const meshes = group.children as THREE.InstancedMesh[];
+    expect(meshes.map((m) => m.count).sort()).toEqual([2, 2]);
+    const material = meshes[0].material;
+    expect(meshes.every((m) => m.material === material)).toBe(true);
+    const bySphere = meshes.find((m) => m.geometry.type === 'SphereGeometry')!;
+    const bend = bySphere.geometry.getAttribute('aBend') as THREE.InstancedBufferAttribute;
+    expect(bend.itemSize).toBe(4);
+    expect(bend.getW(0)).toBeCloseTo(4 * 1.2, 5);
+    expect(bend.getW(1)).toBe(0);
+    const byBox = meshes.find((m) => m.geometry.type === 'BoxGeometry')!;
+    const mat = byBox.geometry.getAttribute('aMat') as THREE.InstancedBufferAttribute;
+    expect(mat.itemSize).toBe(1);
+    expect([mat.getX(0), mat.getX(1)]).toEqual([MAT.brick, MAT.glass]);
+    dispose();
+  });
+});
+
+describe('parts shader', () => {
+  const toon = THREE.ShaderLib.toon;
+  const { vertexShader, fragmentShader } = patchToon(toon.vertexShader, toon.fragmentShader);
+
+  it('declares and uses aBend and aMat', () => {
+    expect(vertexShader).toMatch(/attribute vec4 aBend;/);
+    expect(vertexShader).toMatch(/attribute float aMat;/);
+    expect(vertexShader).toContain('aBend.w > 0.0');
+    expect(vertexShader).toContain('aBend.xyz');
+    expect(vertexShader).toContain('vPartMat = aMat;');
+    expect(fragmentShader).toContain('varying float vPartMat;');
+    expect(fragmentShader).toContain('int(vPartMat + 0.5)');
+  });
+
+  it('jitters before projecting and swaps the normal after, and shades before output', () => {
+    const at = (s: string, x: string) => s.indexOf(x);
+    expect(at(vertexShader, '#include <begin_vertex>')).toBeLessThan(at(vertexShader, 'foliageJitter(transformed'));
+    expect(at(vertexShader, 'foliageJitter(transformed')).toBeLessThan(at(vertexShader, '#include <project_vertex>'));
+    expect(at(vertexShader, '#include <project_vertex>')).toBeLessThan(at(vertexShader, 'vNormal = normalize(mix(crownN'));
+    // Crowns take cast shadows on their bounding shell, set before three computes the shadow coordinates.
+    expect(at(vertexShader, '#include <worldpos_vertex>')).toBeLessThan(at(vertexShader, 'worldPosition.xyz = aBend.xyz'));
+    expect(at(vertexShader, 'worldPosition.xyz = aBend.xyz')).toBeLessThan(at(vertexShader, '#include <shadowmap_vertex>'));
+    expect(at(fragmentShader, 'outgoingLight *= mix(')).toBeLessThan(at(fragmentShader, '#include <opaque_fragment>'));
+    expect(fragmentShader).toContain(`length(vPartWorld) - ${R.toFixed(1)}`);
+  });
+
+  it('feeds its uniforms through onBeforeCompile with its own program key', () => {
+    const tones = Object.fromEntries(TONES.map((t) => [t, new THREE.Color()])) as Record<(typeof TONES)[number], THREE.Color>;
+    const { group, dispose } = buildParts(THREE, [{ frame: propFrame({ prop: 'x', s: 0, offset: 10 }), part: box(0, 0, 0, 1, 1, 1, 'glass') }], tones, new THREE.Texture());
+    const material = (group.children[0] as THREE.InstancedMesh).material as THREE.MeshToonMaterial;
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: toon.vertexShader, fragmentShader: toon.fragmentShader };
+    material.onBeforeCompile(shader as never, undefined as never);
+    expect(Object.keys(shader.uniforms).sort()).toEqual(['uCourseInk', 'uSkyHorizon', 'uSkyZenith']);
+    expect(shader.fragmentShader).toContain('uniform vec3 uSkyHorizon;');
+    expect(material.customProgramCacheKey()).toBe('morningside-parts');
+    dispose();
+  });
+
+  it('throws if three moves a chunk it hooks', () => {
+    expect(() => patchToon(toon.vertexShader.replace('#include <project_vertex>', ''), toon.fragmentShader)).toThrow(/project_vertex/);
+  });
+
+  it('uses no GLSL reserved word as an identifier, and its brackets balance', () => {
+    const g = partsShader();
+    for (const src of [BEND_GLSL, ...Object.values(g)]) {
+      const words = glslWords(src);
+      for (const w of GLSL_RESERVED) expect(words.has(w), `"${w}" in ${src.slice(0, 60)}`).toBe(false);
+      expect(balanced(src)).toBe(true);
+    }
   });
 });

@@ -251,36 +251,13 @@ export function flagpole(): Prop {
   parts.push(cylinder(0, 12.3, 0, 0.22, 0.1, 'iron'), cylinder(0, 12.4, 0, 0.06, 0.06, 'iron'), sphere(0, 12.44, 0, 0.3, 'cream'));
   parts.push(cylinder(0.11, 2.5, 0.02, 0.014, 9.85, 'cream'), box(0.15, 2.4, 0, 0.04, 0.18, 0.04, 'iron'));
 
-  // Flag: four panels in a zigzag ripple, hoisted to the truck.
-  const H = 1.5, L = 0.62, top = 12.15;
-  const turns = [0.22, -0.32, 0.3, -0.24];
-  let px = 0.13, pz = 0.02;
-  const panels: { cx: number; cz: number; th: number }[] = [];
-  for (const th of turns) {
-    const ex = px + L * Math.cos(th), ez = pz + L * Math.sin(th);
-    panels.push({ cx: (px + ex) / 2, cz: (pz + ez) / 2, th });
-    parts.push(box((px + ex) / 2, top - H, (pz + ez) / 2, L + 0.02, H, 0.03, 'columbia', -th));
-    px = ex;
-    pz = ez;
-  }
-  parts.push(box(0.13, top - H, 0.02, 0.05, H, 0.05, 'cream')); // heading
-  // The crown, on both faces of the second panel: band, three points with pearls.
-  const { cx, cz, th } = panels[1]!;
-  const ux = Math.cos(th), uz = Math.sin(th);
-  const nx = Math.sin(th), nz = -Math.cos(th);
-  const yc = top - H / 2;
-  for (const side of [1, -1]) {
-    const at = (u: number, out = 0.022) => [cx + u * ux + side * out * nx, cz + u * uz + side * out * nz] as const;
-    const [bx, bz] = at(0);
-    parts.push(box(bx, yc - 0.2, bz, 0.42, 0.1, 0.012, 'cream', -th));
-    for (const [u, h] of [[-0.16, 0.2], [0, 0.26], [0.16, 0.2]] as const) {
-      const [qx, qz] = at(u);
-      parts.push(box(qx, yc - 0.1, qz, 0.07, h, 0.012, 'cream', -th), sphere(qx, yc - 0.1 + h - 0.02, qz, 0.07, 'cream'));
-    }
-  }
+  // The flag itself flies in soul.ts, animated, at FLAG's hoist.
 
   return prop('flagpole', parts);
 }
+
+/** Where the flagpole's flag flies (drawn and animated by soul.ts): hoist x, bottom, height, length, metres. */
+export const FLAG = { hoistX: 0.13, bottom: 10.65, height: 1.5, length: 2.48 } as const;
 
 /* ── USPS mailbox ────────────────────────────────────────────────── */
 

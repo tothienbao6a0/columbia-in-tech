@@ -708,10 +708,11 @@ export function stepTraffic(cars: Car[], t: Track, dt: number, obstacleU = NaN) 
  * marks the members kept on phones.
  *
  * Lanes: College Walk's paving is clear for |o| ≤ ~4.3 (its lamp posts stand
- * at ±4.95, benches at ±6.15; the sundial sits at s ≈ −21, o −5). Broadway's
- * south sidewalk is walkable under the awnings at +8.6 (lamps at +7.6,
- * shopfronts from ~+9, the bus shelter at s ≈ 224–229); its north side only
- * by the kerb, −6.3 (hydrant, bins and the subway stair at −7 to −8.2).
+ * at ±4.95, benches at ±6.15; the sundial sits at s ≈ −9, o −4.6). West of
+ * Broadway, 116th's north sidewalk is walkable under the awnings at +8.6
+ * (lamps at +7.6, shopfronts from ~+9; the subway stairs at s ≈ 121 and 139
+ * and the bus shelter at s ≈ 193–199 sit between beats); its south side only
+ * by the kerb, −6.3 (hydrant, bins and news box at −7 to −7.6).
  * Morningside's stoops reach +7.5 and −7 and the river wall runs on to
  * s ≈ 513, so its walkers keep to +6.5 / −6.4. Narrow sidewalks get one
  * walker per stretch, so nobody walks through anybody.
@@ -719,14 +720,14 @@ export function stepTraffic(cars: Car[], t: Track, dt: number, obstacleU = NaN) 
 export type Walker = { route: Route; lo: number; hi: number; small?: boolean; dog?: boolean };
 export const WALKERS: Walker[] = [
   // College Walk
-  { route: { s0: -16, s1: 60, o: -4.0, speed: 1.25, pause: 3, phase: 0 }, lo: -4.3, hi: -3.5 },
+  { route: { s0: -6, s1: 60, o: -4.0, speed: 1.25, pause: 3, phase: 0 }, lo: -4.3, hi: -3.5 },
   { route: { s0: -88, s1: -28, o: -4.0, speed: 1.15, pause: 3.5, phase: 18 }, lo: -4.3, hi: -3.5 },
   { route: { s0: -50, s1: 70, o: -1.9, speed: 1.0, pause: 4, phase: 40 }, lo: -2.2, hi: -1.5, small: true, dog: true },
   { route: { s0: -88, s1: 10, o: 1.6, speed: 1.35, pause: 2, phase: 25 }, lo: 1.2, hi: 1.95, small: true },
   { route: { s0: -70, s1: 85, o: 2.7, speed: 1.15, pause: 3.5, phase: 70 }, lo: 2.45, hi: 3.0, small: true },
   { route: { s0: -40, s1: 88, o: 3.8, speed: 1.4, pause: 2.5, phase: 12 }, lo: 3.5, hi: 4.2 },
   // Broadway
-  { route: { s0: 114, s1: 172, o: 8.6, speed: 1.3, pause: 3, phase: 30 }, lo: 8.45, hi: 8.75 },
+  { route: { s0: 142, s1: 172, o: 8.6, speed: 1.3, pause: 3, phase: 30 }, lo: 8.45, hi: 8.75 },
   { route: { s0: 300, s1: 231, o: 8.6, speed: 1.2, pause: 2.5, phase: 60 }, lo: 8.45, hi: 8.75, small: true },
   { route: { s0: 154, s1: 114, o: -6.3, speed: 1.1, pause: 4, phase: 9 }, lo: -6.45, hi: -6.2 },
   { route: { s0: 164, s1: 300, o: -6.3, speed: 1.35, pause: 3, phase: 95 }, lo: -6.45, hi: -6.2, small: true },

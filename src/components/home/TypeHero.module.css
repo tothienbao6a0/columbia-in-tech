@@ -26,9 +26,9 @@
   pointer-events: none;
   /* Only as much as the line needs: the painted sky should still show through. */
   background: radial-gradient(
-    ellipse 46% 70% at 50% 34%,
-    color-mix(in oklch, #f1f6f6 45%, transparent) 0%,
-    color-mix(in oklch, #f1f6f6 20%, transparent) 55%,
+    ellipse 34% 70% at 50% 34%,
+    color-mix(in oklch, #f1f6f6 25%, transparent) 0%,
+    color-mix(in oklch, #f1f6f6 10%, transparent) 55%,
     transparent 100%
   );
 }

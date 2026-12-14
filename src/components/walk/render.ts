@@ -4,7 +4,24 @@
  * light ramp (lit, half, shade), like Messenger's cel look. Outlines come
  * from the ink pass (ink.ts). Positions: a part's base point in the prop's
  * frame, bent onto the planet so tall things stand up along the local up.
+ *
+ * Two per-instance attributes ride along with every shape's InstancedMesh
+ * (still one draw call per shape):
+ *   aBend  vec4  xyz = the tree crown's centre in world space, w = the
+ *                crown's bounding radius (m) for a foliage clump, 0 for
+ *                everything else. Foliage shades with the crown's normal,
+ *                normalize(world − centre), so a tree reads as one mass with
+ *                one terminator; its rim is pushed out by a little noise so
+ *                it is ragged, not round; and it takes cast shadows on its
+ *                bounding shell, so no clump shadows its neighbours (each
+ *                clump's underside would otherwise sit in its own shadow on
+ *                the lit side of the crown, and the grapes come back).
+ *   aMat   float a material id from the part's tone (MAT): glass reflects a
+ *                sky gradient, brick and brownstone get course lines.
+ * The ink pass (ink.ts) reads the same attributes through BEND_GLSL, so
+ * the outlines move with the displaced rims and skip the clump seams.
  */
+import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
 import type { Part, Shape, Tone } from './kit';
 import { R, norm, type Vec3 } from './world';
@@ -16,7 +33,14 @@ type Three = typeof THREE_NS;
  * curve part by part; every other prop stands rigid, as one object.
  */
 export type PropFrame = { origin: Vec3; x: Vec3; y: Vec3; z: Vec3; bent?: boolean; scale?: number };
-export type PlacedPart = { frame: PropFrame; part: Part };
+/**
+ * A part that may belong to a tree crown: `canopy` is the crown's centre and
+ * bounding radius in the prop frame (metres). Set it explicitly in the prop
+ * data (never guessed from the tone: the subway globes are 'leaf' spheres too).
+ */
+export type Canopy = { centre: [number, number, number]; radius: number };
+export type CanopyPart = Part & { canopy?: Canopy };
+export type PlacedPart = { frame: PropFrame; part: CanopyPart };
 
 /**
  * The light ramp, indexed by 0.5 + 0.5·N·L: a cool teal shade, a thin
@@ -24,7 +48,7 @@ export type PlacedPart = { frame: PropFrame; part: Part };
  * light, so shade sides and cast shadows go teal (as in Messenger) instead
  * of just darker.
  */
-export const RAMP = { size: 16, shadeTo: 0.55, halfTo: 0.62, shade: [82, 104, 116], half: [196, 204, 204], lit: [255, 251, 243] } as const;
+export const RAMP = { size: 16, shadeTo: 0.55, halfTo: 0.62, shade: [104, 134, 148], half: [200, 210, 206], lit: [255, 243, 220] } as const;
 
 export function rampTexel(i: number): readonly number[] {
   const t = (i + 0.5) / RAMP.size;
@@ -119,20 +143,250 @@ export function partMatrix(THREE: Three, frame: PropFrame, part: Part, out: THRE
   return out.scale(new THREE.Vector3(...part.size));
 }
 
+/* ── Material variety ─────────────────────────────────────────────── */
+
+/** Per-instance material ids (aMat). Everything not listed is plain toon. */
+export const MAT = { plain: 0, glass: 1, brick: 2, brownstone: 3 } as const;
+
+export function materialId(tone: Tone): number {
+  return tone === 'glass' ? MAT.glass : tone === 'brick' ? MAT.brick : tone === 'brownstone' ? MAT.brownstone : MAT.plain;
+}
+
+/**
+ * Surface treatments, in metres where they are lengths.
+ * Glass mixes `glassSky` of a sky gradient picked by the reflected ray's
+ * height, plus a faint diagonal glint. Masonry gets a course line every
+ * `course` m at `courseAlpha` of the ink, gone by `courseFadeFar` m. Every
+ * part darkens to `contactFloor` where it meets the ground, recovering by
+ * `contactHeight` m up. The sky and ink colours mirror the ones Walk.tsx
+ * gives createSky and createInk; change them together.
+ */
+export const SURFACE = {
+  glassSky: 0.45,
+  glint: 0.16,
+  skyHorizon: '#cfe8e2',
+  skyZenith: '#4aa6b6',
+  course: 0.6,
+  courseAlpha: 0.15,
+  courseFadeNear: 15,
+  courseFadeFar: 25,
+  courseInk: '#2a3236',
+  contactFloor: 0.82,
+  contactHeight: 1.2,
+} as const;
+
+/** Contact darkening factor at `h` metres above the planet's surface (mirrors the GLSL). */
+export function contactShade(h: number): number {
+  const t = Math.min(1, Math.max(0, h / SURFACE.contactHeight));
+  const s = t * t * (3 - 2 * t);
+  return SURFACE.contactFloor + (1 - SURFACE.contactFloor) * s;
+}
+
+/** Course-line opacity at `dist` metres from the eye, before the line's own coverage (mirrors the GLSL). */
+export function courseFade(dist: number): number {
+  const t = Math.min(1, Math.max(0, (dist - SURFACE.courseFadeNear) / (SURFACE.courseFadeFar - SURFACE.courseFadeNear)));
+  return SURFACE.courseAlpha * (1 - t * t * (3 - 2 * t));
+}
+
+/* ── Foliage ──────────────────────────────────────────────────────── */
+
+/**
+ * Foliage clumps: `jitter` is the most a rim vertex is pushed out, as a
+ * fraction of the clump's diameter (the unit shapes have diameter 1, so it
+ * is applied before the instance scale); `freq` is the noise's frequency
+ * over that unit shape. Outward only: a vertex pushed inside the clump
+ * would fall in the shadow of the undisplaced shadow caster and blotch the
+ * lit side. `clumpNormal` keeps a little of each clump's own normal in the
+ * toon shading so the one terminator wavers round the clumps instead of
+ * cutting a perfect circle (the ink pass uses the crown normal alone).
+ */
+export const FOLIAGE = { jitter: 0.1, freq: 3.5, clumpNormal: 0.25 } as const;
+
+/** A point in a prop's frame, in world space: the same mapping partMatrix gives a part's base. */
+export function framePoint(frame: PropFrame, p: readonly [number, number, number]): Vec3 {
+  const [px, py, pz] = p;
+  if (!frame.bent) {
+    const k = frame.scale ?? 1;
+    return [0, 1, 2].map((i) => frame.origin[i] + (frame.x[i] * px + frame.y[i] * py + frame.z[i] * pz) * k) as Vec3;
+  }
+  const flat: Vec3 = [0, 1, 2].map((i) => frame.origin[i] + frame.x[i] * px + frame.z[i] * pz) as Vec3;
+  return norm(flat).map((v) => v * (R + py)) as Vec3;
+}
+
+/** The aBend value for a part: its crown's centre in world space and radius in metres, or all zero for a solid. */
+export function bendFor(frame: PropFrame, part: CanopyPart): [number, number, number, number] {
+  if (!part.canopy) return [0, 0, 0, 0];
+  const [x, y, z] = framePoint(frame, part.canopy.centre);
+  return [x, y, z, part.canopy.radius * (frame.bent ? 1 : (frame.scale ?? 1))];
+}
+
+/** A number as a GLSL float literal. */
+const glf = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+
+/**
+ * Shared by the toon material and the ink normal pass, so both displace a
+ * foliage rim identically and the outline sits on the rim the eye sees. The
+ * hash is arithmetic only (no sin), so both programs compute the same bits.
+ */
+export const BEND_GLSL = /* glsl */ `
+attribute vec4 aBend;
+attribute float aMat;
+float bendHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float bendNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 u = fract(p);
+  u = u * u * (3.0 - 2.0 * u);
+  float a = mix(bendHash(i), bendHash(i + vec3(1.0, 0.0, 0.0)), u.x);
+  float b = mix(bendHash(i + vec3(0.0, 1.0, 0.0)), bendHash(i + vec3(1.0, 1.0, 0.0)), u.x);
+  float c = mix(bendHash(i + vec3(0.0, 0.0, 1.0)), bendHash(i + vec3(1.0, 0.0, 1.0)), u.x);
+  float d = mix(bendHash(i + vec3(0.0, 1.0, 1.0)), bendHash(i + vec3(1.0, 1.0, 1.0)), u.x);
+  return mix(mix(a, b, u.y), mix(c, d, u.y), u.z);
+}
+/* Each clump's own seed: where its instance stands. */
+vec3 bendSeed(mat4 m) { return fract(m[3].xyz * 0.0731) * 97.0; }
+/* Push a unit-shape vertex out along its normal by up to ${glf(FOLIAGE.jitter)} of the clump's diameter. */
+vec3 foliageJitter(vec3 p, vec3 n, vec3 seed) {
+  return p + n * (${glf(FOLIAGE.jitter)} * bendNoise(p * ${glf(FOLIAGE.freq)} + seed));
+}
+`;
+
+const rgbOf = (THREE: Three, hex: string) => new THREE.Color(hex);
+
+/** The GLSL buildParts splices into MeshToonMaterial. Exported for tests. */
+export function partsShader() {
+  const vertexDecl = /* glsl */ `
+${BEND_GLSL}
+varying vec3 vPartWorld;
+varying float vPartMat;
+varying float vPartCourse;
+`;
+  const vertexJitter = /* glsl */ `
+#ifdef USE_INSTANCING
+  vec3 partSeed = bendSeed(instanceMatrix);
+#else
+  vec3 partSeed = vec3(0.0);
+#endif
+if (aBend.w > 0.0) transformed = foliageJitter(transformed, normal, partSeed);
+`;
+  const vertexWorld = /* glsl */ `
+vec4 partWorld = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  partWorld = instanceMatrix * partWorld;
+  vec3 partUp = normalize(mat3(modelMatrix) * instanceMatrix[1].xyz);
+#else
+  vec3 partUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
+#endif
+partWorld = modelMatrix * partWorld;
+vPartWorld = partWorld.xyz;
+vPartMat = aMat;
+vPartCourse = dot(partWorld.xyz, partUp); // height up the part's own axis: level courses across a facade
+if (aBend.w > 0.0) {
+  vec3 crownN = normalize(mat3(viewMatrix) * (partWorld.xyz - aBend.xyz));
+  vNormal = normalize(mix(crownN, normalize(vNormal), ${glf(FOLIAGE.clumpNormal)}));
+}
+`;
+  const vertexShadow = /* glsl */ `
+#ifdef USE_SHADOWMAP
+  // A crown takes cast shadows on its bounding shell: from there no clump of
+  // its own lies between it and the sun, but buildings and other trees still do.
+  if (aBend.w > 0.0) worldPosition.xyz = aBend.xyz + normalize(worldPosition.xyz - aBend.xyz) * aBend.w;
+#endif
+`;
+  const fragmentDecl = /* glsl */ `
+varying vec3 vPartWorld;
+varying float vPartMat;
+varying float vPartCourse;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSkyZenith;
+uniform vec3 uCourseInk;
+`;
+  const fragmentSurface = /* glsl */ `
+{
+  vec3 partUp = normalize(vPartWorld);
+  vec3 partN = inverseTransformDirection(normal, viewMatrix);
+  float partDist = length(vViewPosition);
+  int partMat = int(vPartMat + 0.5);
+  if (partMat == ${MAT.glass}) {
+    // Glass: the sky it reflects, from horizon to zenith, and a faint diagonal glint.
+    vec3 partRay = reflect(normalize(vPartWorld - cameraPosition), partN);
+    vec3 partSky = mix(uSkyHorizon, uSkyZenith, smoothstep(-0.05, 0.75, dot(partRay, partUp)));
+    outgoingLight = mix(outgoingLight, partSky, ${glf(SURFACE.glassSky)});
+    vec3 viewRay = reflect(normalize(-vViewPosition), normal);
+    float band = fract((viewRay.x + viewRay.y) * 2.2 + 0.35);
+    float glint = smoothstep(0.0, 0.025, band) * (1.0 - smoothstep(0.05, 0.085, band));
+    outgoingLight = mix(outgoingLight, vec3(1.0), glint * ${glf(SURFACE.glint)});
+  } else if (partMat == ${MAT.brick} || partMat == ${MAT.brownstone}) {
+    // Masonry: a course line every ${glf(SURFACE.course)} m on upright faces, gone with distance.
+    float lineW = max(fwidth(vPartCourse), 0.02);
+    float off = abs(fract(vPartCourse / ${glf(SURFACE.course)} + 0.5) - 0.5) * ${glf(SURFACE.course)};
+    float line = 1.0 - smoothstep(lineW * 0.5, lineW * 1.5, off);
+    float upright = 1.0 - smoothstep(0.5, 0.9, abs(dot(partN, partUp)));
+    float fade = ${glf(SURFACE.courseAlpha)} * (1.0 - smoothstep(${glf(SURFACE.courseFadeNear)}, ${glf(SURFACE.courseFadeFar)}, partDist));
+    outgoingLight = mix(outgoingLight, uCourseInk, line * upright * fade);
+  }
+  // Contact darkening: everything settles into the ground it stands on.
+  outgoingLight *= mix(${glf(SURFACE.contactFloor)}, 1.0, smoothstep(0.0, ${glf(SURFACE.contactHeight)}, length(vPartWorld) - ${glf(R)}));
+}
+`;
+  return { vertexDecl, vertexJitter, vertexWorld, vertexShadow, fragmentDecl, fragmentSurface };
+}
+
+/** Patch MeshToonMaterial's source with partsShader(); throws if three's chunks moved. */
+export function patchToon(vertex: string, fragment: string) {
+  const g = partsShader();
+  const swap = (src: string, chunk: string, add: string, after = true) => {
+    const tag = `#include <${chunk}>`;
+    if (!src.includes(tag)) throw new Error(`walk parts shader: three no longer has ${tag}`);
+    return src.replace(tag, after ? `${tag}\n${add}` : `${add}\n${tag}`);
+  };
+  let v = swap(vertex, 'common', g.vertexDecl);
+  v = swap(v, 'begin_vertex', g.vertexJitter);
+  v = swap(v, 'project_vertex', g.vertexWorld);
+  v = swap(v, 'worldpos_vertex', g.vertexShadow);
+  let f = swap(fragment, 'common', g.fragmentDecl);
+  f = swap(f, 'opaque_fragment', g.fragmentSurface, false);
+  return { vertexShader: v, fragmentShader: f };
+}
+
 export function buildParts(THREE: Three, placed: readonly PlacedPart[], tones: Record<Tone, THREE_NS.Color>, ramp: THREE_NS.Texture) {
   const group = new THREE.Group();
   const byShape = new Map<Shape, PlacedPart[]>();
-  for (const p of placed) byShape.set(p.part.shape, [...(byShape.get(p.part.shape) ?? []), p]);
+  for (const p of placed) {
+    const list = byShape.get(p.part.shape);
+    if (list) list.push(p);
+    else byShape.set(p.part.shape, [p]);
+  }
   const material = new THREE.MeshToonMaterial({ gradientMap: ramp });
+  const uniforms = {
+    uSkyHorizon: { value: rgbOf(THREE, SURFACE.skyHorizon) },
+    uSkyZenith: { value: rgbOf(THREE, SURFACE.skyZenith) },
+    uCourseInk: { value: rgbOf(THREE, SURFACE.courseInk) },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader, patchToon(shader.vertexShader, shader.fragmentShader));
+    shader.fragmentShader = withNearFade(shader.fragmentShader);
+  };
+  material.customProgramCacheKey = () => 'morningside-parts';
   const disposables: { dispose(): void }[] = [material];
   const m = new THREE.Matrix4();
   for (const [shape, list] of byShape) {
     const geo = geometryFor(THREE, shape);
+    const bend = new Float32Array(list.length * 4);
+    const mat = new Float32Array(list.length);
     const mesh = new THREE.InstancedMesh(geo, material, list.length);
     list.forEach(({ frame, part }, i) => {
       mesh.setMatrixAt(i, partMatrix(THREE, frame, part, m));
       mesh.setColorAt(i, tones[part.tone]);
+      bend.set(bendFor(frame, part), i * 4);
+      mat[i] = materialId(part.tone);
     });
+    geo.setAttribute('aBend', new THREE.InstancedBufferAttribute(bend, 4));
+    geo.setAttribute('aMat', new THREE.InstancedBufferAttribute(mat, 1));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;

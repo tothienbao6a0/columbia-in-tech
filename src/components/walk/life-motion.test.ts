@@ -505,7 +505,7 @@ describe('the cast', () => {
     }
     for (const st of STANDERS) if (!clear(st.s, st.o, 0.22)) blocked.push(`stander ${st.s}, ${st.o}`);
     expect(blocked).toEqual([]);
-  });
+  }, 30_000); // samples every beat against the whole world: ~5 s locally, slower in CI
 
   it('keeps walkers on paving and sidewalks, out of the road, and inside their sidestep bounds', () => {
     for (const w of WALKERS) {

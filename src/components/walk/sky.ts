@@ -58,12 +58,15 @@ export function createSky(THREE: Three, colors: { top: THREE_NS.Color; horizon: 
         vec3 drift = vec3(uTime * 0.004, 0.0, uTime * 0.003);
         // Clouds lie in horizontal masses: squash the domain along the local up.
         vec3 across = d - up * h; // ("flat" is a reserved word in GLSL)
-        vec3 q = across * 1.6 + up * h * 4.0 + drift;
+        vec3 q = across * 2.4 + up * h * 4.0 + drift;
         vec3 warp = vec3(fbm(q * 1.3 + 3.1), fbm(q * 1.3 + 7.7), fbm(q * 1.3 + 1.9)) - 0.5;
         float f = fbm(q + warp * 0.9);
         float band = smoothstep(0.02, 0.2, h) * (1.0 - smoothstep(0.62, 0.9, h));
         // A dry-brush edge: the threshold wanders a little along the outline.
-        float body = ink(0.585 + (n3(q * 18.0) - 0.5) * 0.07, f) * band;
+        float edge = 0.585 + (n3(q * 18.0) - 0.5) * 0.07;
+        float body = ink(edge, f) * band;
+        // A drawn rim: a thin darker teal line just inside each cloud's edge.
+        float rim = (body - ink(edge + 0.022, f) * band);
         // Light from above: the top of each cloud bright, a flat cooler underside.
         float fu = fbm(q + up * 0.045 + warp * 0.9);
         float lit = ink(0.6, fu);
@@ -73,6 +76,7 @@ export function createSky(THREE: Three, colors: { top: THREE_NS.Color; horizon: 
         float streak = ink(0.62, fbm(across * 1.4 + up * h * 14.0 + drift * 2.0)) * smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.18, 0.3, h));
         c = mix(c, mix(uHorizon, uCloud, 0.8), streak * 0.7);
         c = mix(c, cloud, body);
+        c = mix(c, uCloudShade * 0.82, clamp(rim, 0.0, 1.0) * 0.75);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,

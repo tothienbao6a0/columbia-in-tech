@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { type Part, type Prop, validateProp } from '../kit';
-import { bench, bikeRack, halalCart, hedge, hydrant, lampPost, newsBox, planeTree, subwayEntrance, trashCan } from './street';
+import { type Part, type Prop, sphere, validateProp } from '../kit';
+import type { CanopyPart } from '../render';
+import { bench, bikeRack, canopyCentre, canopyRadius, crown, halalCart, hedge, hydrant, lampPost, newsBox, planeTree, subwayEntrance, trashCan } from './street';
 
 /** World-space bounds of one part: its local box, rotated in three.js Euler XYZ order, offset by its base point. */
 function bounds(p: Part) {
@@ -106,6 +107,42 @@ describe('street props', () => {
       // Limbs: at least three leaning bark cylinders.
       expect(parts.filter((q) => q.tone === 'bark' && q.shape === 'cylinder' && q.rot).length).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('marks every canopy clump of a plane tree as one crown, and nothing else', () => {
+    for (const s of [1, 2, 3]) {
+      const parts = planeTree(s).parts as CanopyPart[];
+      const clumps = parts.filter((q) => q.shape === 'sphere' && (q.tone === 'leaf' || q.tone === 'leafDeep'));
+      const marked = parts.filter((q) => q.canopy);
+      expect(marked).toHaveLength(clumps.length);
+      expect(marked.every((q) => q.shape === 'sphere' && q.canopy === marked[0].canopy)).toBe(true);
+      // The groundcover domes in the tree pit stay plain.
+      expect(parts.some((q) => q.shape === 'dome' && q.tone === 'leafDeep' && !q.canopy)).toBe(true);
+      // The centre sits inside the crown: above the trunk, within the clumps' spread.
+      const { centre, radius } = marked[0].canopy!;
+      const [cx, cy, cz] = centre;
+      // The bound holds every clump, and is no bigger than it must be.
+      expect(radius).toBeCloseTo(canopyRadius(clumps, centre), 9);
+      for (const q of clumps) {
+        const c = [q.at[0], q.at[1] + q.size[1] / 2, q.at[2]];
+        expect(Math.hypot(c[0] - cx, c[1] - cy, c[2] - cz) + Math.max(...q.size) / 2).toBeLessThanOrEqual(radius + 1e-9);
+      }
+      expect(radius).toBeLessThan(9);
+      const ys = clumps.map((q) => q.at[1] + q.size[1] / 2);
+      expect(cy).toBeGreaterThan(Math.min(...ys));
+      expect(cy).toBeLessThan(Math.max(...ys));
+      expect(cy).toBeGreaterThan(5);
+      expect(Math.hypot(cx, cz)).toBeLessThan(2.5);
+    }
+    // Other leafy spheres (the subway globes, hedges) are not crowns.
+    for (const p of [subwayEntrance(), hedge(4)]) expect((p.parts as CanopyPart[]).some((q) => q.canopy)).toBe(false);
+  });
+
+  it('weights the crown centre by clump volume', () => {
+    const a = sphere(0, 0, 0, 1, 'leaf'), b = sphere(4, 0, 0, 1, 'leaf'), big = sphere(4, 0, 0, 2, 'leaf');
+    expect(canopyCentre([a, b])).toEqual([2, 0.5, 0]);
+    expect(canopyCentre([a, big])[0]).toBeCloseTo(32 / 9, 9); // 8× the volume pulls it 8/9 of the way
+    expect(crown([a, b]).map((q) => q.canopy)).toEqual([{ centre: [2, 0.5, 0], radius: 2.5 }, { centre: [2, 0.5, 0], radius: 2.5 }]);
   });
 
   it('puts the subway globes between 2.5 and 4 m and nothing below ground', () => {

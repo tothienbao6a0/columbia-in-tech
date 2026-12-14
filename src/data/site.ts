@@ -255,6 +255,7 @@ export const heroGame = {
   progress: (done: number, total: number) => `${done} of ${total} letters home`,
   carrying: (city: string) => `Carrying a letter from ${city}`,
   finished: 'Every city connected.',
+  sound: 'Sound on/off',
 };
 
 export type City = { name: string; lat: number; lon: number; anchor?: boolean };

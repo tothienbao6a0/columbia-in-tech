@@ -9,6 +9,7 @@
  */
 
 import { type Part, type Prop, type Shape, type Tone, box, cylinder, cone, dome, mulberry32, sphere, torus } from '../kit';
+import type { Canopy, CanopyPart } from '../render';
 
 const TAU = Math.PI * 2;
 
@@ -73,6 +74,44 @@ function reach(parts: Part[]): [number, number] {
 
 /** A clump of foliage given by its centre rather than its base. */
 const clump = (c: [number, number, number], d: number, tone: Tone, squash: number): Part => sphere(c[0], c[1] - (d * squash) / 2, c[2], d, tone, squash);
+
+/** Where a round part's sphere is centred, in the prop frame: a sphere's middle, a dome's flat side. */
+function roundCentre(p: Part): [number, number, number] {
+  return p.shape === 'dome' ? [...p.at] : [p.at[0], p.at[1] + p.size[1] / 2, p.at[2]];
+}
+
+/**
+ * The centre a crown shades round: the volume-weighted mean of its clumps'
+ * centres, so the big lit clumps pull it more than the small fillers.
+ */
+export function canopyCentre(clumps: readonly Part[]): [number, number, number] {
+  let w = 0;
+  const c: [number, number, number] = [0, 0, 0];
+  for (const p of clumps) {
+    const v = p.size[0] * p.size[1] * p.size[2];
+    const at = roundCentre(p);
+    for (let i = 0; i < 3; i++) c[i] += at[i] * v;
+    w += v;
+  }
+  return w > 0 ? (c.map((x) => x / w) as [number, number, number]) : c;
+}
+
+/** The radius of the sphere round `centre` that holds every clump. */
+export function canopyRadius(clumps: readonly Part[], centre: readonly [number, number, number]): number {
+  let r = 0;
+  for (const p of clumps) {
+    const at = roundCentre(p);
+    r = Math.max(r, Math.hypot(at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]) + Math.max(...p.size) / 2);
+  }
+  return r;
+}
+
+/** Mark clumps as one crown: every one shades round the same centre and bound (see render.ts, aBend). */
+export function crown(clumps: readonly Part[]): CanopyPart[] {
+  const centre = canopyCentre(clumps);
+  const canopy: Canopy = { centre, radius: canopyRadius(clumps, centre) };
+  return clumps.map((p) => ({ ...p, canopy }));
+}
 
 /* ── London plane tree ───────────────────────────────────────────── */
 
@@ -184,7 +223,7 @@ export function planeTree(seed: number): Prop {
   for (let j = 0; j < 2; j++) {
     deep.push(clump([C[0] + rr(-0.6, 0.6), C[1] - Rv * 0.45, C[2] + rr(-0.6, 0.6)], rr(2.6, 3.2), 'leafDeep', 0.8));
   }
-  parts.push(...deep, ...leaf);
+  parts.push(...crown([...deep, ...leaf]));
 
   return { name: 'plane-tree', parts, footprint: reach(parts) };
 }

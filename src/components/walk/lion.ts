@@ -23,7 +23,7 @@ const TAU = Math.PI * 2;
 /** Rest pitch of each tail link (radians): droop from the rump, then curl up. */
 const TAIL_REST = [-0.7, 0.45, 0.6, 0.55, 0.4];
 /** Rest yaw of each link: the tail arcs away from the satchel so it reads from behind. */
-const TAIL_CURL = [0.1, 0.5, 0.4, 0.25, 0];
+const TAIL_CURL = [0.1, 0.5, 0.4, 0.25, 0.6]; // the tip flicks out past the body
 const TAIL_LINK = 0.075;
 
 export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: { coat: THREE_NS.Color; mane: THREE_NS.Color; paper: THREE_NS.Color }) {
@@ -178,9 +178,9 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: { coat:
   const strapRing = mesh(keep(new THREE.TorusGeometry(0.205, 0.014, 8, 48)), strap, body, [0, 0.45, 0.06], [1, 1.18, 1]);
   strapRing.rotation.x = -0.6;
   const satchel = node(body, [0.2, 0.47, -0.02]);
-  mesh(boxGeo, bag, satchel, [0.04, -0.1, 0], [0.07, 0.15, 0.19]);
-  mesh(boxGeo, paper, satchel, [0.081, -0.065, 0], [0.012, 0.085, 0.2]); // flap
-  mesh(boxGeo, strap, satchel, [0.089, -0.095, 0], [0.008, 0.026, 0.032]); // buckle
+  mesh(boxGeo, bag, satchel, [0.055, -0.1, 0], [0.1, 0.15, 0.19]);
+  mesh(boxGeo, paper, satchel, [0.111, -0.065, 0], [0.012, 0.085, 0.2]); // flap
+  mesh(boxGeo, strap, satchel, [0.119, -0.095, 0], [0.008, 0.026, 0.032]); // buckle
 
   // The letter it carries, tucked in the satchel's open top.
   const letter = mesh(boxGeo, paper, satchel, [0.036, -0.005, 0.015], [0.02, 0.12, 0.16]);

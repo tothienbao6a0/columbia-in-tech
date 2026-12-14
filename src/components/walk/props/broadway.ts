@@ -3,7 +3,7 @@
  * Morningside". Pure data in the kit contract (metres, fronts face −z).
  * Every prop is deterministic for its seed.
  */
-import { box, cone, cylinder, mulberry32, sphere, steps, torus, type Part, type Prop, type Tone } from '../kit';
+import { box, cone, cylinder, mulberry32, sphere, steps, torus, wedge, type Part, type Prop, type Tone } from '../kit';
 
 type Rng = () => number;
 const pick = <T>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length) % xs.length] as T;
@@ -74,17 +74,23 @@ type WindowOpts = {
   surround?: boolean; // full stone frame (jambs in trim)
   ac?: boolean; // a window air conditioner
   flowers?: boolean; // a window box
+  mullion?: boolean; // a vertical glazing bar: two-over-two
+  shade?: number; // a half-drawn cream shade covering this fraction of the glass from the top (0 = none)
+  glassOut?: number; // how proud of the wall the glass stands (default 0.03), for walls with their own relief
 };
 
 /** A window on a facade: recessed glass, sill, lintel and whatever lives on it. */
 function windowOn(parts: Part[], f: Face, u: number, y: number, w: number, h: number, o: WindowOpts) {
-  parts.push(onFace(f, u, y, w, h, 0.03, 'glass'));
+  const g = o.glassOut ?? 0.03;
+  parts.push(onFace(f, u, y, w, h, g, 'glass'));
+  if (o.shade) parts.push(onFace(f, u, y + h * (1 - o.shade), w - 0.04, h * o.shade, g + 0.02, 'cream'));
   if (o.wall) for (const s of [-1, 1]) parts.push(onFace(f, u + s * (w / 2 + 0.06), y, 0.12, h, 0.12, o.wall));
-  if (o.surround) for (const s of [-1, 1]) parts.push(onFace(f, u + s * (w / 2 + 0.1), y, 0.2, h, 0.14, o.trim));
+  if (o.surround) for (const s of [-1, 1]) parts.push(onFace(f, u + s * (w / 2 + 0.1), y, 0.2, h, g + 0.11, o.trim));
   parts.push(onFace(f, u, y - 0.13, w + 0.32, 0.13, 0.17, o.trim));
   if (o.lintel !== 'none') parts.push(onFace(f, u, y + h, w + 0.4, 0.32, 0.18, o.trim));
   if (o.lintel === 'keystone') parts.push(onFace(f, u, y + h - 0.08, 0.26, 0.48, 0.25, o.trim));
-  if (o.sash) parts.push(onFace(f, u, y + h * 0.52, w, 0.07, 0.07, 'cream'));
+  if (o.sash) parts.push(onFace(f, u, y + h * 0.52, w, 0.07, g + 0.04, 'cream'));
+  if (o.mullion) parts.push(onFace(f, u, y, 0.06, h, g + 0.04, 'cream'));
   if (o.ac) {
     parts.push(onFace(f, u + w * 0.12, y, 0.66, 0.44, 0.58, 'cream'));
     parts.push(onFace(f, u + w * 0.12, y + 0.08, 0.5, 0.26, 0.6, 'granite'));
@@ -100,14 +106,16 @@ function windowOn(parts: Part[], f: Face, u: number, y: number, w: number, h: nu
 /* ── Water tower ──────────────────────────────────────────────────── */
 
 /**
- * The Manhattan rooftop water tank: a wooden barrel bound with iron hoops,
- * a conical cap, on four iron legs with X bracing, a deck, a ladder and the
- * downpipe. About 7.5 m tall.
+ * The Manhattan rooftop water tank: a cedar barrel bound with iron hoops
+ * (one in four a painted steel tank), a conical cap, on four iron legs with
+ * X bracing, a deck, a ladder and the downpipe. About 7.5 m tall.
  */
 function waterTower(parts: Part[], cx: number, y0: number, cz: number, r: Rng) {
   const D = 3.1 + r() * 0.5;
   const legH = 2.3 + r() * 0.2;
   const tankH = 3.3 + r() * 0.5;
+  const steel = r() < 0.25;
+  const tank: Tone = steel ? 'iron' : 'bark';
   const s = D * 0.34;
   for (const [lx, lz] of [[-s, -s], [s, -s], [-s, s], [s, s]] as const) {
     parts.push(box(cx + lx, y0, cz + lz, 0.4, 0.15, 0.4, 'granite')); // footing
@@ -125,18 +133,79 @@ function waterTower(parts: Part[], cx: number, y0: number, cz: number, r: Rng) {
   parts.push(box(cx, y0 + legH, cz, D + 0.5, 0.18, D + 0.5, 'bark')); // deck
   parts.push(cylinder(cx, y0, cz, 0.28, legH, 'iron')); // downpipe
   const yt = y0 + legH + 0.18;
-  parts.push(cylinder(cx, yt, cz, D, tankH, 'bark'));
-  const hoops = 5;
-  for (let i = 0; i < hoops; i++) parts.push(cylinder(cx, yt + 0.25 + (i * (tankH - 0.55)) / (hoops - 1), cz, D + 0.08, 0.1, 'iron'));
-  parts.push(cylinder(cx, yt + tankH, cz, D + 0.3, 0.12, 'bark')); // eave
-  parts.push(cone(cx, yt + tankH + 0.12, cz, D + 0.3, 1.15, 'bark'));
+  parts.push(cylinder(cx, yt, cz, D, tankH, tank));
+  // Hoops: rounded iron bands, closer together low down where the pressure is.
+  const hoops = steel ? 3 : 6;
+  for (let i = 0; i < hoops; i++) {
+    const t = i / (hoops - 1);
+    parts.push(torus(cx, yt + 0.2 + (tankH - 0.45) * (t * (0.55 + 0.45 * t)), cz, D + 0.12, 0.09, steel ? 'granite' : 'iron'));
+  }
+  parts.push(cylinder(cx, yt + tankH, cz, D + 0.3, 0.12, tank)); // eave
+  parts.push(cone(cx, yt + tankH + 0.12, cz, D + 0.3, 1.15, tank));
   parts.push(sphere(cx, yt + tankH + 1.15, cz, 0.24, 'iron'));
+  // Roof hatch, seated on the cap's slope at its downhill edge.
+  const hatchR = Math.hypot(0.18, 0.22) * D + 0.3, capR = (D + 0.3) / 2;
+  parts.push(box(cx + D * 0.18, yt + tankH + 0.12 + 1.15 * (1 - hatchR / capR) - 0.03, cz - D * 0.22, 0.5, 0.45, 0.45, tank));
   // Ladder up the front, clear of the deck.
   const lz = cz - D / 2 - 0.4;
   const top = legH + tankH + 0.3;
   for (const sx of [-0.22, 0.22]) parts.push(box(cx + sx, y0, lz, 0.05, top, 0.05, 'iron'));
   for (let y = 0.4; y < top - 0.1; y += 0.6) parts.push(box(cx, y0 + y, lz, 0.44, 0.04, 0.04, 'iron'));
   parts.push(box(cx, y0 + legH + 0.18, cz - D / 2 - 0.2, 0.5, 0.05, 0.45, 'iron')); // ladder landing
+}
+
+/* ── Rooftop clutter ──────────────────────────────────────────────── */
+
+/** A rooftop condenser on its rails: a louvred box facing −z with the fan shroud on top. */
+function hvac(parts: Part[], x: number, y: number, z: number, r: Rng) {
+  const w = 1.3 + r() * 0.6, d = 0.9 + r() * 0.3, h = 0.8 + r() * 0.4;
+  const body: Tone = pick(r, ['granite', 'cream', 'granite', 'limestone'] as const);
+  for (const s of [-1, 1]) parts.push(box(x, y, z + s * (d / 2 - 0.1), w + 0.2, 0.14, 0.12, 'iron')); // rails
+  parts.push(box(x, y + 0.14, z, w, h, d, body));
+  parts.push(box(x, y + 0.26, z - d / 2, w - 0.24, h - 0.3, 0.06, 'iron')); // louvres
+  parts.push(cylinder(x, y + 0.14 + h, z, Math.min(w, d) * 0.78, 0.16, 'iron')); // fan shroud
+}
+
+/** A stair bulkhead: a brick hut over the roof stair with its iron door facing −z and a coping. */
+function bulkhead(parts: Part[], x: number, y: number, z: number, w: number, h: number, d: number, tone: Tone, cap: Tone) {
+  parts.push(box(x, y, z, w, h, d, tone));
+  parts.push(box(x, y + h, z, w + 0.24, 0.16, d + 0.24, cap));
+  parts.push(box(x - w * 0.18, y, z - d / 2 - 0.02, 0.9, 2.0, 0.08, 'iron')); // door
+  parts.push(box(x - w * 0.18, y + 2.0, z - d / 2 - 0.08, 1.1, 0.12, 0.2, cap)); // drip hood
+}
+
+/** A TV aerial: a thin mast with stacked cross bars, the last of a rooftop age. */
+function antenna(parts: Part[], x: number, y: number, z: number, h: number) {
+  parts.push(box(x, y, z, 0.3, 0.1, 0.3, 'iron'));
+  parts.push(cylinder(x, y, z, 0.07, h, 'iron'));
+  for (let i = 0; i < 3; i++) parts.push(box(x, y + h * (0.62 + i * 0.15), z, 1.3 - i * 0.35, 0.04, 0.04, 'iron'));
+}
+
+/** A satellite dish on a post, tilted up and toward the street (−z), with its feed arm. */
+function dish(parts: Part[], x: number, y: number, z: number, size: number) {
+  const tilt = 1.95; // about x: the dish's face looks toward −z and ~22° up
+  const hy = y + 0.8;
+  parts.push(box(x, y, z + 0.15, 0.5, 0.06, 0.5, 'iron'));
+  parts.push(cylinder(x, y, z + 0.15, 0.07, 0.8, 'iron'));
+  parts.push({ shape: 'dome', at: [x, hy, z], size: [size, size, size], rot: [tilt, 0, 0], tone: 'cream' });
+  // The face's normal is (0, −cos tilt, −sin tilt); the arm runs from the lower rim to the focus.
+  const ny = -Math.cos(tilt), nz = -Math.sin(tilt);
+  const fy = hy + ny * size * 0.55, fz = z + nz * size * 0.55;
+  const ry0 = hy + nz * size * 0.45, rz0 = z - ny * size * 0.45;
+  parts.push(barYZ(x, ry0, rz0, fy, fz, 0.04, 0.04, 'iron'));
+  parts.push(box(x, fy - 0.06, fz, 0.1, 0.12, 0.12, 'iron'));
+}
+
+/** A party-wall chimney stack with a stone cap and one to three clay pots. */
+function chimney(parts: Part[], x: number, y: number, z: number, h: number, r: Rng) {
+  parts.push(box(x, y, z, 0.62, h, 1.0, 'brick'));
+  parts.push(box(x, y + h - 0.5, z, 0.7, 0.1, 1.08, 'brick')); // corbel course
+  parts.push(box(x, y + h, z, 0.8, 0.12, 1.2, 'limestone'));
+  const pots = 1 + Math.floor(r() * 3);
+  for (let k = 0; k < pots; k++) {
+    const pz = z + (pots === 1 ? 0 : -0.3 + (0.6 * k) / (pots - 1));
+    parts.push(cylinder(x, y + h + 0.12, pz, 0.2, 0.3 + r() * 0.25, 'brownstone'));
+  }
 }
 
 /* ── Brownstone row ───────────────────────────────────────────────── */
@@ -231,7 +300,7 @@ export function brownstoneRow(opts: { seed: number; houses?: number }): Prop {
       for (let k = 0; k < 5; k++) parts.push(fbox(F, uf - 1.0 + k * 0.5, hb + 0.32, 1.15, 0.04, 0.88, 0.04, 'iron'));
     } else {
       for (const du of [-0.95, 0.95]) {
-        windowOn(parts, F, uf + du, G + 0.5, 1.1, 2.6, { trim, wall: tone, lintel: 'keystone', sash: true, flowers: r() < 0.25 });
+        windowOn(parts, F, uf + du, G + 0.5, 1.1, 2.6, { trim, wall: tone, lintel: 'keystone', sash: true, mullion: true, flowers: r() < 0.25, shade: r() < 0.2 ? 0.3 + r() * 0.3 : 0 });
         parts.push(onFace(F, uf + du, 0.8, 0.9, 1.4, 0.15, 'glass')); // garden window
         parts.push(onFace(F, uf + du, 0.67, 1.1, 0.13, 0.2, trim));
         for (const bx of [-0.3, 0, 0.3]) parts.push(onFace(F, uf + du + bx, 0.8, 0.035, 1.4, 0.22, 'iron'));
@@ -243,32 +312,37 @@ export function brownstoneRow(opts: { seed: number; houses?: number }): Prop {
     for (const [y, h] of [[f3 + 0.5, 2.1], [f4 + 0.5, 1.8]] as const) {
       for (const du of [-1.9, 0, 1.9]) {
         const u = cx + du;
-        windowOn(parts, F, u, y, 1.05, h, { trim, wall: tone, lintel: y < f4 ? 'keystone' : 'flat', sash: true, ac: r() < 0.16, flowers: r() < 0.12 });
+        const ac = r() < 0.16;
+        windowOn(parts, F, u, y, 1.05, h, { trim, wall: tone, lintel: y < f4 ? 'keystone' : 'flat', sash: true, mullion: true, ac, flowers: !ac && r() < 0.12, shade: r() < 0.22 ? 0.25 + r() * 0.35 : 0 });
       }
     }
 
-    // Frieze with attic windows, bracketed cornice.
+    // Frieze with attic windows, bracketed cornice with a row of dentils under the corona.
     const attic = r() < 0.6;
     if (attic) for (const du of [-1.9, 0, 1.9]) parts.push(onFace(F, cx + du, hTop - 1.05, 0.75, 0.42, 0.06, 'glass'));
     parts.push(onFace(F, cx, hTop - 1.3, W, 0.15, 0.16, corniceTone));
     for (let k = 0; k < 7; k++) parts.push(onFace(F, cx - 2.7 + k * 0.9, hTop - 0.85, 0.2, 0.75, 0.58, corniceTone));
-    parts.push(onFace(F, cx, hTop - 0.28, W, 0.16, 0.36, corniceTone)); // dentil band
+    parts.push(onFace(F, cx, hTop - 0.3, W, 0.08, 0.3, corniceTone)); // bed moulding
+    for (let k = 0; k < 16; k++) parts.push(onFace(F, cx - W / 2 + 0.19 + (k * (W - 0.38)) / 15, hTop - 0.3, 0.13, 0.18, 0.42, corniceTone)); // dentils
     parts.push(onFace(F, cx, hTop - 0.12, W, 0.36, 0.72, corniceTone)); // corona
     parts.push(onFace(F, cx, hTop + 0.24, W, 0.14, 0.82, corniceTone)); // cap
 
-    // Roof clutter: chimney on the party wall, stair bulkhead, vent.
-    const chx = cx + (r() < 0.5 ? -1 : 1) * (W / 2 - 0.4);
-    const chz = 1 + r() * 4;
-    parts.push(box(chx, hTop, chz, 0.6, 1.5, 1.0, 'brick'));
-    parts.push(box(chx, hTop + 1.5, chz, 0.78, 0.12, 1.18, 'limestone'));
-    parts.push(cylinder(chx, hTop + 1.62, chz - 0.22, 0.2, 0.35, 'brownstone'));
-    parts.push(cylinder(chx, hTop + 1.62, chz + 0.22, 0.2, 0.45, 'brownstone'));
-    if (!towers.has(i)) {
-      parts.push(box(cx - s * 0.8, hTop, 3.5, 2.0, 2.3, 2.4, 'brick'));
-      parts.push(box(cx - s * 0.8, hTop + 2.3, 3.5, 2.2, 0.12, 2.6, 'iron'));
-    }
+    // Roof clutter: chimneys on the party walls, stair bulkhead, vent, and whatever the owners added.
+    const chSide = r() < 0.5 ? -1 : 1;
+    chimney(parts, cx + chSide * (W / 2 - 0.4), hTop, 1 + r() * 4, 1.3 + r() * 0.7, r);
+    if (r() < 0.45) chimney(parts, cx - chSide * (W / 2 - 0.4), hTop, -1.8 + r() * 1.4, 1.1 + r() * 0.6, r); // forward of any tank deck
+    if (!towers.has(i)) bulkhead(parts, cx - s * 0.8, hTop, 3.5, 2.0, 2.3, 2.4, 'brick', 'iron');
     parts.push(cylinder(cx + s * 1.5, hTop, -2.5, 0.16, 0.9, 'iron'));
+    parts.push(cone(cx + s * 1.5, hTop + 0.9, -2.5, 0.3, 0.16, 'iron')); // vent cap
     if (towers.has(i)) waterTower(parts, cx + (r() - 0.5) * 1.2, hTop, 2.5 + r() * 1.5, r);
+    if (r() < 0.4) hvac(parts, cx - s * 1.2, hTop, -4.4, r);
+    if (r() < 0.45) {
+      // A skylight hatch: a curb with a glazed lean-to lid.
+      parts.push(box(cx + s * 0.4, hTop, -0.6, 1.3, 0.35, 1.1, 'iron'));
+      parts.push(wedge(cx + s * 0.4, hTop + 0.35, -0.6, 1.2, 0.35, 1.0, 'glass'));
+    }
+    if (r() < 0.3) antenna(parts, cx + s * 2.1, hTop, -5.2, 2.4 + r() * 1.2);
+    if (r() < 0.25) dish(parts, cx - s * 2.2, hTop, -2.9, 0.75);
 
     // Areaway: iron railing at the sidewalk, a gate, bins, a pot.
     const ua = cx - s * W / 2, ub = xs - s * 1.08;
@@ -308,53 +382,66 @@ export function brownstoneRow(opts: { seed: number; houses?: number }): Prop {
 /* ── Pre-war apartment ────────────────────────────────────────────── */
 
 /**
- * A 12-storey pre-war apartment house on a Broadway corner: two limestone
- * storeys with shops and a canopied lobby, eight brick storeys over string
- * courses and quoins, a deep bracketed cornice, a set-back penthouse with
- * its terrace, fire escapes zig-zagging down the side street, a water tower.
+ * A 12-storey pre-war apartment house on a Broadway corner: two rusticated
+ * limestone storeys with shops and a canopied lobby, eight brick storeys over
+ * string courses and quoins, a deep bracketed cornice, a set-back penthouse
+ * with its terrace, fire escapes zig-zagging down the side street, and a
+ * roof of bulkhead, condensers, a boiler flue and (usually) a water tower.
  * Front faces −z; the side street is the −x face.
+ *
+ * The brick storeys are built as a grid of piers and spandrels standing
+ * `G` proud of the body over one sheet of glass and one set of sash bars,
+ * so every window reads as a recessed opening with a two-over-two sash
+ * for a fraction of the parts per-window reveals would cost.
  */
 export function prewarApartment(opts: { seed: number }): Prop {
   const r = mulberry32(opts.seed);
   const parts: Part[] = [];
   const W = 30, D = 22, hx = W / 2, hz = D / 2;
   const yB = 8, sh = 3, nUp = 8, yM = yB + nUp * sh; // 32
+  const G = 0.3; // depth of the window reveals in the brick storeys
+  const BASE = 0.45; // the limestone base stands this proud of the brick body
   const F: Face = { axis: 'z', plane: -hz, sign: -1 };
   const S: Face = { axis: 'x', plane: -hx, sign: -1 };
-  const FB: Face = { axis: 'z', plane: -hz - 0.15, sign: -1 };
-  const SB: Face = { axis: 'x', plane: -hx - 0.15, sign: -1 };
+  const FB: Face = { axis: 'z', plane: -hz - BASE, sign: -1 };
+  const SB: Face = { axis: 'x', plane: -hx - BASE, sign: -1 };
   const P: Face = { axis: 'x', plane: hx, sign: 1 }; // party wall
 
-  /** A band wrapping the street corner: front and side, mitred at the corner. */
-  const course = (y: number, h: number, p: number, tone: Tone, fF = F, fS = S) => {
-    parts.push(onFace(fF, -p / 2, y, W + p, h, p, tone));
-    parts.push(onFace(fS, -p / 2, y, D + p, h, p, tone));
+  /** A band wrapping the street corner, on faces `off` proud of the body: front and side, mitred at the corner. */
+  const course = (y: number, h: number, p: number, tone: Tone, off = 0) => {
+    parts.push(onFace({ axis: 'z', plane: -hz - off, sign: -1 }, -(p + off) / 2, y, W + p + off, h, p, tone));
+    parts.push(onFace({ axis: 'x', plane: -hx - off, sign: -1 }, -(p + off) / 2, y, D + p + off, h, p, tone));
   };
 
   parts.push(box(0, 0, 0, W, yM, D, 'brick'));
-  parts.push(box(-0.075, 0, -0.075, W + 0.15, yB, D + 0.15, 'limestone'));
-  course(0, 0.6, 0.12, 'granite', FB, SB);
-  for (const gy of [5.4, 6.4]) course(gy, 0.06, 0.06, 'granite', FB, SB);
-  course(yB, 0.45, 0.35, 'limestone');
-  course(yB + sh, 0.2, 0.14, 'limestone');
-  course(yM - sh - 0.1, 0.3, 0.16, 'limestone');
+  parts.push(box(-BASE / 2, 0, -BASE / 2, W + BASE, yB, D + BASE, 'limestone'));
+  course(0, 0.6, 0.12, 'granite', BASE);
+  // Banded rustication on the second storey: stone courses with shadowed joints between.
+  for (let k = 0; k < 5; k++) course(4.7 + k * 0.66, 0.58, 0.08, 'limestone', BASE);
+  course(yB, 0.45, BASE + 0.18, 'limestone');
+  course(yB + sh, 0.2, G + 0.14, 'limestone');
+  course(yM - sh - 0.1, 0.3, G + 0.16, 'limestone');
 
-  // Quoins: alternating long and short blocks up both front corners.
+  // Quoins: alternating long and short blocks up both front corners, proud of the piers.
+  const qo = G + 0.12;
   for (let k = 0; k < 19; k++) {
     const y = yB + 0.6 + k * 1.2;
     if (y + 0.7 > yM - 1.2) break;
     const long = k % 2 === 0;
     const lx = long ? 0.95 : 0.55, lz = long ? 0.55 : 0.95;
-    parts.push(box(-hx + lx / 2 - 0.08, y, -hz + lz / 2 - 0.08, lx + 0.16, 0.7, lz + 0.16, 'limestone'));
-    parts.push(box(hx - lx / 2, y, -hz - 0.04, lx, 0.7, 0.16, 'limestone'));
+    parts.push(box(-hx + (lx - qo) / 2, y, -hz + (lz - qo) / 2, lx + qo, 0.7, lz + qo, 'limestone'));
+    parts.push(box(hx - lx / 2, y, -hz - (qo - 0.04) / 2, lx, 0.7, qo + 0.04, 'limestone'));
   }
 
-  // Ground storey: four shops either side of the lobby portal.
+  // Ground storey: four shops either side of the lobby portal, under awnings of their own colours.
   const shopBays = [-11.5, -5.5, 5.5, 11.5];
   for (const u of [-14.55, -8.5, -2.5, 2.5, 8.5, 14.55]) {
-    parts.push(onFace(FB, u, 0, u === -14.55 || u === 14.55 ? 0.9 : 0.6, 4.6, 0.25, 'limestone'));
+    const pw = u === -14.55 || u === 14.55 ? 0.9 : 0.6;
+    parts.push(onFace(FB, u, 0, pw, 4.6, 0.25, 'limestone'));
+    for (const by of [1.2, 2.5]) parts.push(onFace(FB, u, by, pw + 0.06, 0.08, 0.27, 'granite')); // rusticated joints
   }
-  const awningTones: Tone[] = ['columbia', 'cream', 'iron', 'columbia'];
+  let redUsed = false;
+  const boards: Tone[] = ['iron', 'columbia', 'leafDeep', 'bronze', 'brick'];
   for (const [i, xc] of shopBays.entries()) {
     const ds = i % 2 === 0 ? 1 : -1;
     const xd = xc + ds * 1.9, xw = xc - ds * 0.6, ww = 3.9;
@@ -366,12 +453,13 @@ export function prewarApartment(opts: { seed: number }): Prop {
     parts.push(onFace(FB, xc, 3.06, 5.4, 0.36, 0.03, 'glass')); // transom
     parts.push(onFace(FB, xc, 3.42, 5.5, 0.32, 0.3, 'iron')); // shutter box
     parts.push(onFace(FB, xc, 3.78, 5.4, 0.72, 0.13, 'cream')); // sign band
-    const word = 1.6 + r() * 2.2;
-    parts.push(onFace(FB, xc + (r() - 0.5) * (5 - word) * 0.6, 3.98, word, 0.32, 0.16, 'iron'));
-    const at = awningTones[i] as Tone;
+    parts.push(onFace(FB, xc, 3.88, 4.6, 0.52, 0.17, pick(r, boards))); // the shop's board, blank
+    let at: Tone = pick(r, ['columbia', 'leafDeep', 'cream', 'iron', 'columbia', 'leafDeep'] as const);
+    if (!redUsed && r() < 0.2) { at = 'red'; redUsed = true; }
     const zw = FB.plane;
     parts.push(barYZ(xc, 3.42, zw, 2.85, zw - 1.5, 5.3, 0.05, at));
     parts.push(box(xc, 2.55, zw - 1.52, 5.3, 0.32, 0.04, at));
+    for (const s of [-1, 1]) parts.push(wedge(xc + s * 2.63, 2.85, zw - 0.75, 0.04, 0.57, 1.5, at)); // cheeks
     for (const ax of [-2.4, 2.4]) parts.push(barYZ(xc + ax, 2.6, zw, 2.84, zw - 1.45, 0.04, 0.04, 'iron'));
   }
   // The corner shop wraps round into the side street.
@@ -379,7 +467,7 @@ export function prewarApartment(opts: { seed: number }): Prop {
   parts.push(onFace(SB, -8.2, 0.6, 4.4, 2.4, 0.03, 'glass'));
   parts.push(onFace(SB, -8.2, 3.06, 4.6, 0.36, 0.03, 'glass'));
   parts.push(onFace(SB, -8.2, 3.78, 5.2, 0.72, 0.13, 'cream'));
-  parts.push(onFace(SB, -8.4, 3.98, 2.6, 0.32, 0.16, 'iron'));
+  parts.push(onFace(SB, -8.2, 3.88, 4.4, 0.52, 0.17, pick(r, boards)));
   parts.push(onFace(SB, -5.6, 0, 0.6, 4.6, 0.25, 'limestone'));
   // Side street: service door, barred windows, the standpipe.
   parts.push(onFace(SB, 0.5, 0, 1.3, 2.6, 0.08, 'iron'));
@@ -393,8 +481,11 @@ export function prewarApartment(opts: { seed: number }): Prop {
     parts.push(cylinder(x, 0.65, z, 0.16, 0.18, 'bronze'));
   }
 
-  // Lobby: limestone portal, bronze doors, lanterns, and a canopy to the kerb.
-  for (const pu of [-1.7, 1.7]) parts.push(onFace(FB, pu, 0, 0.4, 4.9, 0.42, 'limestone'));
+  // Lobby: rusticated limestone portal, bronze doors, lanterns, and a canopy to the kerb.
+  for (const pu of [-1.7, 1.7]) {
+    parts.push(onFace(FB, pu, 0, 0.4, 4.9, 0.42, 'limestone'));
+    for (const by of [0.7, 1.8, 2.9, 4.0]) parts.push(onFace(FB, pu, by, 0.52, 0.55, 0.5, 'limestone'));
+  }
   parts.push(onFace(FB, 0, 4.9, 3.8, 0.7, 0.52, 'limestone'));
   parts.push(onFace(FB, 0, 5.6, 1.4, 0.55, 0.3, 'limestone')); // cartouche
   for (const du of [-0.55, 0.55]) {
@@ -404,7 +495,7 @@ export function prewarApartment(opts: { seed: number }): Prop {
   parts.push(onFace(FB, 0, 3.2, 2.3, 1.4, 0.04, 'glass'));
   parts.push(onFace(FB, 0, 3.12, 2.4, 0.1, 0.08, 'bronze'));
   for (const lu of [-1.7, 1.7]) {
-    const [x, z] = facePoint(FB, lu, 0.65);
+    const [x, z] = facePoint(FB, lu, 0.75);
     parts.push(box(x, 2.6, z, 0.28, 0.5, 0.28, 'cream'), cone(x, 3.1, z, 0.42, 0.28, 'iron'));
   }
   parts.push(box(0, 0, FB.plane - 0.35, 3.6, 0.15, 0.7, 'granite'));
@@ -413,28 +504,59 @@ export function prewarApartment(opts: { seed: number }): Prop {
   parts.push(box(0, 3.5, canopyZ, 2.5, 0.06, 3.5, 'iron'));
   for (const px of [-1.25, 1.25]) parts.push(cylinder(px, 0, FB.plane - 3.55, 0.07, 3.15, 'bronze'));
 
-  // Second storey windows on the limestone base.
+  // Second storey windows, framed in stone, standing clear of the rustication.
   const frontCols = Array.from({ length: 11 }, (_, k) => -13.5 + k * 2.7);
   const sideCols = Array.from({ length: 7 }, (_, k) => -8.1 + k * 2.7);
-  for (const u of frontCols) if (Math.abs(u) > 1) windowOn(parts, FB, u, 5.15, 1.2, 2.0, { trim: 'limestone', lintel: 'flat', sash: true });
-  for (const u of sideCols) windowOn(parts, SB, u, 5.15, 1.2, 2.0, { trim: 'limestone', lintel: 'flat', sash: true });
+  const base2: WindowOpts = { trim: 'limestone', lintel: 'flat', surround: true, glassOut: 0.1 };
+  for (const u of frontCols) if (Math.abs(u) > 1) windowOn(parts, FB, u, 5.15, 1.2, 2.0, base2);
+  for (const u of sideCols) windowOn(parts, SB, u, 5.15, 1.2, 2.0, base2);
 
-  // Eight brick storeys of regular windows; the top one dressed in stone.
-  let acLeft = 18;
-  for (let k = 0; k < nUp; k++) {
-    const y = yB + k * sh + 0.85;
+  // Eight brick storeys: piers and spandrels over glass and sash bars.
+  const ww = 1.15, wh = 1.75;
+  const rows = Array.from({ length: nUp }, (_, k) => yB + k * sh + 0.85);
+  const yG0 = yB + 0.45, yG1 = yM - 0.22;
+  const yW0 = rows[0]!, yW1 = rows[nUp - 1]! + wh;
+  const grid = (f: Face, cols: number[], a: number, b: number) => {
+    const len = b - a, mid = (a + b) / 2;
+    parts.push(onFace(f, mid, yW0, len, yW1 - yW0, 0.03, 'glass'));
+    for (const u of cols) parts.push(onFace(f, u, yW0, 0.07, yW1 - yW0, 0.08, 'cream')); // mullions
+    for (const y of rows) {
+      parts.push(onFace(f, mid, y + wh * 0.5 - 0.04, len, 0.08, 0.08, 'cream')); // meeting rails
+    }
+    const xs = [a, ...cols.flatMap((u) => [u - ww / 2, u + ww / 2]), b];
+    for (let i = 0; i < xs.length; i += 2) parts.push(onFace(f, (xs[i]! + xs[i + 1]!) / 2, yG0, xs[i + 1]! - xs[i]!, yG1 - yG0, G, 'brick'));
+    const ys = [yG0, ...rows.flatMap((y) => [y, y + wh]), yG1];
+    for (let i = 0; i < ys.length; i += 2) parts.push(onFace(f, mid, ys[i]!, len, ys[i + 1]! - ys[i]!, G, 'brick'));
+  };
+  grid(F, frontCols, -hx - G, hx);
+  grid(S, sideCols, -hz - G, hz);
+
+  // What lives on the windows: projecting sills and lintels, a few air conditioners, drawn shades.
+  let acLeft = 12, shadeLeft = 10; // capped so the part budget holds for every seed
+  for (const [k, y] of rows.entries()) {
     const top = k === nUp - 1;
-    // Air conditioners: about one window in eight, capped so the part budget holds for every seed.
-    const o = (): WindowOpts => ({ trim: 'limestone', lintel: k === 0 ? 'keystone' : 'flat', surround: top, sash: top, ac: r() < 0.12 && acLeft-- > 0 });
-    for (const u of frontCols) windowOn(parts, F, u, y, 1.15, 1.75, o());
-    for (const u of sideCols) windowOn(parts, S, u, y, 1.15, 1.75, o());
+    for (const [f, cols] of [[F, frontCols], [S, sideCols]] as const) {
+      for (const u of cols) {
+        parts.push(onFace(f, u, y - 0.12, ww + 0.3, 0.12, G + 0.14, 'limestone'));
+        parts.push(onFace(f, u, y + wh, ww + 0.36, 0.28, G + 0.1, 'limestone'));
+        if (k === 0) parts.push(onFace(f, u, y + wh - 0.08, 0.26, 0.48, G + 0.17, 'limestone'));
+        if (top) for (const s of [-1, 1]) parts.push(onFace(f, u + s * (ww / 2 + 0.1), y, 0.2, wh, G + 0.1, 'limestone'));
+        if (r() < 0.12 && acLeft-- > 0) {
+          parts.push(onFace(f, u + ww * 0.12, y + 0.02, 0.66, 0.44, G + 0.4, 'cream'));
+          parts.push(onFace(f, u + ww * 0.12, y + 0.1, 0.5, 0.26, G + 0.42, 'granite'));
+        } else if (r() < 0.14 && shadeLeft-- > 0) {
+          const fr = 0.3 + r() * 0.4;
+          parts.push(onFace(f, u, y + wh * (1 - fr), ww, wh * fr, 0.06, 'cream'));
+        }
+      }
+    }
   }
 
-  // Main cornice: architrave, frieze, modillions, dentils, corona, cap, parapet.
-  course(yM - 1.0, 0.2, 0.22, 'limestone');
-  for (let x = -14.4; x <= 14.41; x += 1.2) parts.push(onFace(F, x, yM - 0.8, 0.24, 0.8, 1.0, 'limestone'));
-  for (let z = -10.4; z <= 10.41; z += 1.3) parts.push(onFace(S, z, yM - 0.8, 0.24, 0.8, 1.0, 'limestone'));
-  course(yM - 0.22, 0.2, 0.55, 'limestone');
+  // Main cornice: architrave, frieze, modillions, dentil course, corona, cap, parapet.
+  course(yM - 1.0, 0.2, G + 0.2, 'limestone');
+  for (let x = -14.25; x <= 14.26; x += 1.5) parts.push(onFace(F, x, yM - 0.8, 0.24, 0.8, 1.0, 'limestone'));
+  for (let z = -10.4; z <= 10.41; z += 1.6) parts.push(onFace(S, z, yM - 0.8, 0.24, 0.8, 1.0, 'limestone'));
+  course(yM - 0.22, 0.2, 0.62, 'limestone');
   course(yM - 0.02, 0.45, 1.08, 'limestone');
   course(yM + 0.43, 0.18, 1.18, 'limestone');
   course(yM + 0.61, 0.75, 0.32, 'brick');
@@ -447,21 +569,20 @@ export function prewarApartment(opts: { seed: number }): Prop {
   for (let x = -14.8; x <= 14.81; x += 2.4) parts.push(fbox(F, x, ry, 0.16, 0.05, 0.92, 0.05, 'iron'));
   for (let z = -8.4; z <= 10.81; z += 2.4) parts.push(fbox(S, z, ry, 0.16, 0.05, 0.92, 0.05, 'iron'));
 
-  // Penthouse, set back 3 m from both streets.
+  // Penthouse, set back 3 m from both streets, with a parapet and coping of its own.
   const px0 = -hx + 3, pz0 = -hz + 3, yP = yM + 6;
   const PF: Face = { axis: 'z', plane: pz0, sign: -1 };
   const PS: Face = { axis: 'x', plane: px0, sign: -1 };
   parts.push(box((px0 + hx) / 2, yM, (pz0 + hz) / 2, hx - px0, 6, hz - pz0, 'brick'));
-  for (let x = px0 + 1.5; x < hx - 0.8; x += 2.75) {
-    windowOn(parts, PF, x, yM + 0.15, 1.3, 2.3, { trim: 'cream', lintel: 'flat' });
-    windowOn(parts, PF, x, yM + 3.85, 1.15, 1.6, { trim: 'cream', lintel: 'none' });
-  }
-  for (let z = pz0 + 1.6; z < hz - 0.8; z += 2.8) {
-    windowOn(parts, PS, z, yM + 0.15, 1.3, 2.3, { trim: 'cream', lintel: 'flat' });
-    windowOn(parts, PS, z, yM + 3.85, 1.15, 1.6, { trim: 'cream', lintel: 'none' });
-  }
+  // Tall steel-framed terrace doors, one per bay.
+  for (let x = px0 + 1.5; x < hx - 0.8; x += 2.75) windowOn(parts, PF, x, yM + 0.15, 1.3, 3.6, { trim: 'cream', lintel: 'flat', sash: true });
+  for (let z = pz0 + 1.6; z < hz - 0.8; z += 2.8) windowOn(parts, PS, z, yM + 0.15, 1.3, 3.6, { trim: 'cream', lintel: 'flat', sash: true });
   parts.push(onFace(PF, (px0 + hx) / 2 - 0.2, yP - 0.35, hx - px0 + 0.4, 0.35, 0.4, 'limestone'));
   parts.push(onFace(PS, (pz0 + hz) / 2 - 0.2, yP - 0.35, hz - pz0 + 0.4, 0.35, 0.4, 'limestone'));
+  parts.push(fbox(PF, (px0 + hx) / 2, yP, -0.12, hx - px0, 0.8, 0.3, 'brick'));
+  parts.push(fbox(PS, (pz0 + hz) / 2, yP, -0.12, hz - pz0, 0.8, 0.3, 'brick'));
+  parts.push(fbox(PF, (px0 + hx) / 2 - 0.05, yP + 0.8, -0.1, hx - px0 + 0.1, 0.12, 0.44, 'limestone'));
+  parts.push(fbox(PS, (pz0 + hz) / 2 - 0.05, yP + 0.8, -0.1, hz - pz0 + 0.1, 0.12, 0.44, 'limestone'));
   // Terrace life: planters, a table under a cream umbrella.
   for (const [tx, tz] of [[-13.6, -6], [-13.6, 4], [-6, -9.6], [6, -9.6]] as const) {
     parts.push(box(tx, yM + 0.6, tz, 0.9, 0.55, 0.9, 'bark'));
@@ -470,29 +591,44 @@ export function prewarApartment(opts: { seed: number }): Prop {
   parts.push(cylinder(9.5, yM + 0.6, -9.7, 0.8, 0.72, 'iron'));
   parts.push(cylinder(9.5, yM + 0.6, -9.7, 0.06, 2.3, 'iron'));
   parts.push(cone(9.5, yM + 2.5, -9.7, 2.2, 0.55, 'cream'));
-  // Roof: elevator bulkhead, vents, the water tower.
-  parts.push(box(-4, yP, 5, 4.2, 3.0, 4.0, 'brick'));
-  parts.push(box(-4, yP + 3.0, 5, 4.5, 0.2, 4.3, 'limestone'));
-  parts.push(cylinder(2, yP, -2, 0.3, 1.2, 'iron'), cylinder(3, yP, -2, 0.3, 0.9, 'iron'));
-  waterTower(parts, 9, yP, 5.5, r);
 
-  // Fire escapes zig-zagging down the side street.
+  // Roof: elevator bulkhead, boiler flue, condensers, vents, and on most buildings the water tower.
+  bulkhead(parts, -4, yP, 5, 4.2, 3.0, 4.0, 'brick', 'limestone');
+  parts.push(box(-4 + 1.2, yP + 1.6, 5 - 2.02, 1.0, 0.7, 0.06, 'iron')); // machine-room louvre
+  parts.push(box(14.2, yP, 10.2, 1.3, 4.2, 1.3, 'brick'));
+  parts.push(box(14.2, yP + 3.7, 10.2, 1.45, 0.14, 1.45, 'limestone'));
+  parts.push(cylinder(14.2, yP + 4.2, 10.2, 0.7, 0.6, 'iron'));
+  hvac(parts, 1.5, yP, -4.6, r);
+  hvac(parts, 4.6, yP, -4.2, r);
+  if (r() < 0.5) hvac(parts, -9, yP, 1.5, r);
+  parts.push(cylinder(2, yP, -1, 0.3, 1.2, 'iron'), cylinder(3, yP, -1, 0.3, 0.9, 'iron'));
+  parts.push(cone(2, yP + 1.2, -1, 0.5, 0.2, 'iron'), cone(3, yP + 0.9, -1, 0.5, 0.2, 'iron'));
+  if (r() < 0.8) waterTower(parts, 9, yP, 5.5, r);
+  else bulkhead(parts, 9, yP, 6, 3.2, 2.6, 3.0, 'brick', 'limestone');
+  if (r() < 0.5) antenna(parts, -5.2, yP + 3.16, 6, 3.0 + r() * 1.5);
+  if (r() < 0.5) dish(parts, -9.5, yP, -6.6, 0.9);
+
+  // Fire escapes zig-zagging down the side street: slatted landings, rails, stairs, ladders.
   for (const zc of [-4.05, 4.05]) {
-    const xo = -hx - 1.15;
+    const xw0 = -hx - G; // the face of the piers
+    const xo = xw0 - 1.15;
     for (let k = 0; k < nUp; k++) {
       const y = yB + k * sh;
       const dir = k % 2 === 0 ? 1 : -1;
-      parts.push(box(-hx - 0.6, y, zc, 1.2, 0.06, 4.8, 'iron'));
+      for (let j = 0; j < 3; j++) parts.push(box(xw0 - 0.2 - j * 0.38, y, zc, 0.3, 0.06, 4.8, 'iron')); // slats
       parts.push(box(xo, y + 0.95, zc, 0.05, 0.05, 4.8, 'iron'));
-      for (const ze of [zc - 2.4, zc + 2.4]) parts.push(box(-hx - 0.6, y + 0.95, ze, 1.15, 0.05, 0.05, 'iron'));
+      for (const ze of [zc - 2.4, zc + 2.4]) parts.push(box(xw0 - 0.6, y + 0.95, ze, 1.15, 0.05, 0.05, 'iron'));
       for (let j = 0; j < 3; j++) parts.push(box(xo, y, zc - 2.4 + j * 2.4, 0.05, 0.98, 0.05, 'iron'));
-      for (const zb of [zc - 1.9, zc + 1.9]) parts.push(barXY(zb, -hx, y - 0.9, -hx - 1.1, y, 0.06, 0.06, 'iron'));
-      if (k < nUp - 1) parts.push(barYZ(-hx - 0.85, y + 0.06, zc + dir * 1.7, y + sh, zc - dir * 0.7, 0.55, 0.08, 'iron'));
+      for (const zb of [zc - 1.9, zc + 1.9]) parts.push(barXY(zb, xw0, y - 0.9, xw0 - 1.1, y, 0.06, 0.06, 'iron'));
+      if (k < nUp - 1) {
+        parts.push(barYZ(xw0 - 0.85, y + 0.06, zc + dir * 1.7, y + sh, zc - dir * 0.7, 0.55, 0.08, 'iron'));
+        parts.push(barYZ(xw0 - 1.12, y + 0.96, zc + dir * 1.7, y + sh + 0.9, zc - dir * 0.7, 0.04, 0.04, 'iron')); // stair rail
+      }
     }
     // Counterweighted drop ladder below, gooseneck ladder to the roof above.
-    for (const lz of [zc + 1.48, zc + 1.92]) parts.push(box(-hx - 0.9, 4.6, lz, 0.05, 3.4, 0.05, 'iron'));
-    for (let y = 5.0; y < 8; y += 0.6) parts.push(box(-hx - 0.9, y, zc + 1.7, 0.04, 0.04, 0.44, 'iron'));
-    for (const lz of [zc - 1.92, zc - 1.48]) parts.push(box(-hx - 1.12, yM - sh, lz, 0.05, sh + 2.6, 0.05, 'iron'));
+    for (const lz of [zc + 1.48, zc + 1.92]) parts.push(box(xw0 - 0.9, 4.6, lz, 0.05, 3.4, 0.05, 'iron'));
+    for (let y = 5.0; y < 8; y += 0.6) parts.push(box(xw0 - 0.9, y, zc + 1.7, 0.04, 0.04, 0.44, 'iron'));
+    for (const lz of [zc - 1.92, zc - 1.48]) parts.push(box(xw0 - 1.12, yM - sh, lz, 0.05, sh + 2.6, 0.05, 'iron'));
   }
 
   // The blank party wall carries a faded painted sign.
@@ -509,8 +645,10 @@ export function prewarApartment(opts: { seed: number }): Prop {
 /**
  * A row of one- and two-storey Broadway shops (6 m each) facing −z: shop
  * windows over stall risers, doors, roll-down shutter boxes (one still half
- * down this morning), sign bands, striped awnings, blade signs, gooseneck
- * lamps, and a planter or A-frame on the sidewalk.
+ * down this morning), blank signboards, awnings in muted colours with side
+ * cheeks, blade signs, gooseneck lamps, a bodega's produce stand and flower
+ * buckets on one, a planter or A-frame on the others, and a roofline of
+ * stepped parapets, condensers, bulkheads, aerials and dishes.
  */
 export function storefronts(opts: { seed: number; shops?: number }): Prop {
   const r = mulberry32(opts.seed);
@@ -521,6 +659,7 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
   const x0 = (-n * W) / 2;
   let redUsed = false;
   const halfDown = Math.floor(r() * n);
+  const bodega = n > 1 ? (halfDown + 1 + Math.floor(r() * (n - 1))) % n : -1; // open early, so never the shuttered one
 
   for (let i = 0; i < n; i++) {
     const cx = x0 + W * (i + 0.5);
@@ -559,28 +698,24 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
       parts.push(onFace(F, cx, 2.1, 4.96, 1.35, 0.08, 'granite'));
       for (const sy of [2.5, 2.95]) parts.push(onFace(F, cx, sy, 4.96, 0.04, 0.1, 'iron'));
     }
-    // Sign band with lettering.
-    parts.push(onFace(F, cx, 3.85, 5.5, 0.8, 0.14, 'cream'));
-    const words = 1 + Math.floor(r() * 3);
-    const total = 3.6;
-    let wx = cx - total / 2;
-    for (let k = 0; k < words; k++) {
-      const len = total / words - 0.25;
-      parts.push(onFace(F, wx + len / 2, 4.08, len * (0.7 + r() * 0.3), 0.34, 0.17, 'iron'));
-      wx += total / words;
-    }
+    // Sign band: a moulded frame round a blank painted board.
+    const board: Tone = pick(r, ['iron', 'columbia', 'leafDeep', 'bronze', 'brick', 'cream'] as const);
+    parts.push(onFace(F, cx, 3.85, 5.5, 0.8, 0.14, board === 'cream' ? 'iron' : 'cream'));
+    parts.push(onFace(F, cx, 3.95, 5.1, 0.6, 0.18, board));
+    parts.push(onFace(F, cx, 4.63, 5.6, 0.07, 0.22, board === 'cream' ? 'iron' : 'cream')); // top moulding
     for (const s of [-1, 1]) {
       // Gooseneck lamps over the sign.
       const [lx, lz] = facePoint(F, cx + s * 1.9, 0.35);
       parts.push(barYZ(lx, 4.75, zf, 4.85, lz, 0.04, 0.04, 'iron'));
       parts.push(cone(lx, 4.62, lz, 0.32, 0.22, 'iron'));
     }
-    // Awning: tilted fabric, valance, stripes, iron arms. At most one red.
-    let aw: Tone = pick(r, ['columbia', 'cream', 'columbia', 'cream'] as const);
+    // Awning: tilted fabric, side cheeks, valance, stripes, iron arms. At most one red.
+    let aw: Tone = pick(r, ['columbia', 'cream', 'leafDeep', 'columbia', 'cream', 'leafDeep'] as const);
     if (!redUsed && r() < 0.3) { aw = 'red'; redUsed = true; }
-    const stripe: Tone = aw === 'cream' ? 'columbia' : 'cream';
+    const stripe: Tone = aw === 'cream' ? pick(r, ['columbia', 'leafDeep'] as const) : 'cream';
     parts.push(barYZ(cx, 3.45, zf, 2.85, zf - 1.6, 5.4, 0.05, aw));
     parts.push(box(cx, 2.53, zf - 1.62, 5.4, 0.32, 0.04, aw));
+    for (const s of [-1, 1]) parts.push(wedge(cx + s * 2.68, 2.85, zf - 0.8, 0.04, 0.6, 1.6, aw));
     if (r() < 0.7) {
       for (let k = 0; k < 4; k++) {
         const sx = cx - 2.0 + k * 1.33;
@@ -596,21 +731,52 @@ export function storefronts(opts: { seed: number; shops?: number }): Prop {
       parts.push(box(bx, 3.95, zf - 0.8, 0.08, 0.95, 0.95, 'cream'));
       parts.push(box(bx, 4.2, zf - 0.8, 0.12, 0.45, 0.6, 'iron'));
     }
-    // Upper storey, or roof clutter on a one-storey shop.
+    // Upper storey windows on the two-storey shops.
     if (two) {
-      for (const du of [-1.8, 0, 1.8]) windowOn(parts, F, cx + du, 5.4, 1.2, 1.8, { trim: pil === 'granite' ? 'limestone' : pil, wall: body, lintel: 'flat', sash: true, ac: r() < 0.25 });
-    } else {
-      parts.push(box(cx + (r() - 0.5) * 2, h, 2, 1.2, 0.9, 0.9, 'granite'));
-      parts.push(cylinder(cx + 1.6, h, 3.5, 0.25, 1.1, 'iron'));
+      for (const du of [-1.8, 0, 1.8]) {
+        const ac = r() < 0.25;
+        windowOn(parts, F, cx + du, 5.4, 1.2, 1.8, { trim: pil === 'granite' ? 'limestone' : pil, wall: body, lintel: 'flat', sash: true, mullion: true, ac, flowers: !ac && r() < 0.2, shade: r() < 0.3 ? 0.3 + r() * 0.35 : 0 });
+      }
     }
-    // Cornice and coping.
+    // Roof: a condenser on every shop, then a vent, bulkhead, aerial or dish as the owners had it.
+    hvac(parts, cx + (r() - 0.5) * 2, h, 2 + r() * 2, r);
+    parts.push(cylinder(cx + 2.4, h, 5.0, 0.25, 1.1, 'iron'), cone(cx + 2.4, h + 1.1, 5.0, 0.42, 0.18, 'iron'));
+    if (r() < 0.35) bulkhead(parts, cx - 1.4, h, -0.6, 1.8, 2.1, 2.0, pick(r, ['brick', 'granite'] as const), 'iron');
+    if (r() < 0.3) antenna(parts, cx + 2.2, h, -2.2, 2.0 + r() * 1.0);
+    if (r() < 0.3) dish(parts, cx + 0.8, h, -3.3, 0.7);
+    // Cornice and coping; some fronts raise a stepped parapet panel over the middle.
     const ct: Tone = pick(r, ['cream', 'iron', 'limestone'] as const);
     parts.push(onFace(F, cx, h - 0.75, W, 0.15, 0.2, ct));
     for (let k = 0; k < 4; k++) parts.push(onFace(F, cx - 2.4 + k * 1.6, h - 0.6, 0.18, 0.45, 0.42, ct));
     parts.push(onFace(F, cx, h - 0.15, W, 0.27, 0.48, ct));
-    // Sidewalk: a planter or an A-frame.
+    if (r() < 0.4) {
+      const pw = 2.2 + r() * 1.2;
+      parts.push(fbox(F, cx, h + 0.12, -0.1, pw, 0.6, 0.35, body));
+      parts.push(fbox(F, cx, h + 0.72, -0.08, pw + 0.24, 0.12, 0.5, ct));
+      for (const s of [-1, 1]) parts.push(fbox(F, cx + s * (pw / 2 + 0.55), h + 0.12, -0.1, 1.1, 0.28, 0.35, body)); // shoulders
+    }
+    // Sidewalk: the bodega's produce stand, or a planter, or an A-frame.
     const sx = cx - ds * 1.4, sz = zf - 1.6;
-    if (r() < 0.5) {
+    if (i === bodega) {
+      // A green-painted stepped stand under the awning: crates of fruit on two tiers, flower buckets in front.
+      const sw = Math.min(ww - 0.2, 3.0);
+      parts.push(box(xw, 0, zf - 0.95, sw, 0.62, 0.6, 'leafDeep'));
+      parts.push(box(xw, 0, zf - 0.38, sw, 0.95, 0.55, 'leafDeep'));
+      const fruit: Tone[] = ['leaf', 'brick', 'cream', 'leafDeep', 'bronze', 'brick', 'leaf', 'cream'];
+      const off = Math.floor(r() * fruit.length);
+      for (let t = 0; t < 2; t++) {
+        for (let j = 0; j < 3; j++) {
+          const fx = xw + (j - 1) * (sw / 3), fy = t ? 0.95 : 0.62, fz = t ? zf - 0.38 : zf - 0.95;
+          parts.push(box(fx, fy, fz, sw / 3 - 0.08, 0.16, 0.46, 'bark'));
+          parts.push(sphere(fx, fy + 0.02, fz, sw / 3 - 0.16, fruit[(off + t * 3 + j) % fruit.length] as Tone, 0.42));
+        }
+      }
+      for (let j = 0; j < 3; j++) {
+        const bx = xw + (j - 1) * 0.55;
+        parts.push(cylinder(bx, 0, zf - 1.55, 0.36, 0.42, 'iron'));
+        parts.push(sphere(bx, 0.32, zf - 1.55, 0.5, (['cream', 'columbia', 'leaf'] as const)[(off + j) % 3], 0.9));
+      }
+    } else if (r() < 0.5) {
       parts.push(box(sx, 0, sz, 1.3, 0.55, 0.55, pick(r, ['bark', 'granite'] as const)));
       for (const px of [-0.35, 0.05, 0.4]) parts.push(sphere(sx + px, 0.4, sz, 0.55 + r() * 0.15, r() < 0.5 ? 'leaf' : 'leafDeep', 0.85));
     } else {

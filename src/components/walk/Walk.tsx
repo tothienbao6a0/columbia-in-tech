@@ -13,7 +13,7 @@
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
 import { RULES, createGame, stepGame, type Input } from './game';
 import { INK_LAYER, createInk } from './ink';
@@ -21,23 +21,30 @@ import { TONES, type Tone } from './kit';
 import { HUB, LETTERS, buildWorld, isBlocked } from './layout';
 import { createLife } from './life';
 import { createLion } from './lion';
+import { createSoul } from './soul';
 import { buildParts, toonRamp } from './render';
 import { createGround } from './ground';
 import { createHorizon } from './horizon';
 import { createSky } from './sky';
-import { R, onLoop, type Vec3 } from './world';
+import SoundToggle from './SoundToggle';
+import { createSoundscape, type Soundscape } from './sound';
+import { R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 export const CONVERGE_EVENT = 'cit:converge';
 
 /** Third-person camera: metres behind and above the lion, and how far ahead it looks. */
-const CAM = { back: 8.5, up: 2.1, ahead: 9, lookUp: 5.2, fov: 50 };
-const LION = 1.4;
+const CAM = { back: 6.4, up: 1.4, ahead: 10, lookUp: 4.4, fov: 47 }; // low, worm's-eye: buildings loom
+
+const LION = 1.6;
 const REVEAL_SECONDS = 1.2;
 
 type Hud = { done: number; total: number; carrying: string | null; playing: boolean; user: boolean; touch: boolean };
 
 export default function Walk({ className }: { className?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const soundRef = useRef<Soundscape | null>(null);
+  const getSound = useCallback(() => (soundRef.current ??= createSoundscape()), []);
+  const [ready, setReady] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
 
   useEffect(() => {
@@ -57,7 +64,7 @@ export default function Walk({ className }: { className?: string }) {
       } catch {
         return; // No WebGL: the headline stands on the paper alone.
       }
-      const pixel = Math.min(window.devicePixelRatio || 1, 2);
+      const pixel = Math.min(window.devicePixelRatio || 1, 1.5); // 4× MSAA at 2× cost more than it showed
       renderer.setPixelRatio(pixel);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.NoToneMapping;
@@ -96,14 +103,14 @@ export default function Walk({ className }: { className?: string }) {
       const ramp = toonRamp(THREE);
 
       const scene = new THREE.Scene();
-      const sky = createSky(THREE, { top: hex('#5fb0bf'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
+      const sky = createSky(THREE, { top: hex('#4aa6b6'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
       scene.add(sky.mesh);
-      scene.fog = new THREE.Fog(hex('#d6e8e3'), 55, 210);
+      scene.fog = new THREE.Fog(hex('#cfe6e2'), 70, 220);
 
       const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.1, 700);
 
       // ── Light: a morning sun and sky that travel with you ──────
-      const hemi = new THREE.HemisphereLight(hex('#cfe7e3'), hex('#9c9a8a'), 0.6);
+      const hemi = new THREE.HemisphereLight(hex('#cfe7e3'), hex('#9c9a8a'), 0.45);
       const sun = new THREE.DirectionalLight(hex('#fff2dc'), 2.4);
       sun.castShadow = true;
       sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
@@ -132,6 +139,8 @@ export default function Walk({ className }: { className?: string }) {
       const parts = buildParts(THREE, buildWorld(), tones, ramp);
       const life = createLife(THREE, ramp, { small });
       scene.add(life.group);
+      const soul = createSoul(THREE, ramp, { small });
+      scene.add(soul.group);
       parts.group.traverse((o) => o.layers.enable(INK_LAYER));
       scene.add(parts.group);
 
@@ -269,6 +278,7 @@ export default function Walk({ className }: { className?: string }) {
       const rise = () => {
         if (revealAt < 0) revealAt = clock;
         canvas.style.opacity = '1';
+        setReady(true);
         loop();
       };
       window.addEventListener(CONVERGE_EVENT, rise);
@@ -336,7 +346,12 @@ export default function Walk({ className }: { className?: string }) {
         lion.group.matrix.copy(place);
         lion.group.matrixWorldNeedsUpdate = true;
         lion.update(game.stride, game.moving, game.carrying >= 0, clock);
+        if (soundRef.current) {
+          const st = toStreet(game.pos);
+          soundRef.current.update({ zone: zoneAt(st.s), s: st.s, offset: st.offset, moving: game.moving, stride: game.stride, time: clock });
+        }
         life.update(clock, dt, game.pos);
+        soul.update(clock, dt, game.pos);
 
         // Camera: behind and above, easing after the lion; it rises out of the ground as the world reveals.
         const lift = (1 - reveal) * 6;
@@ -423,6 +438,7 @@ export default function Walk({ className }: { className?: string }) {
         ground.dispose();
         parts.dispose();
         life.dispose();
+        soul.dispose();
         lion.dispose();
         inkPass.dispose();
         sun.shadow.dispose();
@@ -435,6 +451,8 @@ export default function Walk({ className }: { className?: string }) {
     return () => {
       disposed = true;
       cleanup();
+      soundRef.current?.dispose();
+      soundRef.current = null;
     };
   }, []);
 
@@ -443,7 +461,7 @@ export default function Walk({ className }: { className?: string }) {
       <div ref={hostRef} className="absolute inset-0" aria-hidden="true" />
       {hud && (
         <p
-          className="pointer-events-none absolute bottom-6 left-1/2 z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-white/75 px-4 py-1.5 text-center text-[0.8125rem] font-medium text-balance text-[#13284b] shadow-[0_1px_2px_rgb(19_40_75/0.12),0_6px_20px_-8px_rgb(19_40_75/0.3)] backdrop-blur-md"
+          className="pointer-events-none absolute bottom-5 left-4 z-10 w-max max-w-[calc(100%-6rem)] rounded-full sm:bottom-6 sm:left-6 bg-white/75 px-4 py-1.5 text-left text-[0.8125rem] font-medium text-balance text-[#13284b] shadow-[0_1px_2px_rgb(19_40_75/0.12),0_6px_20px_-8px_rgb(19_40_75/0.3)] backdrop-blur-md"
           // Announce only the visitor's own play, never the autopilot's endless rounds.
           aria-live={hud.user ? 'polite' : 'off'}
           aria-hidden={hud.user ? undefined : true}
@@ -459,6 +477,7 @@ export default function Walk({ className }: { className?: string }) {
                 : heroGame.progress(hud.done, hud.total)}
         </p>
       )}
+      {ready && <SoundToggle sound={getSound} label={heroGame.sound} className="absolute right-4 bottom-[19px] z-10 sm:right-6 sm:bottom-[23px]" />}
     </div>
   );
 }

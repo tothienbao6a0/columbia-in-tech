@@ -1,10 +1,14 @@
 /**
  * The world of "Morning on Morningside", pure. A tiny planet (radius R
- * metres) with one loop road around its equator: College Walk, out through
- * the Broadway gate, down Broadway, along Riverside, through the brownstone
- * blocks and back in by the Amsterdam gate. Everything is placed by its
- * distance along the loop (s, metres) and its offset to the left/right of
- * it, so the layout reads like a street plan.
+ * metres) with one loop road around its equator: W 116th St carried round
+ * the planet, walked west. College Walk out through the Broadway gate, across
+ * Broadway and along 116th to Riverside Drive, south down the river
+ * promenade, then (the far side of the planet joins Manhattan's west edge to
+ * its east) up out of Morningside Park, over Morningside Drive and Amsterdam
+ * and back in by the Amsterdam gate. Everything is placed by its distance
+ * along the loop (s, metres) and its offset to the left/right of it, so the
+ * layout reads like a street plan. Right of travel is north everywhere but
+ * Riverside, where the loop runs south and the right is the Hudson.
  *
  * Planet space: y is the loop's pole; the loop runs round the equator
  * (y = 0) with s = 0 at +z and s increasing toward +x.
@@ -22,7 +26,13 @@ export const LOOP = 2 * Math.PI * R;
 /** The street plan was drawn for an 85 m planet; positions along the loop scale by this. */
 export const K = R / 85;
 
-/** Stretches of the loop, by s (metres). */
+/**
+ * Stretches of the loop, by s (metres). college-walk: Amsterdam gate to
+ * Broadway gate, Low's axis at s = 0. broadway: Broadway itself, then 116th
+ * past Barnard and Claremont to Riverside Drive. riverside: the promenade
+ * south along the Hudson. morningside: Morningside Park, Morningside Drive,
+ * 116th to Amsterdam. campus-east: inside the Amsterdam gate.
+ */
 export const ZONES = [
   { name: 'college-walk', from: -70 * K, to: 72 * K },
   { name: 'broadway', from: 72 * K, to: 200 * K },

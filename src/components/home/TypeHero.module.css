@@ -157,30 +157,32 @@
 }
 
 /*
- * A word's glitch: two ghosts of its own text, red and cyan, torn to a band and knocked sideways.
- * The intro sets the variables each frame; at rest --ghost is 0 and they are not there.
+ * A word cutting in: three horizontal strips of solid ink, knocked out of line, snapping together.
+ * The middle strip is the word's own text (.mid); the top and bottom are copies of it. The intro sets
+ * data-strips and the offsets; at rest the word is just text.
  */
 .word {
   position: relative;
 }
-.word::before,
-.word::after {
+.word[data-strips] .mid {
+  display: inline-block;
+  clip-path: inset(33.4% -0.3em 33.4% -0.3em);
+  translate: var(--strip-mid, 0) 0;
+}
+.word[data-strips]::before,
+.word[data-strips]::after {
   content: attr(data-text);
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: var(--ghost, 0);
-  mix-blend-mode: multiply; /* misregistered ink, not stickers */
 }
-.word::before {
-  color: rgb(222 64 74);
-  translate: var(--red-x, 0) 0;
-  clip-path: var(--red-band, inset(0 0 100% 0));
+.word[data-strips]::before {
+  clip-path: inset(-0.2em -0.3em 66.6% -0.3em);
+  translate: var(--strip-top, 0) 0;
 }
-.word::after {
-  color: rgb(40 170 230);
-  translate: var(--cyan-x, 0) 0;
-  clip-path: var(--cyan-band, inset(0 0 100% 0));
+.word[data-strips]::after {
+  clip-path: inset(66.6% -0.3em -0.2em -0.3em);
+  translate: var(--strip-bot, 0) 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

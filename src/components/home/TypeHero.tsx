@@ -3,12 +3,12 @@
 /*
  * The home hero: the sentence and one Join button, with the planet below it.
  *
- * The intro (storyboard and numbers in src/lib/intro.ts) makes the glitch
- * the story. A print's plates out of register are separate things; in
- * register, one. The words before the verb cut in one at a time, out of
- * register (red and cyan plates of each word torn and drifting, the line
- * loose). "converge" cuts in and brings every plate of every word into
- * register at once. "to define what's next." then lands clean. The Join
+ * The intro (storyboard and numbers in src/lib/intro.ts) is one crisp idea
+ * at two scales: slices snapping into alignment, in solid ink, in hard
+ * steps. Each word cuts in as three horizontal strips knocked out of line
+ * that snap together. The headline's rows sit torn apart the same way until
+ * "converge" locks, and then they slam into alignment: the sentence
+ * converges. "to define what's next." cuts in on the aligned line; the Join
  * button rises and the planet springs in (Walk listens for CONVERGE_EVENT).
  *
  * The server renders the finished sentence (words hidden until the script
@@ -63,7 +63,10 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       if (done) return;
       done = true;
       cancelAnimationFrame(raf);
-      wordEls.forEach((w) => w.removeAttribute('style'));
+      wordEls.forEach((w) => {
+        w.removeAttribute('style');
+        delete w.dataset.strips;
+      });
       footer.removeAttribute('style');
       hero.dataset.intro = 'done';
       converge();
@@ -86,23 +89,31 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       window.addEventListener('pointerdown', finish);
     }
 
-    // The verb: everything before it arrives out of register, it brings them in, the rest lands clean.
+    // The verb: the rows stay torn until it locks; the words after it cut in on the aligned line.
     const p = plan(wordEls.length, findWord(words, 'converge'));
     const join = p.joinAt;
     const end = p.end;
+    // Which row of the headline each word sits on (the rows are what converge).
+    let rows: number[] = [];
+    const measure = () => {
+      const tops = wordEls.map((w) => Math.round(w.offsetTop));
+      const distinct = [...new Set(tops)].sort((x, y) => x - y);
+      rows = tops.map((top) => distinct.indexOf(top));
+    };
 
     /* One clock draws every word; any t gives the same frame. */
     const draw = (t: number) => {
       wordEls.forEach((w, i) => {
-        const f = wordFrame(t, i, p);
+        const f = wordFrame(t, i, rows[i] ?? 0, p);
         const s = w.style;
-        s.opacity = String(f.opacity);
-        s.transform = `translate(${(f.x + f.dx).toFixed(3)}em, ${f.dy.toFixed(3)}em)`;
-        s.setProperty('--ghost', f.ghost.toFixed(3));
-        s.setProperty('--red-x', `${f.redX.toFixed(3)}em`);
-        s.setProperty('--cyan-x', `${f.cyanX.toFixed(3)}em`);
-        s.setProperty('--red-band', `inset(${f.redBand[0].toFixed(1)}% -0.2em ${f.redBand[1].toFixed(1)}% -0.2em)`);
-        s.setProperty('--cyan-band', `inset(${f.cyanBand[0].toFixed(1)}% -0.2em ${f.cyanBand[1].toFixed(1)}% -0.2em)`);
+        s.opacity = f.visible ? '1' : '0';
+        s.transform = f.x ? `translateX(${f.x.toFixed(3)}em)` : '';
+        if (f.strips) {
+          w.dataset.strips = '';
+          s.setProperty('--strip-top', `${f.strips[0]}em`);
+          s.setProperty('--strip-mid', `${f.strips[1]}em`);
+          s.setProperty('--strip-bot', `${f.strips[2]}em`);
+        } else delete w.dataset.strips;
       });
       const j = easeOutQuint(beat(t, join, INTRO.join));
       footer.style.opacity = String(j);
@@ -113,6 +124,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
 
     const start = () => {
       if (done) return;
+      measure();
       if (frozen) return draw(freezeAt);
       const t0 = performance.now();
       const frame = (now: number) => {
@@ -138,7 +150,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
         {words.map((w, i) => (
           <span key={i} aria-hidden="true">
             <span data-w data-text={w} className={cn(styles.word, i >= accentFrom && styles.accent)}>
-              {w}
+              <span className={styles.mid}>{w}</span>
             </span>
             {i < words.length - 1 ? ' ' : null}
           </span>

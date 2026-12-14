@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import gates from '../../../public/art/gates.webp';
+import lowSteps from '../../../public/art/low-steps.webp';
 import Accented from '@/components/Accented';
 import Plate from '@/components/Plate';
 import { Doc, Items, Note, Row, Say, Title } from '@/components/Doc';
@@ -26,7 +26,7 @@ export default function MembershipPage() {
         lede={<Note>{membership.note}</Note>}
       />
 
-      <Plate src={gates} alt={art.gates} lead className="-mt-10 sm:-mt-24" />
+      <Plate src={lowSteps} alt={art.lowSteps} lead className="-mt-10 sm:-mt-24" />
 
       <Row label={copy.whoLabel}>
         <Say>

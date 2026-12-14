@@ -93,9 +93,9 @@ export const pages = {
  * Alt text names the real places they show.
  */
 export const art = {
-  gates: 'The College Walk gates on Broadway, drawn small on a curving planet, with campus halls behind them.',
-  riverside: 'Grant’s Tomb and Riverside Church above the Hudson, drawn small on a curving planet.',
-  cathedral: 'The west front of the Cathedral of St. John the Divine, drawn small on a curving planet.',
+  lowSteps: 'The steps of Low Library, Alma Mater at their centre and students sitting in the sun, drawn in ink.',
+  parkStairs: 'The stairs climbing Morningside Park, framed by two trees, drawn in ink on a curving planet.',
+  cathedral: 'The west front of the Cathedral of St. John the Divine, its rose window at the centre, drawn in ink on a curving planet.',
   stairs: 'The stairs of Morningside Park among trees, drawn small on a curving planet.',
 };
 

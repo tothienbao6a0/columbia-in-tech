@@ -275,7 +275,7 @@ void main() {
   vec4 c = texture2D(uNormal, vUv);
   // Lines are heavier up close and settle to the base width with distance; the backdrop and the sky take the base.
   float near = c.a > 0.0 && !backdropAt(c) ? c.a : 1e4;
-  float k = mix(1.9, 1.0, smoothstep(8.0, 60.0, near)) * uWidth;
+  float k = mix(1.4, 0.8, smoothstep(8.0, 60.0, near)) * uWidth; // finer pen: was 1.9 → 1.0
   // Lines thin toward the horizon but never vanish (landmarks stay drawn).
   gFade = max(${INK.fadeFloor.toFixed(2)}, 1.0 - smoothstep(${INK.fadeNear.toFixed(1)}, ${INK.fadeFar.toFixed(1)}, near));
   float e = 0.0;
@@ -330,7 +330,7 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
       color.setSize(W, H);
       normal.setSize(W, H);
       texel.set(1 / W, 1 / H);
-      width.value = Math.max(1, pixel * 0.9); // ~1 CSS px line
+      width.value = Math.max(1, pixel * 0.8); // a little under 1 CSS px
     },
     render(renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene, camera: THREE_NS.Camera) {
       renderer.setRenderTarget(color);

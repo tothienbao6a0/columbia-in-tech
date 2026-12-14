@@ -431,8 +431,10 @@ export default function Walk({ className }: { className?: string }) {
         while (back > 2.5 && camBlocked(pos.clone().addScaledVector(fwd, -back).normalize().toArray() as Vec3)) back -= 0.75;
         backEase += (back - backEase) * Math.min(1, dt * 6);
         // Over the shoulder, with a small bob at the stride.
-        wantPos.copy(pos).addScaledVector(fwd, -backEase).addScaledVector(up, CAM.up + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder);
-        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead).addScaledVector(up, CAM.lookUp).addScaledVector(right, FEEL.lookShoulder);
+        // Portrait screens show far more sky than street: there the camera comes closer, rises a little and tips down.
+        const tall = Math.min(1, Math.max(0, (1 - camera.aspect) / 0.5));
+        wantPos.copy(pos).addScaledVector(fwd, -backEase * (1 - 0.28 * tall)).addScaledVector(up, CAM.up + 0.9 * tall + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder * (1 - tall));
+        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead).addScaledVector(up, CAM.lookUp - 3.2 * tall).addScaledVector(right, FEEL.lookShoulder * (1 - tall));
         // Bank into turns.
         if (!first) roll = bankStep(roll, yawRate(lastFwd, game.heading, game.pos, dt), dt);
         lastFwd[0] = game.heading[0]; lastFwd[1] = game.heading[1]; lastFwd[2] = game.heading[2];

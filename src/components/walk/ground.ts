@@ -185,7 +185,7 @@ export const G = {
  * granite fillet stay tone, not ink.
  */
 export const INK = {
-  px: 1.5,
+  px: 1.1,
   alpha: 0.85,
   /** Footprint (metres per pixel across the line) over which every line fades to the band colour. */
   near: 0.06,

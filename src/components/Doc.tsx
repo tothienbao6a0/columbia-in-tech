@@ -24,8 +24,8 @@ export function Doc({ children, className }: { children: ReactNode; className?: 
 /** The page's opening: its name as the label, the headline, one line under it. */
 export function Title({ label, title, lede }: { label: string; title: ReactNode; lede?: ReactNode }) {
   return (
-    <header className={cn(GRID, 'pt-36 sm:pt-48 lg:pt-56')}>
-      <p className={cn(LABEL, 'animate-rise md:pt-[0.9em]')}>{label}</p>
+    <header className={cn(GRID, 'row pt-36 sm:pt-48 lg:pt-56')}>
+      <p className={cn(LABEL, 'row-label relative animate-rise md:pt-[0.9em]')}>{label}</p>
       <div className={BODY}>
         <h1 id="page-title" className="display t-1 animate-rise max-w-[14ch] [animation-delay:60ms]">
           {title}
@@ -40,9 +40,9 @@ export function Title({ label, title, lede }: { label: string; title: ReactNode;
 export function Row({ label, id, children }: { label?: string; id?: string; children: ReactNode }) {
   const headingId = id && label ? `${id}-label` : undefined;
   return (
-    <section id={id} aria-labelledby={headingId} className={cn(GRID, 'scroll-mt-28')} data-reveal>
+    <section id={id} aria-labelledby={headingId} className={cn(GRID, 'row scroll-mt-28')} data-reveal>
       {label ? (
-        <h2 id={headingId} className={cn(LABEL, 'md:pt-[0.5em]')}>
+        <h2 id={headingId} className={cn(LABEL, 'row-label md:sticky md:top-28 md:self-start md:pt-[0.5em]')}>
           {label}
         </h2>
       ) : (
@@ -50,6 +50,27 @@ export function Row({ label, id, children }: { label?: string; id?: string; chil
       )}
       <div className={BODY}>{children}</div>
     </section>
+  );
+}
+
+/**
+ * Text that lights up as it is read: each word brightens as it rises past
+ * the lower third of the screen, so a paragraph fills in line by line. CSS
+ * scroll timelines only; without them (or with reduced motion) it is plain text.
+ */
+export function Lit({ children }: { children: string }) {
+  return (
+    <>
+      {children.split(/(\s+)/).map((part, i) =>
+        /^\s+$/.test(part) || !part ? (
+          part
+        ) : (
+          <span key={i} className="lit">
+            {part}
+          </span>
+        ),
+      )}
+    </>
   );
 }
 

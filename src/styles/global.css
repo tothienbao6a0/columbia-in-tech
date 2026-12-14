@@ -113,6 +113,7 @@
   /* Columbia */
   --columbia: oklch(0.86 0.045 230); /* #B9D9EB family, fills */
   --columbia-deep: oklch(0.45 0.13 255); /* text-safe accent */
+  --columbia-bright: oklch(0.64 0.13 245); /* the mark's bar: Columbia blue, saturated enough to read small */
   --columbia-ink: oklch(0.26 0.06 255); /* deep navy */
 
   --radius: 1rem;
@@ -223,6 +224,15 @@
     color: var(--accent-ink);
   }
 
+  /* A number's $ and +: smaller, raised, in the accent, so the figure leads. */
+  .affix {
+    font-size: 0.5em;
+    letter-spacing: -0.02em;
+    vertical-align: 0.82em;
+    color: var(--accent-ink);
+    margin-inline: 0.06em;
+  }
+
   /* Small label: same face, small, muted. */
   .label {
     font-size: 0.875rem;
@@ -246,6 +256,98 @@
   .group:focus-visible .link-line {
     background-size: 100% 1px;
   }
+}
+
+/*
+ * Paper. A fine grain over the warm ground, so the page reads as a material
+ * rather than a flat fill. Under everything; the hero's world paints over it.
+ */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.13 0 0 0 0 0.2 0 0 0 1.4 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/*
+ * Scroll-linked craft, where the browser has scroll timelines.
+ * - The row you are reading carries the mark's blue bar beside its label; the
+ *   label holds still (sticky) while its row scrolls past.
+ * - `.lit` words brighten as they rise into the reading line.
+ * Both are off under reduced motion, and simply absent elsewhere.
+ */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* The timeline watches a thin reading line a third of the way down, so
+       only the row crossing it is marked. */
+    .row {
+      view-timeline: --row block;
+      view-timeline-inset: 32% 64%;
+    }
+    @media (min-width: 48rem) {
+      /* Labels are sticky from md up, which also anchors this marker. */
+      .row-label::before {
+        content: '';
+        position: absolute;
+        right: calc(100% + 0.7rem);
+        top: calc(0.5em + 0.62lh);
+        width: 0.85rem;
+        height: 0.17rem;
+        border-radius: 999px;
+        background: var(--columbia-bright);
+        transform-origin: right;
+        animation: row-mark linear both;
+        animation-timeline: --row;
+        animation-range: cover 0% cover 100%;
+      }
+      header.row .row-label::before {
+        top: calc(0.9em + 0.5lh);
+      }
+    }
+    .lit {
+      animation: lit linear both;
+      animation-timeline: view();
+      animation-range: cover 6% cover 38%;
+    }
+  }
+}
+
+@keyframes row-mark {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  6%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+@keyframes lit {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The mark's bar slides in when the footer's sign-off arrives. */
+.js [data-reveal] .mark-bar {
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  transition: stroke-dashoffset 1400ms var(--ease-out-soft) 350ms;
+}
+.js [data-reveal].is-in .mark-bar,
+.js:not(.reveal-ready) [data-reveal] .mark-bar {
+  stroke-dashoffset: 0;
 }
 
 /* Scroll reveal: progressive. Content is visible without JS. */

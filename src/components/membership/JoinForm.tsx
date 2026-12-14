@@ -155,7 +155,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
           </svg>
         </span>
         <h3 className="display t-2 mt-8">
-          You're <span className="accent">in.</span>
+          You’re <span className="accent">in.</span>
         </h3>
         <p className="mt-4 max-w-sm text-lg leading-relaxed text-muted-foreground">
           {done === 'mailto'

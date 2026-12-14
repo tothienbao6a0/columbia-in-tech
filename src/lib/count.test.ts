@@ -7,7 +7,8 @@ import {
   isYear,
   shouldCountUp,
   startValue,
-  tickerFrame,
+  statBody,
+  tickerBody,
 } from './count';
 
 describe('formatStat', () => {
@@ -71,15 +72,15 @@ describe('ticker', () => {
   it('rolls a year forward from shortly before it', () => {
     const founded = { value: 2017, label: '' };
     expect(startValue(founded)).toBe(2005);
-    expect(tickerFrame(founded, 0)).toBe('2005');
-    expect(tickerFrame(founded, 1)).toBe('2017');
+    expect(tickerBody(founded, 0)).toBe('2005');
+    expect(tickerBody(founded, 1)).toBe('2017');
   });
 
-  it('counts other stats up from zero to the final string', () => {
+  it('counts other stats up from zero to the final number', () => {
     const pledge = { value: 100000, prefix: '$', suffix: '+', label: '' };
     expect(startValue(pledge)).toBe(0);
-    expect(tickerFrame(pledge, 0)).toBe('$0+');
-    expect(tickerFrame(pledge, 1)).toBe('$100,000+');
+    expect(tickerBody(pledge, 0)).toBe('0');
+    expect(tickerBody(pledge, 1)).toBe('100,000');
   });
 });
 
@@ -93,5 +94,22 @@ describe('shouldCountUp', () => {
     expect(shouldCountUp(600, 800)).toBe(false);
     expect(shouldCountUp(800, 800)).toBe(false);
     expect(shouldCountUp(-400, 800)).toBe(false);
+  });
+});
+
+describe('statBody', () => {
+  it('drops the affixes but keeps grouping for a count that looks like a year', () => {
+    expect(statBody({ value: 2500, suffix: '+', label: '' })).toBe('2,500');
+    expect(statBody({ value: 100000, prefix: '$', suffix: '+', label: '' })).toBe('100,000');
+  });
+  it('leaves a bare year ungrouped', () => {
+    expect(statBody({ value: 2017, label: '' })).toBe('2017');
+  });
+});
+
+describe('tickerBody', () => {
+  it('lands on the grouped number with no affixes', () => {
+    expect(tickerBody({ value: 2500, suffix: '+', label: '' }, 1)).toBe('2,500');
+    expect(tickerBody({ value: 2500, suffix: '+', label: '' }, 0)).toBe('0');
   });
 });

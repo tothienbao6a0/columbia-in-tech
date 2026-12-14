@@ -4,16 +4,16 @@ import { firstSentence, listPhrase, splitAccent, withShortLabels } from './home-
 
 describe('splitAccent', () => {
   it('splits the tagline before its accent phrase', () => {
-    expect(splitAccent(site.tagline, "what's next.")).toEqual([
-      "Where Columbia's sharpest minds in tech converge to define",
-      "what's next.",
+    expect(splitAccent(site.tagline, 'what’s next.')).toEqual([
+      'Where Columbia’s sharpest minds in tech converge to define',
+      'what’s next.',
     ]);
   });
 
   it('splits the membership note', () => {
-    expect(splitAccent(membership.note, "you're in.")).toEqual([
-      "No application. If you're eligible,",
-      "you're in.",
+    expect(splitAccent(membership.note, 'you’re in.')).toEqual([
+      'No application. If you’re eligible,',
+      'you’re in.',
     ]);
   });
 

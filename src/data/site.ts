@@ -12,7 +12,7 @@ export const site = {
   short: 'CIT',
   url: 'https://www.columbiaintech.com',
   email: 'team@columbiaintech.com',
-  tagline: "Where Columbia's sharpest minds in tech converge to define what's next.",
+  tagline: "Where Columbia’s sharpest minds in tech converge to define what’s next.",
   description:
     'Columbia in Tech is a community of Columbia founders, operators, and investors in technology. Open to undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
   disclaimer:
@@ -34,14 +34,14 @@ export const nav = [
  */
 export const pages = {
   home: {
-    heroAccent: "what's next.",
+    heroAccent: "what’s next.",
     introLabel: 'Who we are',
     glanceLabel: 'At a glance',
     // Pairs with `stats` by position: 2–4 words each.
     statLabels: ['On the letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
     companiesLabel: 'Where members lead',
     joinLabel: 'Join',
-    joinAccent: "you're in.",
+    joinAccent: "you’re in.",
   },
   membership: {
     label: 'Membership',
@@ -60,8 +60,8 @@ export const pages = {
   },
   initiatives: {
     label: 'Initiatives',
-    title: "Programs for what's next.",
-    accent: "what's next.",
+    title: "Programs for what’s next.",
+    accent: "what’s next.",
     fellowship: {
       label: 'Hsing Fellowship',
       numbers: ['Fellows', 'Speakers', 'Dinners'],
@@ -85,7 +85,7 @@ export const pages = {
     whereLabel: 'Where',
     storiesLabel: 'In their words',
   },
-  footer: { line: "Where Columbia builds what's next.", accent: "what's next." },
+  footer: { line: "Where Columbia builds what’s next.", accent: "what’s next." },
   notFound: { label: 'Not found', title: 'Lost?', line: 'No page here.' },
 };
 
@@ -135,7 +135,7 @@ export const memberCompanies = [
 export const membership = {
   intro:
     'We welcome undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard driving technology and innovation to join our community platforms, regional chapters, and flagship events.',
-  note: "No application. If you're eligible, you're in.",
+  note: "No application. If you’re eligible, you’re in.",
   eligible: [
     { school: 'Columbia College', code: 'CC' },
     { school: 'Fu Foundation School of Engineering & Applied Science', code: 'SEAS' },
@@ -170,7 +170,7 @@ export const fellowship = {
     'https://docs.google.com/forms/d/e/1FAIpQLSd0-LiXXZx0YUrOZfi0WEcWwOk91E6eQFXym7IZgEcpMlSiSA/viewform',
   namesake: {
     name: 'Peter Hsing',
-    cls: "SEAS '90",
+    cls: "SEAS ’90",
     href: 'https://entrepreneurship.engineering.columbia.edu/about/profile/peter-hsing-in-memoriam/',
   },
   mentors: [
@@ -210,17 +210,17 @@ export const council = {
     'A tenured board drawn from all four undergraduate schools. Sounding boards, connectors, hosts, and speakers who keep every class connected to the ones before it.',
   year: 2024,
   members: [
-    { name: 'Dmitry Shevelenko', role: 'Chief Business Officer', org: 'Perplexity', cls: "CC '08" },
-    { name: 'Satyen Sangani', role: 'Co-Founder & CEO', org: 'Alation', cls: "CC '97" },
-    { name: 'Mohit Daswani', role: 'CFO', org: 'ThoughtSpot', cls: "CC '95" },
-    { name: 'Sejal Patel Daswani', role: 'Former CPO', org: 'Iterable', cls: "CC '95" },
-    { name: 'Aditya Naganath', role: 'Principal', org: 'Kleiner Perkins', cls: "SEAS '15" },
-    { name: 'Isaac Silverman', role: 'CEO', org: 'Daydream', cls: "CC '09" },
-    { name: 'Ben Shen', role: 'Head of Banking Product', org: 'Cash App', cls: "SEAS '10" },
-    { name: 'Nirav Chheda', role: 'Co-Founder & CEO', org: 'Bambi', cls: "CC '11" },
-    { name: 'Grace Kim', role: 'Director of Strategic Accounts', org: 'Twilio', cls: "CC '15" },
-    { name: 'Mike Donohue', role: 'SVP Global Sales', org: 'Gupshup', cls: "CC '13" },
-    { name: 'Eva Sasson', role: 'Product Marketing', org: 'Square', cls: "BC '14" },
+    { name: 'Dmitry Shevelenko', role: 'Chief Business Officer', org: 'Perplexity', cls: "CC ’08" },
+    { name: 'Satyen Sangani', role: 'Co-Founder & CEO', org: 'Alation', cls: "CC ’97" },
+    { name: 'Mohit Daswani', role: 'CFO', org: 'ThoughtSpot', cls: "CC ’95" },
+    { name: 'Sejal Patel Daswani', role: 'Former CPO', org: 'Iterable', cls: "CC ’95" },
+    { name: 'Aditya Naganath', role: 'Principal', org: 'Kleiner Perkins', cls: "SEAS ’15" },
+    { name: 'Isaac Silverman', role: 'CEO', org: 'Daydream', cls: "CC ’09" },
+    { name: 'Ben Shen', role: 'Head of Banking Product', org: 'Cash App', cls: "SEAS ’10" },
+    { name: 'Nirav Chheda', role: 'Co-Founder & CEO', org: 'Bambi', cls: "CC ’11" },
+    { name: 'Grace Kim', role: 'Director of Strategic Accounts', org: 'Twilio', cls: "CC ’15" },
+    { name: 'Mike Donohue', role: 'SVP Global Sales', org: 'Gupshup', cls: "CC ’13" },
+    { name: 'Eva Sasson', role: 'Product Marketing', org: 'Square', cls: "BC ’14" },
   ] as Person[],
 };
 
@@ -260,12 +260,12 @@ export const eventFormats = [
 
 /** Past speakers. Rendered as the archive until dated events are collected. */
 export const pastSpeakers: Person[] = [
-  { name: 'Wayne Ting', role: 'CEO', org: 'Lime', cls: "CC '06" },
-  { name: 'Sean Duffy', role: 'Co-Founder & CEO', org: 'Omada Health', cls: "CC '06" },
-  { name: 'Jean-Denis Greze', role: 'Head of Engineering', org: 'Plaid', cls: "SEAS '00" },
-  { name: 'Shensi Ding', role: 'Co-Founder & CEO', org: 'Merge', cls: "SEAS '15" },
-  { name: 'Gil Feig', role: 'Co-Founder & CTO', org: 'Merge', cls: "SEAS '15" },
-  { name: 'Sam Aarons', role: 'Co-Founder & CTO', org: 'Modern Treasury', cls: "SEAS '13" },
+  { name: 'Wayne Ting', role: 'CEO', org: 'Lime', cls: "CC ’06" },
+  { name: 'Sean Duffy', role: 'Co-Founder & CEO', org: 'Omada Health', cls: "CC ’06" },
+  { name: 'Jean-Denis Greze', role: 'Head of Engineering', org: 'Plaid', cls: "SEAS ’00" },
+  { name: 'Shensi Ding', role: 'Co-Founder & CEO', org: 'Merge', cls: "SEAS ’15" },
+  { name: 'Gil Feig', role: 'Co-Founder & CTO', org: 'Merge', cls: "SEAS ’15" },
+  { name: 'Sam Aarons', role: 'Co-Founder & CTO', org: 'Modern Treasury', cls: "SEAS ’13" },
   { name: 'Shruti Van Dyke Gandhi', role: 'General Partner', org: 'Array Ventures', cls: 'SEAS' },
 ];
 
@@ -280,22 +280,22 @@ export const about = {
     headline: 'Great careers and companies are not built in isolation.',
     body: [
       'Our university shapes extraordinary thinkers. Columbia in Tech is the connective tissue that amplifies our reach and impact, beyond our four years at Morningside Heights.',
-      "Columbia in Tech is a community of founders, operators, and investors. We champion a culture of entrepreneurship and generosity across our alumni ecosystem. Lions come together to share candid counsel, engineer serendipity, and compound each other's success.",
+      "Columbia in Tech is a community of founders, operators, and investors. We champion a culture of entrepreneurship and generosity across our alumni ecosystem. Lions come together to share candid counsel, engineer serendipity, and compound each other’s success.",
     ],
   },
   vision:
-    "A world that recognizes Columbia at the forefront of technology, propelled by alumni who build and invest in category-defining companies and lead the industry's most consequential institutions.",
+    "A world that recognizes Columbia at the forefront of technology, propelled by alumni who build and invest in category-defining companies and lead the industry’s most consequential institutions.",
   origin:
     'Columbia in Tech started in 2017 as a brunch of a dozen friends comparing notes on careers that rarely come with a ladder. Each of us invited friends, they passed it on, and the brunch became a community run entirely by volunteers.',
   team: [
-    { name: 'Kevin Zhang', role: 'Partner', org: 'Bain Capital Ventures', cls: "CC '14" },
-    { name: 'Irene Koo', role: 'Product Manager', org: 'Apollo.io', cls: "CC '20" },
-    { name: 'Angela Liu', role: 'Investor', org: 'Bain Capital Ventures', cls: "CC '21" },
-    { name: 'Hadley Callaway', role: 'Software Engineer', org: 'Doppel', cls: "CC '21" },
-    { name: 'Samuel Fu', cls: "CC '21" },
-    { name: 'Tamar Vidra', cls: "CC '22" },
-    { name: 'Amesh Sarecha', role: 'Founder', org: 'Sprowt', cls: "CC '22" },
-    { name: 'Maya Sundar', role: 'Student Fellow', cls: "CC '24" },
+    { name: 'Kevin Zhang', role: 'Partner', org: 'Bain Capital Ventures', cls: "CC ’14" },
+    { name: 'Irene Koo', role: 'Product Manager', org: 'Apollo.io', cls: "CC ’20" },
+    { name: 'Angela Liu', role: 'Investor', org: 'Bain Capital Ventures', cls: "CC ’21" },
+    { name: 'Hadley Callaway', role: 'Software Engineer', org: 'Doppel', cls: "CC ’21" },
+    { name: 'Samuel Fu', cls: "CC ’21" },
+    { name: 'Tamar Vidra', cls: "CC ’22" },
+    { name: 'Amesh Sarecha', role: 'Founder', org: 'Sprowt', cls: "CC ’22" },
+    { name: 'Maya Sundar', role: 'Student Fellow', cls: "CC ’24" },
   ] as Person[],
   partners: [
     { name: 'Bain Capital Ventures', short: 'BCV' },

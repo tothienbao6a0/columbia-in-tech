@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type { Stat } from '@/data/site';
-import { formatStat, shouldCountUp, tickerFrame } from '@/lib/count';
+import { formatStat, shouldCountUp, statBody, tickerBody } from '@/lib/count';
 
 const DURATION = 1800;
 const STAGGER = 120;
@@ -30,7 +30,7 @@ export default function StatTicker({ stats }: { stats: Stat[] }) {
     const set = (t: number) =>
       nodes.current.forEach((el, i) => {
         const stat = stats[i];
-        if (el && stat) el.textContent = tickerFrame(stat, t - (i * STAGGER) / DURATION);
+        if (el && stat) el.textContent = tickerBody(stat, t - (i * STAGGER) / DURATION);
       });
     set(0);
 
@@ -71,13 +71,16 @@ export default function StatTicker({ stats }: { stats: Stat[] }) {
           <dt className="order-last mt-3 text-[0.95rem] text-muted-foreground">{stat.label}</dt>
           <dd className="display t-2 whitespace-nowrap tabular-nums">
             <span className="sr-only">{formatStat(stat)}</span>
-            <span
-              aria-hidden="true"
-              ref={(el) => {
-                nodes.current[i] = el;
-              }}
-            >
-              {formatStat(stat)}
+            <span aria-hidden="true">
+              {stat.prefix && <span className="affix">{stat.prefix}</span>}
+              <span
+                ref={(el) => {
+                  nodes.current[i] = el;
+                }}
+              >
+                {statBody(stat)}
+              </span>
+              {stat.suffix && <span className="affix">{stat.suffix}</span>}
             </span>
           </dd>
         </div>

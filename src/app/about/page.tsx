@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Accented from '@/components/Accented';
-import { Doc, More, Note, People, Row, Say, Title } from '@/components/Doc';
+import { Doc, Lit, More, Note, People, Row, Say, Title } from '@/components/Doc';
 import { about, pages, site, stories } from '@/data/site';
 import { listPhrase } from '@/lib/home-copy';
 import { mailto } from '@/lib/initiatives';
@@ -25,10 +25,16 @@ export default function AboutPage() {
         lede={
           <div className="pt-8 sm:pt-14">
             {about.mission.body.slice(1).map((p) => (
-              <Say key={p}>{p}</Say>
+              <Say key={p}>
+                <Lit>{p}</Lit>
+              </Say>
             ))}
-            <Say>{about.origin}</Say>
-            <Say className="accent">{about.vision}</Say>
+            <Say>
+              <Lit>{about.origin}</Lit>
+            </Say>
+            <Say className="accent">
+              <Lit>{about.vision}</Lit>
+            </Say>
           </div>
         }
       />

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Accented from '@/components/Accented';
 import Cta from '@/components/Cta';
-import { Doc, Row, Say } from '@/components/Doc';
+import { Doc, Lit, Row, Say } from '@/components/Doc';
 import StatTicker from '@/components/home/StatTicker';
 import TypeHero from '@/components/home/TypeHero';
 import { memberCompanies, membership, pages, site, stats } from '@/data/site';
@@ -29,7 +29,12 @@ export default function HomePage() {
       <Doc className="pt-28 sm:pt-40">
         <Row label={copy.introLabel}>
           <Say>
-            {who} {open && <span className="accent">{open}</span>}
+            <Lit>{who}</Lit>{' '}
+            {open && (
+              <span className="accent">
+                <Lit>{open}</Lit>
+              </span>
+            )}
           </Say>
         </Row>
 

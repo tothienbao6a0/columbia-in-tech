@@ -20,11 +20,18 @@ export function isYear(stat: Pick<Stat, 'value' | 'prefix' | 'suffix'>): boolean
 
 const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
+/**
+ * The number alone, without prefix or suffix: "2,500", "100,000", "2017".
+ * Whether it is a year is judged on the whole stat, so "2500+" stays grouped.
+ */
+export function statBody(stat: Stat, value: number = stat.value): string {
+  const n = Math.round(value);
+  return isYear(stat) ? String(n) : grouped.format(n);
+}
+
 /** "2,500+", "$100,000+", "2017". `value` defaults to the stat's own target. */
 export function formatStat(stat: Stat, value: number = stat.value): string {
-  const n = Math.round(value);
-  const body = isYear(stat) ? String(n) : grouped.format(n);
-  return `${stat.prefix ?? ''}${body}${stat.suffix ?? ''}`;
+  return `${stat.prefix ?? ''}${statBody(stat, value)}${stat.suffix ?? ''}`;
 }
 
 /** Where the ticker starts. Years roll forward a short way, like an odometer; counts start at zero. */
@@ -44,9 +51,9 @@ export function easedValue(target: number, t: number, from = 0): number {
   return Math.round(from + (target - from) * easeOutQuart(t));
 }
 
-/** One frame of the ticker for a stat: the string to show at progress `t`. */
-export function tickerFrame(stat: Stat, t: number): string {
-  return formatStat(stat, easedValue(stat.value, t, startValue(stat)));
+/** One frame of the ticker's number alone (the affixes are set apart). */
+export function tickerBody(stat: Stat, t: number): string {
+  return statBody(stat, easedValue(stat.value, t, startValue(stat)));
 }
 
 /**

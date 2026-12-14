@@ -40,8 +40,30 @@ per page.
   in a list or a sentence (`listPhrase`), never as tiles or avatars.
 - **Two display sizes**, `.t-1` (page headlines) and `.t-2` (numbers and the
   footer line), plus `.say` for statements. Do not add a third.
-- **Numbers are the one flourish**: the home stats count up once, the
-  fellowship's cohort sits in `.t-2`.
+- **Numbers are a flourish**: the home stats count up once; a number's `$`
+  and `+` are set small, raised and in the accent (`.affix`), so the figure
+  leads.
+
+## The mark
+
+The logo is **∈**, "is an element of": Columbia in Tech in one glyph. Its
+curve is the C of Columbia; the bar through it, in `--columbia-bright`, is the
+"in". The bar runs the full width of the arms: that is what makes it ∈ and
+not an E. `src/components/Logo.tsx` holds the geometry (`Mark`, `Logo`);
+`public/favicon.svg`, `public/favicon.ico` and `src/app/apple-icon.png` are the
+same drawing on a navy tile. The footer spells it out once, across the full
+width: "Columbia ∈ Tech", and the bar draws in when it arrives.
+
+## Craft details
+
+- **Paper.** A fine grain sits under the whole page (`body::before`).
+- **Typographic quotes.** Copy in `site.ts` uses ’ and class years read
+  "CC ’08". Never a straight `'` in prose.
+- **The reading line.** Where the browser has scroll timelines: the label of
+  the row crossing a line a third of the way down carries the mark's blue bar,
+  and labels stay put (sticky) while their row scrolls. Essay paragraphs wrap
+  their text in `<Lit>`, so words brighten as they reach the reading line
+  (About and the home intro only). All of it is off under reduced motion.
 
 ## Hard rules
 
@@ -65,8 +87,8 @@ per page.
 - **Left-aligned, one axis.** Text starts at the same x on every page
   (`Doc`'s label column). Only the home hero is centered.
 - **Color is rare.** Warm white ground, navy-black headings, slate-blue
-  accent: the hero's palette carried down the page. Columbia blue
-  (`bg-columbia`) only for small marks such as the join check.
+  accent: the hero's palette carried down the page. Columbia blue only in the
+  mark's bar (`--columbia-bright`), the row marker and the join check.
 - **Motion is soft.** Each `Row` reveals on scroll (fade + rise + blur-in);
   `Title` enters with `animate-rise`; links draw their underline in
   (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects

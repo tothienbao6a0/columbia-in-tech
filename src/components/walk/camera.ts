@@ -5,8 +5,36 @@
  */
 export type V3 = readonly [number, number, number];
 
-/** Third-person camera: metres behind and above the lion, and how far ahead and how high it looks. Low, worm's-eye: buildings loom. */
-export const CAM = { back: 6.4, up: 1.4, ahead: 10, lookUp: 4.4, fov: 47 } as const;
+/**
+ * Third-person camera: metres behind and above the lion, and how far ahead and how high it looks. Low, and
+ * still looking up a little, so buildings loom. At 1.4 m up gazing +10° the planet's dip put the horizon
+ * 89% of the way down the frame: every street shot was two-thirds empty sky and the street a sliver.
+ */
+export const CAM = { back: 6.4, up: 1.9, ahead: 10, lookUp: 2.8, fov: 47 } as const;
+
+/**
+ * Portrait screens show far more sky than street: there the camera comes `closer` (a fraction of `back`),
+ * rises `up` metres and lowers its gaze `lookDown` metres, all at full portrait (aspect ≤ 0.5).
+ */
+export const PORTRAIT = { closer: 0.28, up: 0.4, lookDown: 1.6 } as const;
+
+/** How portrait a view is: 0 at square or wider, 1 at aspect 0.5 or taller. */
+export const tallness = (aspect: number) => Math.min(1, Math.max(0, (1 - aspect) / 0.5));
+
+/**
+ * The camera's gaze pitch (radians, + up) on flat ground, for a view of `aspect` on the street: from
+ * the camera's spot to where it looks.
+ */
+export function streetPitch(aspect: number): number {
+  const t = tallness(aspect);
+  return Math.atan2(CAM.lookUp - PORTRAIT.lookDown * t - (CAM.up + PORTRAIT.up * t), CAM.ahead + CAM.back * (1 - PORTRAIT.closer * t));
+}
+
+/** Where the horizon of an R-metre planet sits for an eye `eye` metres up gazing `pitch` up: 0 the top of the frame, 1 the bottom. */
+export function horizonY(R: number, eye: number, pitch: number, fovDeg: number): number {
+  const dip = Math.acos(R / (R + eye));
+  return 0.5 + (0.5 * Math.tan(dip + pitch)) / Math.tan((fovDeg * Math.PI) / 360);
+}
 
 export const FEEL = {
   /** Over the shoulder: metres right of the lion for the camera, and for where it looks. */

@@ -3,7 +3,7 @@ import { validateProp, type Part, type Prop } from '../kit';
 import { partBounds } from '../life-motion';
 import { backing } from '../signs';
 import type { SignedProp } from '../signs-atlas';
-import { CAR, CAR_PAINTS, laundryLine, parkedCar, puddle, sawhorse, trafficCone } from './details';
+import { CAR, CAR_PAINTS, SLOOP, laundryLine, parkedCar, puddle, sawhorse, sloop, trafficCone, tugboat } from './details';
 import { lampPost } from './street';
 import { prewarApartment, storefronts } from './broadway';
 
@@ -24,6 +24,8 @@ const cases: Case[] = [
   { label: 'sawhorse', make: sawhorse, height: [0.95, 1.1] },
   { label: 'laundryLine', make: () => laundryLine(7.3, 8.8, 2), height: [8.8, 9.3] },
   { label: 'puddle', make: () => puddle(1), height: [0.005, 0.02] },
+  { label: 'sloop', make: () => sloop(2), height: [11, 12] },
+  { label: 'tugboat', make: tugboat, height: [3.8, 4.5] },
 ];
 
 describe('warm details', () => {
@@ -117,4 +119,18 @@ describe('signs on the props that carry their boards', () => {
       expect(apt.parts.length).toBeLessThanOrEqual(1200);
     }
   });
+
+  it('stands a sloop’s sails over its hull, both sides of the mast, tall enough to clear the river wall', () => {
+    const b = sloop(1);
+    const sails = b.parts.filter((q) => q.shape === 'wedge' && q.size[0] < 0.1);
+    expect(sails.length).toBe(2);
+    const mast = b.parts.find((q) => q.shape === 'cylinder')!;
+    const [lo0, hi0] = partBounds(sails[0]!), [lo1, hi1] = partBounds(sails[1]!);
+    // One aft of the mast, one before it, neither past the hull's ends.
+    expect(hi0[0]).toBeLessThanOrEqual(mast.at[0] + 0.05);
+    expect(lo1[0]).toBeGreaterThanOrEqual(mast.at[0] - 0.05);
+    for (const [lo, hi] of [[lo0, hi0], [lo1, hi1]]) expect(Math.max(-lo[0]!, hi[0]!)).toBeLessThanOrEqual(SLOOP.L / 2 + 0.3);
+    expect(box(b).hi[1]).toBeGreaterThan(SLOOP.mast);
+  });
 });
+

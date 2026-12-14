@@ -33,7 +33,7 @@
 import type * as THREE_NS from 'three';
 import { CAP, GREEN, PARK_EDGE, PITCH, POLE, capSurfaceAt, columnWidth, rowPhase } from './fabric';
 import { NOISE } from './sky';
-import { LOOP, R as RADIUS, ZONES, wrap, zoneAt, type Zone } from './world';
+import { K, LOOP, R as RADIUS, ZONES, wrap, zoneAt, type Zone } from './world';
 
 type Three = typeof THREE_NS;
 
@@ -132,8 +132,11 @@ export const G = {
   crossing: { half: 10, from: 6.9, to: 14.5, border: 0.6 },
   /** The path across the lawn to Butler (s≈0, left side). */
   butler: { half: 3, from: -34, to: -6.9, border: 0.45 },
-  /** Lawns run to here; plaza paving beyond. */
-  lawnTo: 40,
+  /**
+   * Lawns run to here; a plaza paving ring beyond, to the city's edge. At 40 the campus margin was 40 m of
+   * bare plaza, the largest tan shape on the orb; the halls behind the lawns (margin.ts) stand on lawn now.
+   */
+  lawnTo: 76,
   /** Width of one mown stripe. */
   stripe: 2.6,
   road: {
@@ -157,6 +160,11 @@ export const G = {
     stopHalf: 0.2,
     manhole: 0.36,
   },
+  /**
+   * Morningside Park (metres along the loop): past `lawn` from the road, its ground is lawn under the woods,
+   * not a sidewalk. A sidewalk 70 m wide under the park's trees read from above as an orchard on sand.
+   */
+  park: { from: 318 * K, to: 382 * K, lawn: 9.5 },
   river: {
     /** Lawn inland of here. */
     inland: -8.2,
@@ -363,7 +371,7 @@ export function surfaceAt(s: number, offset: number): Surface {
     }
     case 'street': {
       const R = G.road;
-      if (o >= R.sidewalk) return 'sidewalk';
+      if (o >= R.sidewalk) return o > G.park.lawn && wrap(s) > G.park.from && wrap(s) < G.park.to ? 'lawn' : 'sidewalk';
       if (o >= R.kerb) return 'kerb';
       if (o >= R.gutter) return 'gutter';
       const dc = nearest(s, crossings());
@@ -739,6 +747,15 @@ vec3 street(float s, float off) {
     vec3 pc = mix(c_centre * 0.92, c_centre * 0.75, bandRep(rep(s, 0.1), 0.02, gWS, 0.1) * bandRep(rep(o, 0.1), 0.02, gWO, 0.1));
     sw = mix(sw, pc, pad);
     col = mix(col, sw, over(o - ${f(Rd.sidewalk)}, gWO));
+  }
+  // Morningside Park: lawn under the woods, past the park's own paving by the road, its edge inked.
+  float pe = min(s - ${f(G.park.from)}, ${f(G.park.to)} - s);
+  if (pe > -1.0 && o > ${f(G.park.lawn - 1)}) {
+    vec3 lw = mix(c_lawn, c_lawnDeep, 0.3 + over(nA - 0.55, wA) * 0.4);
+    lw = mix(lw, c_lawnDeep * 0.9, over(0.4 - (o - ${f(G.park.lawn)}), gWO) * 0.6);
+    float inPark = over(o - ${f(G.park.lawn)}, gWO) * over(pe, gWS);
+    col = mix(col, lw, inPark);
+    ink = max(ink, inkLine(o - ${f(G.park.lawn)}, gWO, 1.0) * over(pe, gWS));
   }
   return mix(col, c_ink, ${f(INK.alpha)} * ink);
 }

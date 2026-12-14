@@ -2,10 +2,11 @@
  * Small warm details for "Morning on Morningside": the things that make a
  * street look lived in. Parked cars at the kerb (one yellow cab), traffic
  * cones and a sawhorse by a sidewalk shed, a laundry line across a gap
- * between two buildings, puddles left on the asphalt. Plain data in metres,
+ * between two buildings, puddles left on the asphalt, boats out on the
+ * Hudson. Plain data in metres,
  * fronts facing −z (see ../kit.ts); a car's nose points +x, along the road.
  */
-import { type Part, type Prop, type Tone, box, cone, cylinder, mulberry32, torus } from '../kit';
+import { type Part, type Prop, type Tone, box, cone, cylinder, mulberry32, torus, wedge } from '../kit';
 import { PROUD, type SignSpot, type SignedProp } from '../signs-atlas';
 
 /** Muted paints for parked cars (never brick or brownstone: those tones draw masonry courses). */
@@ -153,4 +154,56 @@ export function puddle(seed = 1): Prop {
   for (const [x, z, dx, dz] of pools) parts.push({ shape: 'cylinder', at: [x, 0.002, z], size: [dx + 0.14, 0.006, dz + 0.12], tone: 'iron' });
   for (const [x, z, dx, dz] of pools) parts.push({ shape: 'cylinder', at: [x, 0.004, z], size: [dx, 0.008, dz], tone: 'glass' });
   return { name: 'puddle', parts, footprint: [1.0, 0.6] };
+}
+
+/**
+ * A sloop riding at anchor on the Hudson, bow toward +x: a white hull with a coloured sheer stripe sunk
+ * to its waterline, a low cabin, an 11 m mast, and two sails, the main aft of the mast and the jib before
+ * it. From Riverside's promenade the river itself sinks behind the wall and the curve of the planet;
+ * the sails are what stand over the railing and say "river".
+ */
+/** The Hudson's surface along the promenade, metres below the walk (riversideEdge's water, props/broadway.ts). */
+export const WATERLINE = -0.5;
+export const SLOOP = { L: 7.6, W: 2.4, mast: 11, deck: 0.75 } as const;
+export function sloop(seed = 1): Prop {
+  const r = mulberry32(seed * 7717 + 3);
+  const { L, W, mast, deck } = SLOOP;
+  const stripe: Tone = (['columbia', 'red', 'slate'] as const)[Math.floor(r() * 3) % 3]!;
+  const sail: Tone = r() < 0.75 ? 'cream' : 'columbia';
+  const mx = 0.7, y0 = WATERLINE;
+  const parts: Part[] = [
+    box(-0.3, y0 - 0.35, 0, L - 0.6, deck + 0.35, W, 'cream'),
+    // The bow: a wedge rising to the stem, its slope toward the stern.
+    wedge(L / 2 - 0.3, y0 - 0.35, 0, W * 0.92, deck + 0.35, 1.1, 'cream', Math.PI / 2),
+    box(-0.3, y0 + deck - 0.22, 0, L - 0.5, 0.14, W + 0.04, stripe),
+    box(-1.2, y0 + deck, 0, 2.4, 0.55, W - 0.7, 'cream'),
+    box(-1.2, y0 + deck + 0.18, 0, 2.44, 0.2, W - 0.66, 'glass'),
+    cylinder(mx, y0 + deck, 0, 0.14, mast, 'cream'),
+    box(mx - 1.6, y0 + deck + 1.0, 0, 3.4, 0.1, 0.1, 'iron'), // the boom
+    // Main aft of the mast (vertical edge at the mast), jib before it.
+    wedge(mx - 1.65, y0 + deck + 1.05, 0, 0.06, mast - 1.4, 3.2, sail, Math.PI / 2),
+    wedge(mx + 1.25, y0 + deck + 0.4, 0, 0.06, mast * 0.78, 2.4, sail, -Math.PI / 2),
+  ];
+  return { name: 'sloop', parts, footprint: [L / 2 + 0.3, W / 2 + 0.1] };
+}
+
+/**
+ * A harbour tug, bow toward +x: a red hull with a black rubbing strake, a cream deckhouse and a taller
+ * wheelhouse glazed all round, a black-topped stack, tyre fenders along its sides.
+ */
+export function tugboat(): Prop {
+  const L = 8.6, W = 3.2, deck = 1.1 + WATERLINE, keel = WATERLINE - 0.4;
+  const parts: Part[] = [
+    box(0, keel, 0, L - 1.2, deck - keel, W, 'red'),
+    wedge(L / 2 - 0.6, keel, 0, W * 0.9, deck - keel, 1.2, 'red', Math.PI / 2),
+    box(-0.2, deck - 0.3, 0, L - 1.0, 0.22, W + 0.08, 'iron'),
+    box(-0.8, deck, 0, 4.0, 1.8, 2.3, 'cream'),
+    box(0.6, deck + 1.8, 0, 1.8, 1.5, 2.0, 'cream'),
+    box(0.6, deck + 2.3, 0, 1.84, 0.7, 2.04, 'glass'),
+    box(0.6, deck + 3.3, 0, 2.1, 0.12, 2.3, 'iron'),
+    cylinder(-1.8, deck + 1.8, 0, 0.7, 1.6, 'red'),
+    cylinder(-1.8, deck + 3.4, 0, 0.74, 0.35, 'iron'),
+  ];
+  for (const x of [-2.6, -0.8, 1.0]) for (const z of [-1, 1]) parts.push(torus(x, deck - 0.1, z * (W / 2 + 0.1), 0.55, 0.12, 'iron'));
+  return { name: 'tugboat', parts, footprint: [L / 2 + 0.1, W / 2 + 0.3] };
 }

@@ -15,7 +15,7 @@ import { brownstoneRow, prewarApartment, riversideEdge, storefronts } from './pr
 import { bench, bikeRack, halalCart, hedge, hydrant, lampPost, newsBox, planeTree, subwayEntrance, trashCan } from './props/street';
 import { grantsTomb, morningsideStairs, riversideChurch, stJohnTheDivine, stPaulsChapel, tomsRestaurant } from './props/landmarks';
 import { bikeDock, busShelter, cafeTables, flagpole, foodTruck, mailbox, planter, sidewalkShed, steamStack, streetSign, sundial, thinker, trafficLight } from './props/extra';
-import { laundryLine, parkedCar, puddle, sawhorse, trafficCone } from './props/details';
+import { laundryLine, parkedCar, puddle, sawhorse, sloop, trafficCone, tugboat } from './props/details';
 import type { PlacedPart } from './render';
 import { K, LOOP, R, norm, onLoop, propFrame, zoneAt, type Placement, type Vec3 } from './world';
 
@@ -77,6 +77,8 @@ const MAKERS: Record<string, Maker> = {
   sawhorse: () => sawhorse(),
   laundryLine: (pl) => laundryLine(pl.opts?.length ?? 6, pl.opts?.height ?? 8, pl.seed ?? 1),
   puddle: (pl) => puddle(pl.seed ?? 1),
+  sloop: (pl) => sloop(pl.seed ?? 1),
+  tugboat: () => tugboat(),
 };
 
 /** Props that are scenery, not walls: the lion walks past (trees block only at the trunk). */
@@ -287,6 +289,14 @@ const RAW: Placement[] = [
   { prop: 'bikeDock', s: 288, offset: -11.5, opts: { n: 6 } },
   { prop: 'flagpole', s: 250, offset: -14 },
   { prop: 'trashCan', s: 274, offset: -7 },
+  // Out on the Hudson, within the river wall's water (offset < 21): sloops at anchor and a tug. Their sails stand over
+  // the wall and the curve, where the water does not.
+  { prop: 'sloop', s: 224, offset: 15, seed: 1, turn: 0.35 },
+  { prop: 'sloop', s: 240, offset: 21, seed: 4, turn: -0.5 },
+  { prop: 'sloop', s: 258, offset: 14.5, seed: 2, turn: -0.25 },
+  { prop: 'tugboat', s: 276, offset: 18, turn: 0.15 },
+  { prop: 'sloop', s: 296, offset: 15, seed: 3, turn: 0.6 },
+  { prop: 'sloop', s: 312, offset: 19.5, seed: 5, turn: -0.2 },
 
   // Morningside Park (s ≈ 320–378): the seam behind, the loop climbs out of the park's woods toward the cliff top.
   ...[

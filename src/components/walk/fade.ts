@@ -1,8 +1,15 @@
 /*
  * Near fade: anything that comes between the camera and the lion (a bus
  * passing, a lamp post, a low branch) dissolves in an ordered dither instead
- * of filling the frame. Both the colour pass and the ink pass use the same
- * test, so a faded object loses its outline with it. The ground never fades.
+ * of filling the frame. The ground never fades.
+ *
+ * The ink pass drops a fading object outright (`nearInked`), not pixel by
+ * pixel: it once ran the same dither, so the normals target held the object
+ * as a screen door, every hole beside a kept pixel read as a depth edge, and
+ * the whole dissolving object came out as a solid slab of ink with dark
+ * silhouettes of whatever stood behind it (a lamp post or the subway kiosk at
+ * the lens blacked out a third of the frame). Its colour still dissolves; it
+ * just draws no line while it does.
  */
 import { R } from './world';
 
@@ -16,6 +23,9 @@ const smoothstep = (a: number, b: number, x: number) => {
 /** 0 = gone, 1 = solid, for a fragment `depth` metres in front of the camera, `height` above the ground. */
 export const nearFadeAlpha = (depth: number, height = Infinity) =>
   height < NEAR_FADE.ground ? 1 : smoothstep(NEAR_FADE.from, NEAR_FADE.to, depth);
+
+/** Does the ink pass keep a fragment `depth` metres out, `height` above the ground? Only where the colour pass draws it whole. */
+export const nearInked = (depth: number, height = Infinity) => nearFadeAlpha(depth, height) >= 1;
 
 /** 4×4 ordered-dither threshold at a pixel, in [0, 1). */
 export function bayer4(x: number, y: number): number {
@@ -34,6 +44,9 @@ bool nearFaded(float depth, float height) {
   if (height < ${g(NEAR_FADE.ground)}) return false;
   float alpha = smoothstep(${g(NEAR_FADE.from)}, ${g(NEAR_FADE.to)}, depth);
   return alpha < nearFadeB2(gl_FragCoord.xy * 0.5) * 0.25 + nearFadeB2(gl_FragCoord.xy) + 0.03;
+}
+bool nearInked(float depth, float height) {
+  return height < ${g(NEAR_FADE.ground)} || depth >= ${g(NEAR_FADE.to)};
 }
 `;
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ORBIT_SUN, STAGE, diveMix, fogAt, lerpLog, orbLife, orbitDistance, sunToward } from './stage';
+import { CAM, FEEL } from './camera';
+import { fabricBlocked } from './fabric';
+import { isBlocked } from './layout';
+import { TRAFFIC } from './life-motion';
+import { marginBlocked } from './margin';
+import { LANDINGS, ORBIT_SUN, STAGE, diveMix, fogAt, landingFor, landingPose, lerpLog, loopDelta, orbLife, orbitDistance, orbitS, sunToward, swingAt } from './stage';
+import { K, LOOP, R, norm, toStreet, type Vec3 } from './world';
 
 describe('hero stages', () => {
   it('puts the camera where the planet fills the orb', () => {
@@ -81,3 +87,56 @@ describe('hero stages', () => {
     expect(sunToward(out, view, up, opposite, 0.5)).toEqual(opposite);
   });
 });
+
+describe('the dive lands on a composed shot', () => {
+  const blocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
+  it('lands on open ground, with the follow camera’s spot open behind (so it does not pull in on the mane)', () => {
+    for (const l of LANDINGS) {
+      const { pos, heading } = landingPose(l);
+      expect(blocked(pos), l.name).toBe(false);
+      const up = pos;
+      const right: Vec3 = [heading[1] * up[2] - heading[2] * up[1], heading[2] * up[0] - heading[0] * up[2], heading[0] * up[1] - heading[1] * up[0]];
+      const cam = norm([0, 1, 2].map((i) => pos[i] * R - heading[i] * CAM.back + right[i] * FEEL.shoulder) as Vec3);
+      expect(blocked(cam), `${l.name} camera`).toBe(false);
+      // Facing the way it was composed: the heading is a unit tangent.
+      expect(Math.hypot(...heading)).toBeCloseTo(1, 9);
+      expect(heading[0] * pos[0] + heading[1] * pos[1] + heading[2] * pos[2]).toBeCloseTo(0, 9);
+    }
+  });
+  it('keeps the lion and the camera out of the traffic’s lanes', () => {
+    const CAR_HALF = 0.9;
+    for (const l of LANDINGS) {
+      const { pos, heading } = landingPose(l);
+      const right: Vec3 = [heading[1] * pos[2] - heading[2] * pos[1], heading[2] * pos[0] - heading[0] * pos[2], heading[0] * pos[1] - heading[1] * pos[0]];
+      const cam = norm([0, 1, 2].map((i) => pos[i] * R - heading[i] * CAM.back + right[i] * FEEL.shoulder) as Vec3);
+      for (const [p, half, who] of [[pos, 0.5, 'lion'], [cam, 0.3, 'camera']] as const) {
+        const st = toStreet(p);
+        for (const { track } of TRAFFIC) {
+          // Past the ends, beyond where the cars turn: the U-turn's radius (the lane) and half a bus.
+          if (st.s < track.a - track.lane - 4.5 - half || st.s > track.b + track.lane + 4.5 + half) continue;
+          const o = Math.abs(st.offset);
+          expect(o < track.lane - CAR_HALF - half || o > track.lane + CAR_HALF + half, `${l.name} ${who} at ${st.offset.toFixed(2)}`).toBe(true);
+        }
+      }
+    }
+  });
+  it('picks the nearest landing either way round the loop', () => {
+    for (const l of LANDINGS) expect(landingFor(l.s * K + 3).name).toBe(l.name);
+    const low = LANDINGS.find((l) => l.name === 'low')!;
+    expect(landingFor(LOOP - 2).name).toBe(low.name); // across the s = 0 seam
+  });
+  it('turns the globe the short way, a bounded amount, and finishes before the camera swings behind the lion', () => {
+    let worst = 0;
+    for (let s = 0; s < LOOP; s += 5) worst = Math.max(worst, Math.abs(loopDelta(s, landingFor(s).s * K)));
+    expect(worst).toBeLessThan(LOOP * 0.15); // never more than ~54° of globe
+    const from = LOOP - 20, to = 30;
+    expect(orbitS(from, to, 0)).toBeCloseTo(from, 9);
+    expect(orbitS(from, to, 1)).toBeCloseTo(to, 9);
+    expect(loopDelta(from, orbitS(from, to, 0.2))).toBeGreaterThan(0); // across the seam, not back round the planet
+    expect(loopDelta(from, orbitS(from, to, 0.2))).toBeLessThan(50)
+    // The orbit and follow directions blend by diveMix's turn; at even weights they must already agree.
+    for (let t = 0; t <= 1; t += 0.01) if (diveMix(t).turn >= 0.5) expect(swingAt(t)).toBeCloseTo(1, 9);
+    expect(toStreet(landingPose(LANDINGS[0]).pos).s).toBeCloseTo(LANDINGS[0].s * K, 6);
+  });
+});
+

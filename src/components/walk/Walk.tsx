@@ -14,11 +14,11 @@
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
-import { HORIZON_ALT, STAGE, diveMix, easeOutBack, fogAt, lerpLog, orbLife, orbitDistance, sunToward, type Stage } from './stage';
+import { HORIZON_ALT, LANDINGS, STAGE, diveMix, easeOutBack, fogAt, landingFor, landingPose, lerpLog, orbLife, orbitDistance, orbitS, sunToward, type Stage } from './stage';
 import { keyAction } from './controls';
 import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
 import { buildTerrain } from './terrain';
-import { CAM, FEEL, bankStep, clearance, createPerch, perchRig, swayAt, yawRate } from './camera';
+import { CAM, FEEL, PORTRAIT, bankStep, clearance, createPerch, perchRig, swayAt, tallness, yawRate } from './camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
 import { fabricBlocked, fabricParts } from './fabric';
@@ -27,6 +27,7 @@ import { INK_LAYER, createInk } from './ink';
 import { TONES, type Tone } from './kit';
 import { HUB, TOUR, buildWorld, isBlocked } from './layout';
 import { createLife } from './life';
+import { marginBlocked, marginParts } from './margin';
 import { createLion } from './lion';
 import { createSoul } from './soul';
 import { SHADOW_INTENSITY, buildParts, toonRamp } from './render';
@@ -36,7 +37,7 @@ import { createSigns } from './signs';
 import { createSky } from './sky';
 import SoundToggle from './SoundToggle';
 import { createSoundscape, type Soundscape } from './sound';
-import { R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
+import { K, R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 export const CONVERGE_EVENT = 'cit:converge';
 
@@ -144,8 +145,8 @@ export default function Walk({ className }: { className?: string }) {
       scene.add(ground.mesh);
       const horizon = createHorizon(THREE, { small });
       scene.add(horizon.group);
-      // The streets of the loop, and the city that covers the rest of the planet (fabric.ts), in the same draws.
-      const placed = [...buildWorld(), ...fabricParts({ small })];
+      // The streets of the loop, the blocks behind them (margin.ts) and the city over the rest of the planet (fabric.ts), in the same draws.
+      const placed = [...buildWorld(), ...marginParts({ small }), ...fabricParts({ small })];
       const parts = buildParts(THREE, placed, tones, ramp);
       // Heights of everything solid, for climbing (terrain.ts): the same parts the renderer draws.
       const terrain = buildTerrain(THREE, placed);
@@ -166,19 +167,18 @@ export default function Walk({ className }: { className?: string }) {
       lion.group.traverse((o) => o.layers.enable(INK_LAYER));
       lion.group.matrixAutoUpdate = false;
       scene.add(lion.group);
-      // Open on the iconic shot: on College Walk, facing Low Library's steps and dome.
-      // Mid-walk, so the camera sits clear of the benches and hoop fence; a step off the axis so Alma Mater shows.
-      const start = onLoop(HUB.s - 1.6, 0);
+      // Open on the iconic shot (the first of the dive's landings, stage.ts): Low Library across College Walk.
+      const start = landingPose(LANDINGS[0]);
       // With no one steering, the lion does its rounds: out to each stop on the loop and home to Low.
       const tourDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
       const hubDir = onLoop(HUB.s, HUB.offset).dir;
-      const game = createGame(start.dir, start.right, TOUR.length);
+      const game = createGame(start.pos, start.heading, TOUR.length);
       game.idleFor = RULES.idle; // the courier is already on its rounds, so the orb turns from the start
       // The lion's body in the vertical (climb.ts). While you play, or once it is up off the street, what
       // stops it is real height: steps are walked up, walls climbed. The autopilot keeps its street plan.
       const body = createBody();
       let climbable = false, climbStride = 0;
-      const streetBlocked = (p: Vec3) => isBlocked(p) || fabricBlocked(p);
+      const streetBlocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
       const blocked = (p: Vec3) => (climbable ? wallAt(terrain, p, body.alt) : streetBlocked(p));
 
       // ── Ink and sizing ─────────────────────────────────────────
@@ -301,7 +301,22 @@ export default function Walk({ className }: { className?: string }) {
       const enter = () => {
         if (stage !== 'orb' && stage !== 'rise') return;
         measureOrb();
-        game.idleFor = RULES.idle; // the courier keeps walking as you arrive; any key takes over
+        const from = toStreet(game.pos).s;
+        swingFrom = swingTo = from;
+        if (stage === 'orb') {
+          // Land on a composed shot: the nearest landing (stage.ts). The globe turns there as the camera falls
+          // (orbitS); the lion waits there, facing the place, until RULES.idle passes or a key takes over.
+          // (Caught mid-rise, the dive just falls back to where the lion is: a jump there would show.)
+          const landing = landingFor(from), pose = landingPose(landing);
+          game.pos = pose.pos;
+          game.heading = pose.heading;
+          game.idleFor = 0;
+          game.speed01 = 0;
+          if (game.nav) Object.assign(game.nav, { vel: 0, turnRate: 0, path: null, aim: null });
+          Object.assign(body, { alt: 0, vAlt: 0, airborne: false, climbing: 0 });
+          swingTo = landing.s * K;
+          first = true; // the follow camera starts behind the lion where it lands
+        } else game.idleFor = RULES.idle; // the courier keeps walking as you arrive; any key takes over
         setStage('dive');
       };
       const leave = () => {
@@ -356,6 +371,8 @@ export default function Walk({ className }: { className?: string }) {
       const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
       const lionX = new THREE.Vector3(), lionF = new THREE.Vector3(), lionU = new THREE.Vector3(), place = new THREE.Matrix4(), lionScale = new THREE.Vector3(LION, LION, LION);
       let first = true;
+      let swingFrom = 0, swingTo = 0; // the dive's turn of the globe, s metres (stage.ts orbitS)
+      const loopUp = new THREE.Vector3();
       let backEase: number = CAM.back, riseEase = 0;
       const perch = createPerch(), probe = new THREE.Vector3(), probeDir: Vec3 = [0, 0, 0];
       let roll = 0;
@@ -462,9 +479,9 @@ export default function Walk({ className }: { className?: string }) {
         backEase += (back - backEase) * Math.min(1, dt * 6);
         // Over the shoulder, with a small bob at the stride.
         // Portrait screens show far more sky than street: there the camera comes closer, rises a little and tips down.
-        const tall = Math.min(1, Math.max(0, (1 - camera.aspect) / 0.5));
-        wantPos.copy(pos).addScaledVector(fwd, -backEase * (1 - 0.28 * tall)).addScaledVector(up, camUp + 0.9 * tall + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder * (1 - tall));
-        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead + perch.ahead).addScaledVector(up, CAM.lookUp + perch.lookUp - 3.2 * tall).addScaledVector(right, FEEL.lookShoulder * (1 - tall));
+        const tall = tallness(camera.aspect);
+        wantPos.copy(pos).addScaledVector(fwd, -backEase * (1 - PORTRAIT.closer * tall)).addScaledVector(up, camUp + PORTRAIT.up * tall + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder * (1 - tall));
+        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead + perch.ahead).addScaledVector(up, CAM.lookUp + perch.lookUp - PORTRAIT.lookDown * tall).addScaledVector(right, FEEL.lookShoulder * (1 - tall));
         // Bank into turns.
         if (!first) roll = bankStep(roll, yawRate(lastFwd, game.heading, game.pos, dt), dt);
         lastFwd[0] = game.heading[0]; lastFwd[1] = game.heading[1]; lastFwd[2] = game.heading[2];
@@ -486,11 +503,13 @@ export default function Walk({ className }: { className?: string }) {
           const ol = orbLife(clock, appearT, tilt.x, tilt.y);
           const d = orbitDistance(R, Math.max(24, orb.r * STAGE.fill), h, baseFov) / Math.max(0.02, appear);
           // The loop's axis, not the lion's heading: at the start it faces Low, across the loop.
-          const lf = onLoop(toStreet(game.pos).s, 0);
+          // While diving, the globe turns the short way to the landing (stage.ts orbitS).
+          const lf = onLoop(stage === 'dive' ? orbitS(swingFrom, swingTo, stageT) : toStreet(game.pos).s, 0);
           loopAxis.set(...lf.right);
           loopFwd.set(...lf.forward);
-          orbitDir.copy(loopAxis).multiplyScalar(-Math.cos(STAGE.tilt + ol.pitch)).addScaledVector(up, Math.sin(STAGE.tilt + ol.pitch)).addScaledVector(loopFwd, ol.yaw).normalize();
-          orbitUp.copy(up).addScaledVector(orbitDir, -up.dot(orbitDir)).normalize();
+          loopUp.set(...lf.dir);
+          orbitDir.copy(loopAxis).multiplyScalar(-Math.cos(STAGE.tilt + ol.pitch)).addScaledVector(loopUp, Math.sin(STAGE.tilt + ol.pitch)).addScaledVector(loopFwd, ol.yaw).normalize();
+          orbitUp.copy(loopUp).addScaledVector(orbitDir, -loopUp.dot(orbitDir)).normalize();
           // The spin-in: a roll about the view axis that settles to nothing.
           if (ol.roll) orbitUp.applyAxisAngle(orbitDir, ol.roll);
           const followR = camPos.length();

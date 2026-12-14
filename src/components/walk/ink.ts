@@ -197,7 +197,7 @@ varying float vGround;
 varying float vBackdrop;
 ${NEAR_FADE_GLSL}
 void main() {
-  if (nearFaded(vDepth, vHeight)) discard; // matches the colour pass: no outline of what dissolved
+  if (!nearInked(vDepth, vHeight)) discard; // what the colour pass dithers draws no line (fade.ts): no screen door of edges
   float len = vLeaf > 0.5 ? ${f(INK.leafLength)} : vGround > 0.5 ? ${f(INK.groundLength)} : vBackdrop > 0.5 ? ${f(INK.backdropLength)} : 1.0;
   gl_FragColor = vec4(normalize(vViewN) * len * 0.5 + 0.5, vDepth);
 }

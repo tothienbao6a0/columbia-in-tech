@@ -116,7 +116,17 @@ describe('surfaceAt', () => {
     expect(surfaceAt(30, 5.4)).toBe('kerb'); // granite fillet
     expect(surfaceAt(30, 20)).toBe('lawn');
     expect(surfaceAt(30, -20)).toBe('lawn');
-    expect(surfaceAt(30, 45)).toBe('plaza');
+    expect(surfaceAt(30, 45)).toBe('lawn'); // the halls behind the lawns (margin.ts) stand on lawn
+    expect(surfaceAt(30, 78)).toBe('plaza'); // a paved ring at the city's edge
+  });
+
+  it('lays Morningside Park’s woods on lawn past its paving by the road, and nowhere else on the streets', () => {
+    const mid = (G.park.from + G.park.to) / 2;
+    expect(surfaceAt(mid, G.park.lawn + 0.5)).toBe('lawn');
+    expect(surfaceAt(mid, -(G.park.lawn + 10))).toBe('lawn');
+    expect(surfaceAt(mid, G.park.lawn - 0.5)).toBe('sidewalk');
+    expect(surfaceAt(G.park.to + 20, 30)).toBe('sidewalk'); // Amsterdam's blocks
+    expect(surfaceAt(150, 30)).toBe('sidewalk'); // Broadway's
   });
 
   it('paves the way from the walk to Low’s steps and to Butler, across the s = 0 seam', () => {

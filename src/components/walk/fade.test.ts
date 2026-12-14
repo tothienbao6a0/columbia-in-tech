@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NEAR_FADE, NEAR_FADE_GLSL, bayer4, nearFadeAlpha, withNearFade } from './fade';
+import { NEAR_FADE, NEAR_FADE_GLSL, bayer4, nearFadeAlpha, nearInked, withNearFade } from './fade';
+import { NORMAL_FRAGMENT } from './ink';
 
 describe('near fade', () => {
   it('dissolves what is right at the camera and keeps the rest solid', () => {
@@ -28,4 +29,18 @@ describe('near fade', () => {
     expect(NEAR_FADE_GLSL).not.toMatch(/\b(flat|input|output|sample|filter)\b/);
     expect(() => withNearFade('void main() {}')).toThrow();
   });
+  it('inks nothing the colour pass dithers, so a dissolving object is not a slab of edges', () => {
+    // Any depth where some pixels survive the dither and others do not must be dropped whole from the
+    // normals target: a screen door there makes every hole a depth edge.
+    for (let d = 0; d <= NEAR_FADE.to + 0.5; d += 0.05) {
+      const a = nearFadeAlpha(d);
+      if (a > 0 && a < 1) expect(nearInked(d)).toBe(false);
+      if (a >= 1) expect(nearInked(d)).toBe(true);
+    }
+    expect(nearInked(0.3, 0)).toBe(true); // the ground keeps its lines under the lens
+    expect(NORMAL_FRAGMENT).toContain('if (!nearInked(vDepth, vHeight)) discard;');
+    expect(NORMAL_FRAGMENT).not.toContain('if (nearFaded(');
+    expect(NEAR_FADE_GLSL).toContain(`depth >= ${NEAR_FADE.to.toFixed(2)}`);
+  });
 });
+

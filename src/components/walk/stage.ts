@@ -11,6 +11,8 @@
  * Walk.tsx owns the camera and the DOM; everything it needs to know about
  * where the camera is at a moment of the dive comes from here.
  */
+import { K, LOOP, onLoop, wrap, type Vec3 } from './world';
+
 export type Stage = 'orb' | 'dive' | 'play' | 'rise';
 
 export const STAGE = {
@@ -131,3 +133,58 @@ export const fogAt = (alt: number) => ({ near: 70 + Math.max(0, alt) * 1.3, far:
 
 /** The far skyline is a street-level backdrop: it shows only near the ground. */
 export const HORIZON_ALT = 30;
+
+/**
+ * Where a dive lands: composed shots, one per stretch of the loop, the lion placed and turned so the
+ * follow camera frames the place (s and offset in raw plan units like layout.ts RAW, `face` in degrees
+ * right of the loop's forward). The dive used to land wherever the courier happened to be: mid-walk
+ * facing west, a lamp post filling a third of the frame, Low out of shot. Now the globe turns the short
+ * way to the nearest of these as the camera falls (swingAt), and the lion stands there a beat before
+ * it goes back to its rounds. On a street, the lion and the camera behind it keep out of the traffic's
+ * lanes (life-motion.ts TRAFFIC): a car once drove through the landing frame.
+ */
+export const LANDINGS = [
+  /** Low Library across College Walk, its steps and Alma Mater square on, a plane tree framing the left. */
+  { name: 'low', s: 10, offset: -4, face: 115 },
+  /** Under the Broadway gate's arch, Broadway and Tom's Restaurant framed in it (short of the traffic's turn). */
+  { name: 'broadway', s: 69, offset: 0, face: -30 },
+  /** Riverside Church and Grant's Tomb back up the drive, from the top of the promenade (past the traffic's turn). */
+  { name: 'riverside', s: 203, offset: -2, face: 105 },
+  /** The 116th St stairs up Morningside Park's cliff, from the crown of the road, between the lanes. */
+  { name: 'stairs', s: 350, offset: 1, face: 30 },
+  /** Down Amsterdam to St. John the Divine's rose window, between the lanes. */
+  { name: 'amsterdam', s: 404, offset: -1.2, face: -16 },
+] as const;
+export type Landing = (typeof LANDINGS)[number];
+
+/** Signed shortest way round the loop from a to b, metres. */
+export const loopDelta = (a: number, b: number) => {
+  const d = wrap(b - a);
+  return d > LOOP / 2 ? d - LOOP : d;
+};
+
+/** The landing nearest (either way round the loop) to s, metres. */
+export function landingFor(s: number): Landing {
+  let best: Landing = LANDINGS[0], d = Infinity;
+  for (const l of LANDINGS) {
+    const e = Math.abs(loopDelta(s, l.s * K));
+    if (e < d) (d = e), (best = l);
+  }
+  return best;
+}
+
+/** Where the lion stands and which way it faces at a landing: unit position and tangent heading on the planet. */
+export function landingPose(l: Landing): { pos: Vec3; heading: Vec3 } {
+  const f = onLoop(l.s * K, l.offset);
+  const a = (l.face * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+  return { pos: f.dir, heading: [0, 1, 2].map((i) => f.forward[i] * c + f.right[i] * sn) as Vec3 };
+}
+
+/**
+ * How far the globe has turned toward the landing at dive progress t: all of it while the camera is still
+ * high (the orbit and the follow directions must not pull apart as diveMix's turn takes over).
+ */
+export const swingAt = (t: number) => smooth(0, 0.35, t);
+
+/** The s the orbit camera hangs over at dive progress t, turning the short way from `from` to `to` (metres). */
+export const orbitS = (from: number, to: number, t: number) => wrap(from + loopDelta(from, to) * swingAt(t));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAM, FEEL, PERCH, bankStep, createPerch, gazePitch, perchRig, swayAt, yawRate, type V3 } from './camera';
+import { CAM, FEEL, PERCH, bankStep, createPerch, gazePitch, horizonY, perchRig, streetPitch, swayAt, yawRate, type V3 } from './camera';
 
 const up: V3 = [0, 1, 0];
 const fwd: V3 = [0, 0, -1];
@@ -72,3 +72,21 @@ describe('camera clearance', () => {
     expect(clearance([{ bottom: 12, top: 14 }], 5)).toBe(0); // an overhang above the camera is not in the way
   });
 });
+
+describe('street framing', () => {
+  it('puts the horizon in the lower third, not at the frame’s foot: the street, not two-thirds sky', () => {
+    // At 1.4 m up gazing +10° it sat 89% of the way down a desktop frame.
+    const y = horizonY(130, CAM.up, streetPitch(16 / 10), CAM.fov);
+    expect(y).toBeGreaterThan(0.66);
+    expect(y).toBeLessThan(0.8);
+    expect(streetPitch(16 / 10)).toBeGreaterThan(0); // still looking up at the buildings
+  });
+  it('keeps the phone framing it had: closer, higher, tipped down', () => {
+    expect(streetPitch(390 / 844)).toBeCloseTo(Math.atan2(1.2 - 2.3, 10 + 6.4 * (1 - 0.28)), 9);
+    expect(streetPitch(1)).toBeCloseTo(streetPitch(16 / 10), 12); // square and wider frame alike
+  });
+  it('reads the horizon at the frame’s centre for a level gaze from the ground', () => {
+    expect(horizonY(130, 0, 0, 47)).toBeCloseTo(0.5, 9);
+  });
+});
+

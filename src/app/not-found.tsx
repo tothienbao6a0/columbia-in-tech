@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import stairs from '../../public/art/stairs.webp';
+import Plate from '@/components/Plate';
 import { Doc, More, Title } from '@/components/Doc';
-import { pages } from '@/data/site';
+import { art, pages } from '@/data/site';
 
 export const metadata: Metadata = {
   title: 'Not found',
@@ -20,6 +22,8 @@ export default function NotFound() {
           </p>
         }
       />
+
+      <Plate src={stairs} alt={art.stairs} lead className="-mt-10 sm:-mt-24" />
     </Doc>
   );
 }

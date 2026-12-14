@@ -31,8 +31,8 @@ text), `Say` (the large statement paragraph), `Note` (muted supporting text),
 per page.
 
 - **Say it, don't decorate it.** A page is a headline, a few paragraphs and
-  the lists the facts need. No card grids, icon tiles, logo walls, carousels,
-  maps or dark feature panels. Bao, Dec 2026, on the previous card-and-tile
+  the lists the facts need, and one plate. No card grids, icon tiles, logo
+  walls, carousels, maps or dark feature panels. Bao, Dec 2026, on the previous card-and-tile
   version: "why is there multiple things on multiple pages? … about page to
   have aura … should just be a paragraph or sth clean". The About page is the
   model: a headline and three paragraphs, then who runs it, partners, where.
@@ -74,6 +74,23 @@ wght 500 cut on a navy tile, heavier for 16px. The footer spells the name out
 once, full width: "Columbia ∈ Tech", and the bar slides into the C as it
 arrives.
 
+## Plates: the hero's world, on every page
+
+The pictures on the site are views of the home hero's own world, rendered by
+its own renderer (`src/components/walk`, a held camera pose) into
+`public/art/*.webp`: same ink, light and little planet. No other imagery.
+
+- Each page opens on one, full bleed, right under its title: Membership on
+  the College Walk gates (the way in), Initiatives on Grant’s Tomb and
+  Riverside Church, About on St. John the Divine, the 404 on the Morningside
+  Park stairs. The footer closes every page on Low. The home page has none:
+  it already opens and closes on the world.
+- `src/components/Plate.tsx` is the one way to show them. The mint sky fades
+  up into the paper and the ground down into the page (`.plate` mask, which
+  holds still while the picture drifts ±4% against the scroll; off under
+  reduced motion). The opening plate loads eagerly as the page's LCP.
+- Alt text names the real place (`art` in `src/data/site.ts`).
+
 ## Craft details
 
 - **Paper.** A fine grain sits under the whole page (`body::before`).
@@ -113,7 +130,8 @@ arrives.
   `Title` enters with `animate-rise`; links draw their underline in
   (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects
   `prefers-reduced-motion`; content is visible with no JS.
-- No emoji, no stock photos, no gradient-wash backgrounds, no fake data.
+- No emoji, no stock photos, no gradient-wash backgrounds, no fake data. The
+  only pictures are plates from the hero's world.
 - Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text, ≥44px targets,
   works at 375px with no horizontal scroll.
 

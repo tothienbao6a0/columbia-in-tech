@@ -89,6 +89,17 @@ export const pages = {
 };
 
 /**
+ * Plates: views rendered from the hero's own world of Morningside Heights.
+ * Alt text names the real places they show.
+ */
+export const art = {
+  gates: 'The College Walk gates on Broadway, drawn small on a curving planet, with campus halls behind them.',
+  riverside: 'Grant’s Tomb and Riverside Church above the Hudson, drawn small on a curving planet.',
+  cathedral: 'The west front of the Cathedral of St. John the Divine, drawn small on a curving planet.',
+  stairs: 'The stairs of Morningside Park among trees, drawn small on a curving planet.',
+};
+
+/**
  * Sign-up. `action` is the endpoint the join form posts to (e.g. the MailerLite
  * embedded-form URL). While it is null the form falls back to composing an
  * email to the team, so the flow still works end to end.

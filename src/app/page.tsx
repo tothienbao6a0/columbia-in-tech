@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Banner from '@/components/home/Banner';
 import ClosingCta from '@/components/home/ClosingCta';
-import Hero from '@/components/home/Hero';
+import TypeHero from '@/components/home/TypeHero';
 import Ways, { type Way } from '@/components/home/Ways';
 import { membership, site } from '@/data/site';
 
@@ -34,7 +34,7 @@ const ways: Way[] = [
 export default function HomePage() {
   return (
     <>
-      <Hero accent={home.heroAccent} />
+      <TypeHero sentence={site.tagline} accent={home.heroAccent} joinHref="/membership#join" joinLabel={`Join ${site.name}`} />
       <Banner statLabels={home.statLabels} />
       <Ways title={home.waysTitle} ways={ways} />
       <ClosingCta line={membership.note} accent={home.ctaAccent} />

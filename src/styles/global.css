@@ -135,6 +135,10 @@
     text-wrap: pretty;
   }
   /* Anchor targets clear the fixed header. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   [id] {
     scroll-margin-top: 6rem;
   }

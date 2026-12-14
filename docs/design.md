@@ -54,7 +54,7 @@ and what we take from each:
 
 - Next.js 16 App Router, Tailwind v4, **shadcn/ui** (`src/components/ui/*`,
   style `radix-nova`; add more with `pnpm dlx shadcn@latest add <name>`), motion
-  for animation, DialKit for tuning in development.
+  for animation, three.js for the home hero world (`src/components/walk/`).
 - Server components by default; `'use client'` only for interactivity.
 - Shared: `src/app/layout.tsx` (fixed header with pill nav, footer, reveal),
   `src/components/SectionIntro.tsx`, `src/components/Logo.tsx`,

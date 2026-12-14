@@ -1,0 +1,153 @@
+.hero {
+  position: relative;
+  overflow: hidden;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  padding: calc(5rem + 8svh) 1.25rem 4rem;
+}
+
+/* The world fills the hero behind the line. It is playable. */
+.globe {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+/* A wash of morning sky behind the line, so it reads over trees and towers. */
+.globe::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 46%;
+  pointer-events: none;
+  /* Only as much as the line needs: the painted sky should still show through. */
+  background: radial-gradient(
+    ellipse 46% 70% at 50% 34%,
+    color-mix(in oklch, #f1f6f6 45%, transparent) 0%,
+    color-mix(in oklch, #f1f6f6 20%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+/* The line lets drags through to the game; the button stays clickable. */
+.title,
+.footer {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.footer a {
+  pointer-events: auto;
+}
+
+/* The sentence is the hero, centred, in Allo with its roundness showing. */
+.title {
+  max-width: 19ch;
+  font-size: clamp(1.9rem, 3.5vw, 3.6rem);
+  font-weight: 560;
+  font-variation-settings: 'ROND' 70;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  color: var(--columbia-ink);
+  text-wrap: balance;
+}
+
+.word {
+  display: inline-block;
+  will-change: transform, opacity, clip-path;
+}
+
+.accent {
+  /* Solid, not translucent: it sits over a painted sky that changes as you walk. */
+  color: #4f6a86;
+}
+
+.footer {
+  margin-top: clamp(1.25rem, 3svh, 2rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+/*
+ * The intro's ground: a full-screen layer above the header. It is in the
+ * server markup so the first paint is already dark (no flash of the final
+ * sentence); the component removes it. If scripts never run, the failsafe
+ * animation clears it.
+ */
+.ground {
+  display: none;
+}
+
+:global(.js) .ground {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--background);
+  animation: failsafe 0s linear 4s forwards;
+}
+
+:global(.js) .hero[data-intro='pending'] .word,
+:global(.js) .hero[data-intro='pending'] .footer {
+  opacity: 0;
+  animation: failsafeShow 0s linear 4s forwards;
+}
+
+.hero[data-intro='done'] .ground {
+  display: none;
+}
+
+@keyframes failsafe {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes failsafeShow {
+  to {
+    opacity: 1;
+  }
+}
+
+/* The stacked echoes of one word. */
+.stack {
+  position: relative;
+  font-size: min(17vw, 22svh);
+  font-weight: 560;
+  font-variation-settings: 'ROND' 70;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Rows inherit the stack's weight, which the intro animates. */
+.row {
+  display: block;
+  will-change: transform, clip-path;
+}
+
+.row:not([data-centre]) {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.js) .ground {
+    display: none;
+  }
+  :global(.js) .hero[data-intro='pending'] .word,
+  :global(.js) .hero[data-intro='pending'] .footer {
+    opacity: 1;
+    animation: none;
+  }
+}

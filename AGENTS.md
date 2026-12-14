@@ -24,8 +24,15 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
-- DialKit (live animation controls) loads only when `NODE_ENV` is
-  `development`; it must never reach the production bundle.
+- The home hero is a three.js world in `src/components/walk/` ("Morning on
+  Morningside"): the street plan (`world.ts`, `layout.ts`), props as plain data
+  (`kit.ts`, `props/*`), game and navigation, life, ground, sky, horizon, ink.
+  Every module that computes is pure and tested beside it; `Walk.tsx` only wires
+  them up. Props are authored flat in metres; buildings stand rigid, strips laid
+  along the road bend to the curve (see `render.ts`).
+- Development-only inspection: `?intro=<ms>` freezes the home intro at that
+  moment, and `window.__walk` exposes the scene, camera and game state. Both are
+  guarded by `NODE_ENV === 'development'` and must not reach production.
 
 ## Agent surface
 

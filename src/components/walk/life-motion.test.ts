@@ -7,6 +7,7 @@ import { buildWorld, isBlocked } from './layout';
 import {
   FLOCKS,
   LAWNS,
+  LION_BODY,
   LOW_FLIGHT,
   PIGEON,
   PIGEON_FLY,
@@ -15,6 +16,8 @@ import {
   STANDERS,
   TAU,
   TRAFFIC,
+  VEHICLE_WIDTH,
+  YIELD,
   WALKERS,
   createPigeon,
   createSquirrel,
@@ -24,7 +27,6 @@ import {
   idle,
   keepOutOf,
   laneAt,
-  laneObstacle,
   laneShift,
   legFK,
   legIK,
@@ -39,14 +41,18 @@ import {
   stepPigeon,
   stepSquirrel,
   stepTraffic,
+  stopSpeed,
   streetFrame,
+  streetHeading,
   streetOf,
   stroll,
+  yieldTo,
   targetSpeed,
   trackLength,
   trackPoint,
   wrapDelta,
   type Car,
+  type Obstacle,
   type Stroll,
   type Track,
 } from './life-motion';
@@ -351,6 +357,8 @@ describe('squirrels', () => {
 });
 
 describe('traffic', () => {
+  /** Largest change in acceleration a car makes in one 60 Hz frame. */
+  const JERK_STEP = 1.1;
   const track: Track = { a: 114.5, b: 301.5, lane: 3 };
   const tp = { s: 0, o: 0, heading: 0 };
 
@@ -432,11 +440,8 @@ describe('traffic', () => {
     }
   });
 
-  const fleet = (): Car[] => [
-    { u: 0, v: 0, cruise: 7.5, length: 4.5, distance: 0 },
-    { u: 30, v: 0, cruise: 5, length: 9, distance: 0 },
-    { u: 200, v: 0, cruise: 7, length: 4.3, distance: 0 },
-  ];
+  const car = (u: number, v: number, cruise: number, length: number, width: number = VEHICLE_WIDTH.sedan): Car => ({ u, v, a: 0, cruise, length, width, distance: 0 });
+  const fleet = (): Car[] => [car(0, 0, 7.5, 4.5), car(30, 0, 5, 9, VEHICLE_WIDTH.bus), car(200, 0, 7, 4.3)];
   const gaps = (cars: Car[], len: number) => {
     let min = Infinity;
     for (const a of cars)
@@ -460,19 +465,142 @@ describe('traffic', () => {
     expect(Math.min(...cars.map((c) => c.distance))).toBeGreaterThan(400); // all of them went round
   });
 
-  it('stops for the lion standing in its lane, and drives on when it leaves', () => {
-    const cars: Car[] = [{ u: 10, v: 7, cruise: 7, length: 4.3, distance: 0 }];
-    const obstacle = laneObstacle(track, 160, 2.6);
-    expect(obstacle).toBeCloseTo(160 - track.a);
-    expect(laneObstacle(track, 160, 8.6)).toBeNaN(); // on the sidewalk: no
-    expect(laneObstacle(track, 160, -3)).toBeCloseTo(trackLength(track) - (160 - track.a) - Math.PI * 3); // the other lane
-    for (let i = 0; i < 60 * 20; i++) stepTraffic(cars, track, 1 / 60, obstacle);
+  it('brakes into a stop that fades to nothing: never faster than it can stop, and the last metres a creep', () => {
+    expect(stopSpeed(0)).toBe(0);
+    expect(stopSpeed(-3)).toBe(0);
+    let prev = 0;
+    for (let d = 0.1; d < 60; d += 0.1) {
+      const v = stopSpeed(d);
+      expect(v).toBeGreaterThan(prev);
+      expect(v * v).toBeLessThanOrEqual(2 * YIELD.comfort * d + 1e-9); // stoppable at comfort braking
+      prev = v;
+    }
+    expect(stopSpeed(0.05) / 0.05).toBeCloseTo(1 / YIELD.settle, 1); // v ≈ d / τ at the end
+  });
+
+  /* The lion, its body as an oriented rectangle in street coordinates. */
+  const lionAt = (s: number, o: number, heading = 0): Obstacle => ({ s, o, heading, ...LION_BODY });
+  const tp2 = { s: 0, o: 0, heading: 0 };
+  /** Metres of clear road between a car's body and the lion's (negative: they overlap), by separating axes. */
+  const clearance = (t: Track, c: Car, l: Obstacle) => {
+    trackPoint(t, c.u, tp2);
+    const boxes = [
+      { s: tp2.s, o: tp2.o, h: tp2.heading, a: c.length / 2, b: c.width / 2 },
+      { s: l.s, o: l.o, h: l.heading, a: l.half, b: l.halfWidth },
+    ];
+    const ds = wrapDelta(boxes[1].s - boxes[0].s), dO = boxes[1].o - boxes[0].o;
+    let sep = -Infinity;
+    for (const bx of boxes)
+      for (const ax of [bx.h, bx.h + Math.PI / 2]) {
+        const ux = Math.cos(ax), uy = Math.sin(ax);
+        const r = boxes.reduce((n, q) => n + q.a * Math.abs(Math.cos(q.h) * ux + Math.sin(q.h) * uy) + q.b * Math.abs(-Math.sin(q.h) * ux + Math.cos(q.h) * uy), 0);
+        sep = Math.max(sep, Math.abs(ds * ux + dO * uy) - r);
+      }
+    return sep;
+  };
+  /** Run a car against a lion that moves by `lionAt(t)`, checking every frame. */
+  const drive = (t: Track, cars: Car[], seconds: number, lion: (time: number) => Obstacle | undefined, each?: (c: Car[], l: Obstacle | undefined, time: number) => void) => {
+    const dt = 1 / 60;
+    for (let i = 0; i < seconds * 60; i++) {
+      const l = lion(i * dt);
+      stepTraffic(cars, t, dt, l);
+      each?.(cars, l, i * dt);
+    }
+  };
+
+  it('sees the lion in its own path: in the lane ahead, round a U-turn, alongside, but not on the sidewalk or behind', () => {
+    const y = { gap: 0, near: false };
+    const c = car(160 - track.a - 20, 7, 7, 4.3); // 20 m short of s = 160, in the +s lane
+    expect(yieldTo(track, c, lionAt(160, 3), y).gap).toBeCloseTo(20 - LION_BODY.half - 4.3 / 2 - YIELD.stop, 0);
+    expect(yieldTo(track, c, lionAt(160, 8.6), y).gap).toBe(Infinity); // on the sidewalk
+    expect(yieldTo(track, c, lionAt(160, -3), y).gap).toBe(Infinity); // the other lane
+    expect(yieldTo(track, c, lionAt(125, 3), y).gap).toBe(Infinity); // behind it
+    expect(yieldTo(track, c, lionAt(160 + YIELD.look + 5, 3), y).gap).toBe(Infinity); // too far ahead to matter yet
+    expect(yieldTo(track, c, lionAt(141 + 1, 3 + 1.5), y).gap).toBeLessThanOrEqual(0); // at its front wing: hold
+    // At the courier's keep-right line (1.2 m off the centre), walking straight: a car passes, warily; turned toward the traffic it is in the way.
+    yieldTo(track, car(10, 7, 7, 4.3), lionAt(140, 1.2, 0), y);
+    expect(y.gap).toBe(Infinity);
+    expect(y.near).toBe(true);
+    expect(yieldTo(track, car(10, 7, 7, 4.3), lionAt(140, 1.2, 0.6), y).gap).toBeLessThan(Infinity);
+    // The bus is too wide to squeeze past it at all.
+    expect(yieldTo(track, car(10, 7, 7, 9, VEHICLE_WIDTH.bus), lionAt(140, 1.2, 0), y).gap).toBeLessThan(Infinity);
+    yieldTo(track, car(10, 7, 7, 4.3), lionAt(140, -1.2, 0), y);
+    expect(y.gap).toBe(Infinity);
+    expect(y.near).toBe(false); // across the road: nothing to do with this lane
+    // Standing in the U-turn at the far end.
+    const L = track.b - track.a;
+    const turning = yieldTo(track, car(L - 12, 4, 7, 4.3), lionAt(track.b + 3, 0.2, Math.PI / 2), y).gap;
+    expect(turning).toBeGreaterThan(5);
+    expect(turning).toBeLessThan(18);
+  });
+
+  it('slows for the lion standing in its lane, stops short of it without a jolt, and pulls away when it leaves', () => {
+    const cars = [car(10, 7, 7, 4.3)];
+    const lion = lionAt(160, 3, 0.4);
+    let leftAt = 20, minClear = Infinity, prevA = 0, prevV = cars[0].v;
+    drive(track, cars, 30, (time) => (time < leftAt ? lion : lionAt(160, 9, 0)), ([c], l, time) => {
+      if (time < leftAt) minClear = Math.min(minClear, clearance(track, c, lion));
+      expect(Math.abs(c.a - prevA)).toBeLessThan(JERK_STEP); // acceleration eases, never jumps
+      expect(c.v - prevV).toBeLessThanOrEqual(2.2 / 60 + 1e-9);
+      expect(prevV - c.v).toBeLessThanOrEqual(7 / 60 + 1e-9);
+      if (Math.abs(time - (leftAt - 0.02)) < 0.01) {
+        expect(c.v).toBeLessThan(0.05); // stopped
+        expect(clearance(track, c, lion)).toBeGreaterThan(1);
+        expect(clearance(track, c, lion)).toBeLessThan(YIELD.stop + 1);
+      }
+      prevA = c.a;
+      prevV = c.v;
+      void l;
+    });
+    expect(minClear).toBeGreaterThan(1);
+    expect(cars[0].v).toBeGreaterThan(5); // ten seconds after it left: away again
+    leftAt = 0;
+  });
+
+  it('never runs the lion down as it crosses in front, and goes on once it is over', () => {
+    for (const startU of [-10, 0, 6, 12, 18]) {
+      const cars = [car(startU + 140 - track.a - 30, 7, 7, 4.3)];
+      // The lion trots across from the kerb to the far side at 3 m/s, 30 m ahead of the car's start.
+      const lion = (time: number) => lionAt(140, Math.max(-8, 8 - 3 * time), -Math.PI / 2);
+      drive(track, cars, 14, lion, ([c], l) => expect(clearance(track, c, l!)).toBeGreaterThan(0.3));
+      expect(cars[0].v).toBeGreaterThan(3);
+    }
+  });
+
+  it('keeps the bus off the lion as it walks its rounds at the centre line, turned toward the traffic', () => {
+    // The courier keeps 1.2 m right of the centre line; a bus's flank is 1.78 m from it.
+    const cars = [car(0, 5.6, 5.6, 9, VEHICLE_WIDTH.bus), car(60, 7.5, 7.5, 4.5)];
+    let worst = Infinity;
+    drive(track, cars, 20, (time) => lionAt(150 + 0.5 * time, 1.2, 0.6 * Math.sin(time)), (cs, l) => {
+      for (const c of cs) worst = Math.min(worst, clearance(track, c, l!));
+    });
+    expect(worst).toBeGreaterThan(0.2);
+  });
+
+  it('yields in the U-turn too', () => {
+    const L = track.b - track.a;
+    const cars = [car(L - 30, 7, 7, 4.3)];
+    const lion = lionAt(track.b + 2.4, 1.6, 2.2);
+    drive(track, cars, 15, () => lion, ([c]) => expect(clearance(track, c, lion)).toBeGreaterThan(0.5));
     expect(cars[0].v).toBeLessThan(0.05);
-    const gap = obstacle - cars[0].u - cars[0].length / 2;
-    expect(gap).toBeGreaterThan(0.4);
-    expect(gap).toBeLessThan(5);
-    for (let i = 0; i < 60 * 5; i++) stepTraffic(cars, track, 1 / 60);
-    expect(cars[0].v).toBeGreaterThan(2);
+  });
+
+  it('is deterministic', () => {
+    const run = () => {
+      const cars = fleet();
+      drive(track, cars, 40, (time) => lionAt(150 + 4 * Math.sin(time * 0.3), 3 * Math.cos(time * 0.2), time));
+      return cars;
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it('reads the lion\'s heading off the planet', () => {
+    for (const [s, o, h] of [[160, 2, 0], [160, -2, Math.PI / 2], [560, 1, -2.5], [20, 0, 3]]) {
+      const f = new Float64Array(9);
+      streetFrame(s, o, h, f);
+      const pos = onLoop(s, o).dir;
+      expect(wrapDelta(streetHeading(pos, [f[3], f[4], f[5]]) - h)).toBeCloseTo(0, 6);
+    }
   });
 });
 

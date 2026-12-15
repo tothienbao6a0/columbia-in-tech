@@ -457,7 +457,7 @@ export default function Walk({ className }: { className?: string }) {
           const st = toStreet(game.pos);
           soundRef.current.update({ zone: zoneAt(st.s), s: st.s, offset: st.offset, moving: game.moving, stride: game.stride, time: clock });
         }
-        life.update(clock, dt, game.pos);
+        life.update(clock, dt, game.pos, game.heading);
         soul.update(clock, dt, game.pos);
 
         // Camera: behind and above, easing after the lion; it rises out of the ground as the world reveals.

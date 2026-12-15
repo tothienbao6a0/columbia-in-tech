@@ -11,13 +11,15 @@
  * The generic architectural pieces (columns, windows, cornices, balustrades)
  * are exported for the other campus buildings.
  */
-import { box, cylinder, dome, pyramid, rowX, sphere, torus, type Part, type Prop, type Tone } from '../kit';
+import { box, cone, cylinder, dome, pyramid, rowX, sphere, torus, wedge, type Part, type Prop, type Tone } from '../kit';
 
 const LS: Tone = 'limestone';
 const GR: Tone = 'granite';
 const BZ: Tone = 'bronze';
 const GL: Tone = 'glass';
 const IR: Tone = 'iron';
+const CU: Tone = 'copper';
+const SL: Tone = 'slate';
 
 /** A box spanning x0..x1 and z0..z1 (optionally cut into chunks no longer than `max`). */
 export function slab(x0: number, x1: number, y: number, h: number, z0: number, z1: number, tone: Tone, max = Infinity): Part[] {
@@ -229,6 +231,105 @@ function almaMater(x: number, y: number, z: number): Part[] {
   return out;
 }
 
+/* ── The roof ────────────────────────────────────────────────────── */
+
+/**
+ * A box turned to azimuth `yaw` (its +z pointing (sin yaw, cos yaw)) and
+ * pitched up by `pitch` about its own x: a rib laid on a curved roof. Turned
+ * about its base point like every part, as three.js XYZ Euler angles.
+ */
+function tilted(x: number, y: number, z: number, w: number, h: number, d: number, yaw: number, pitch: number, tone: Tone): Part {
+  // Ry(yaw)·Rx(pitch), decomposed as Rx(α)·Ry(β)·Rz(γ).
+  const sa = Math.sin(yaw), ca = Math.cos(yaw), st = Math.sin(pitch), ct = Math.cos(pitch);
+  return { shape: 'box', at: [x, y, z], size: [w, h, d], rot: [Math.atan2(st, ca * ct), Math.asin(sa * ct), Math.atan2(-sa * st, ca)], tone };
+}
+
+/** A stone urn for a pier: square foot, stem, bowl, lid. */
+function urn(x: number, y: number, z: number): Part[] {
+  return [box(x, y, z, 0.46, 0.16, 0.46, LS), cylinder(x, y + 0.16, z, 0.22, 0.18, LS), sphere(x, y + 0.26, z, 0.66, LS, 0.8), cone(x, y + 0.7, z, 0.36, 0.42, LS)];
+}
+
+/**
+ * The roof parapet along x on the line z (outer face toward −z), standing on
+ * the cornice: a plinth, piers every ~5 m with caps (urns on the ends and
+ * every other pier), bays of turned balusters alternating with solid dies
+ * carrying a raised panel, and the coping. `ends` says whether the first and
+ * last piers are this run's (a corner pier belongs to one run only).
+ */
+function parapet(x0: number, x1: number, y: number, z: number, ends: [boolean, boolean] = [true, true]): Part[] {
+  const h = 1.05;
+  const out = [...slab(x0, x1, y, 0.2, z - 0.3, z + 0.3, LS), ...slab(x0, x1, y + h - 0.16, 0.16, z - 0.36, z + 0.36, LS)];
+  const n = Math.max(1, Math.round((x1 - x0) / 5.2));
+  const w = (x1 - x0) / n;
+  for (let i = 0; i <= n; i++) {
+    if ((i === 0 && !ends[0]) || (i === n && !ends[1])) continue;
+    const px = x0 + i * w;
+    out.push(box(px, y, z, 0.66, h, 0.66, LS), box(px, y + h, z, 0.8, 0.12, 0.8, LS));
+    if (i === 0 || i === n || i % 2 === 0) out.push(...urn(px, y + h + 0.12, z));
+  }
+  for (let i = 0; i < n; i++) {
+    const a = x0 + i * w + 0.33, b = x0 + (i + 1) * w - 0.33;
+    if (i % 2 === 0) out.push(...rowX(Math.max(2, Math.round((b - a) / 0.66)), a + 0.32, b - 0.32, (x) => [cylinder(x, y + 0.2, z, 0.24, h - 0.36, LS)]));
+    else out.push(box((a + b) / 2, y + 0.2, z, b - a, h - 0.36, 0.4, LS), box((a + b) / 2, y + 0.36, z - 0.2, b - a - 0.8, h - 0.68, 0.06, LS));
+  }
+  return out;
+}
+
+/** A glazed ridge skylight running along z on a copper-flashed curb, with glazing bars over the ridge. */
+function skylight(x: number, y: number, z: number, w: number, d: number, rise: number): Part[] {
+  const g = y + 0.5;
+  const out: Part[] = [
+    box(x, y, z, w + 0.4, 0.5, d + 0.4, GR),
+    box(x, y + 0.42, z, w + 0.5, 0.1, d + 0.5, CU),
+    wedge(x - w / 4, g, z, d, rise, w / 2, GL, Math.PI / 2),
+    wedge(x + w / 4, g, z, d, rise, w / 2, GL, -Math.PI / 2),
+    box(x, g + rise - 0.06, z, 0.3, 0.18, d + 0.1, CU),
+  ];
+  const slope = Math.atan2(rise, w / 2), run = Math.hypot(rise, w / 2);
+  for (const bz of [-d / 3, 0, d / 3])
+    for (const s of [-1, 1]) out.push({ shape: 'box', at: [x + (s * w) / 4, g + rise / 2 - 0.02, z + bz], size: [run, 0.08, 0.14], rot: [0, 0, -s * slope], tone: CU });
+  return out;
+}
+
+/** A mushroom vent: a short stack under a domed cap. */
+function vent(x: number, y: number, z: number): Part[] {
+  return [cylinder(x, y, z, 0.4, 0.75, CU), dome(x, y + 0.7, z, 0.85, CU, 0.7)];
+}
+
+/**
+ * Low's roof as a visitor on it sees it: a slate deck inside a balustraded
+ * parapet with urns, a paved apron round the drum, glazed skylights over the
+ * reading rooms, a stair bulkhead, hatch, plant and vents; the drum's base
+ * panelled; the dome stepped at its foot, coursed and ribbed; the lantern
+ * capped and pinnacled. Authored, like the rest, before the depth shift.
+ */
+function roof(top: number, zc: number): Part[] {
+  const p: Part[] = [];
+  const deck = top + 0.06;
+  // The deck and the paved apron round the drum.
+  p.push(...slab(-26.45, 26.45, top, 0.06, -8.6, 23.45, SL));
+  // (Set forward a little so its back edge stops at the back wall, which the drum's back face is flush with.)
+  p.push(...octagon(0, deck, zc - 0.7, 13.7, 0.06, 'paving'));
+  // Parapets on the cornice: down each side from the pavilion attics, and along the back to the drum.
+  const yP = top + 1.02, xE = 26.75, zE = 23.75;
+  for (const s of [-1, 1]) p.push(...place(parapet(-13.025, 13.025, yP, 0), s * xE, (zE - 2.3) / 2, s < 0 ? Math.PI / 2 : -Math.PI / 2));
+  // Turned to face +z, local x runs the other way: the left run is local 5.9 → 26.75.
+  p.push(...place([...parapet(5.9, xE, yP, 0, [true, false]), ...parapet(-xE, -5.9, yP, 0, [false, true])], 0, zE, Math.PI));
+  // Skylights over the reading rooms of the side wings; two low ones behind the portico.
+  for (const s of [-1, 1]) p.push(...skylight(s * 19.8, deck, 11.5, 5, 11, 1.3));
+  for (const s of [-1, 1]) p.push(box(s * 9.5, deck, -5.4, 3.2, 0.45, 2.4, GR), pyramid(s * 9.5, deck + 0.45, -5.4, 2.8, 0.9, 2.0, GL));
+  // Back left: the stair bulkhead under a copper hip, its iron door facing the drum, a window toward the front.
+  p.push(box(-22.6, deck, 20.4, 3.0, 2.3, 3.2, LS), box(-22.6, deck + 2.3, 20.4, 3.4, 0.2, 3.6, LS), pyramid(-22.6, deck + 2.5, 20.4, 3.4, 0.9, 3.6, CU));
+  p.push(box(-21.06, deck, 20.4, 0.1, 1.85, 1.0, IR), box(-20.95, deck + 1.95, 20.4, 0.36, 0.14, 1.4, LS), box(-22.6, deck + 0.9, 18.76, 1.0, 0.9, 0.1, GL));
+  // Back right: the air handler, two fans up top; a hatch at the front of the wing.
+  p.push(box(21.2, deck, 20.6, 3.0, 1.3, 2.0, GR), cylinder(20.45, deck + 1.3, 20.6, 0.9, 0.1, IR), cylinder(21.95, deck + 1.3, 20.6, 0.9, 0.1, IR), box(19.66, deck + 0.2, 20.6, 0.1, 0.8, 1.4, IR));
+  p.push(box(21.5, deck, 1.0, 1.3, 0.42, 1.3, GR), box(21.5, deck + 0.42, 1.0, 1.42, 0.1, 1.42, IR));
+  // Vents and a pair of soil stacks.
+  for (const [x, z] of [[-16.2, 1.2], [-24.6, 6.2], [-16.2, 21.6], [16.4, 21.8], [24.6, 16.8], [-24.6, 16.6]]) p.push(...vent(x, deck, z));
+  for (const z of [3.4, 4.2]) p.push(cylinder(24.9, deck, z, 0.22, 1.5, IR), cone(24.9, deck + 1.5, z, 0.3, 0.18, IR));
+  return p;
+}
+
 /* ── The building ────────────────────────────────────────────────── */
 
 /** Opening words of the frieze inscription over the portico. */
@@ -283,7 +384,7 @@ export function lowLibrary(): Prop {
     p.push(...pilaster(a + 0.75, P + 0.5, zPav, 12.5, 1.3), ...pilaster(b - 0.75, P + 0.5, zPav, 12.5, 1.3));
     p.push(...frontWindow(cx, P + 1.2, zPav, 2.3, 4.4, 'cornice'), ...frontWindow(cx, P + 7.8, zPav, 2.3, 3.2, 'pediment'));
     p.push(...cornice(a - 0.2, b + 0.2, top, zPav));
-    p.push(...slab(a + 0.3, b - 0.3, top + 1.02, 1.6, zPav + 0.3, -2.3, LS)); // attic
+    p.push(...slab(a + 0.3, b - 0.3, top, 1.02 + 1.6, zPav + 0.3, -2.3, LS)); // attic, down to the roof behind the cornice
     p.push(...slab(a + 0.15, b - 0.15, top + 2.62, 0.25, zPav + 0.15, -2.15, LS)); // attic cap
     p.push(box(cx, top + 1.37, zPav + 0.25, 5.2, 0.9, 0.12, LS)); // attic panel
     // Outer side of the pavilion: window pair and the returned cornice.
@@ -340,6 +441,12 @@ export function lowLibrary(): Prop {
   const zc = 11;
   const yA = 16.5, yD = 21.5, hD = 4.8;
   p.push(...octagon(0, yA, zc, 13, yD - yA - 0.3, LS), ...octagon(0, yD - 0.3, zc, 13.3, 0.3, LS));
+  // Its base above the roof: a granite plinth course and, on every face but the back (flush with the back wall), a raised panel round an iron grille.
+  p.push(...octagon(0, top, zc, 13.22, 0.5, GR));
+  for (let k = 1; k < 8; k++) {
+    const phi = (k * Math.PI) / 4;
+    p.push(...place([box(0, top + 0.85, -0.05, 7.4, 1.75, 0.1, LS), box(0, top + 1.2, -0.12, 2.6, 1.0, 0.1, IR)], 13 * Math.sin(phi), zc + 13 * Math.cos(phi), phi + Math.PI));
+  }
   p.push(...octagon(0, yD, zc, 12, hD, LS));
   for (let k = 0; k < 8; k++) {
     const phi = (k * Math.PI) / 4;
@@ -352,13 +459,35 @@ export function lowLibrary(): Prop {
   p.push(...octagon(0, yC, zc, 12.55, 0.45, LS), ...octagon(0, yC + 0.45, zc, 12.8, 0.2, LS));
   const yR = yC + 0.65;
   p.push(cylinder(0, yR, zc, 25, 0.6, GR), cylinder(0, yR + 0.6, zc, 23.8, 0.6, GR));
-  const yDome = yR + 1.2;
-  p.push(dome(0, yDome, zc, 23, GR, 0.335));
-  // Lantern: drum of colonnettes round a glazed core, cornice, cap, finial.
-  const yL = yDome + 0.5 * 23 * 0.335 - 0.3;
-  p.push(cylinder(0, yL, zc, 3.2, 0.5, GR), cylinder(0, yL + 0.5, zc, 1.9, 1.5, GL));
-  for (let k = 0; k < 8; k++) p.push(cylinder(1.25 * Math.sin((k * Math.PI) / 4), yL + 0.5, zc + 1.25 * Math.cos((k * Math.PI) / 4), 0.2, 1.5, LS));
-  p.push(cylinder(0, yL + 2.0, zc, 3.0, 0.25, LS), dome(0, yL + 2.25, zc, 2.7, GR, 0.55), sphere(0, yL + 2.85, zc, 0.36, BZ), cylinder(0, yL + 3.15, zc, 0.12, 0.6, BZ));
+  const yDome = yR + 1.2, rDome = 11.5, hDome = rDome * 2 * 0.335 / 2;
+  p.push(dome(0, yDome, zc, 2 * rDome, GR, 0.335));
+  /** Radius of the dome's surface at height h above its springing. */
+  const rAt = (h: number) => rDome * Math.sqrt(Math.max(0, 1 - (h / hDome) ** 2));
+  // Step rings round its foot, like the Pantheon's; two courses higher up.
+  for (let i = 0; i < 4; i++) p.push(cylinder(0, yDome + 0.5 * i, zc, 2 * rAt(0.5 * i) + 0.12, 0.5, GR));
+  for (const h of [2.6, 3.15]) p.push(cylinder(0, yDome + h - 0.1, zc, 2 * rAt(h) + 0.16, 0.12, GR));
+  // Twelve ribs from the top step to the lantern, three straight runs each laid on the curve.
+  const ribR = [rAt(2.0), 7.2, 4.6, 2.0];
+  for (let k = 0; k < 12; k++) {
+    const yaw = ((k + 0.5) * Math.PI) / 6;
+    for (let i = 0; i < 3; i++) {
+      const r0 = ribR[i + 1], r1 = ribR[i], h0 = hDome * Math.sqrt(1 - (r0 / rDome) ** 2), h1 = hDome * Math.sqrt(1 - (r1 / rDome) ** 2);
+      const len = Math.hypot(r1 - r0, h1 - h0), rm = (r0 + r1) / 2;
+      p.push(tilted(rm * Math.sin(yaw), yDome + (h0 + h1) / 2 - 0.04, zc + rm * Math.cos(yaw), 0.3, 0.22, len + 0.12, yaw, Math.asin((h0 - h1) / len), GR));
+    }
+  }
+  // Lantern: a stepped base, colonnettes with capitals round a glazed core, a pinnacled cornice, its cap, ball and spike.
+  const yL = yDome + hDome - 0.3;
+  p.push(cylinder(0, yL - 0.15, zc, 4.0, 0.35, GR), cylinder(0, yL, zc, 3.2, 0.5, GR), cylinder(0, yL + 0.5, zc, 1.9, 1.5, GL));
+  for (let k = 0; k < 8; k++) {
+    const sx = Math.sin((k * Math.PI) / 4), cz = Math.cos((k * Math.PI) / 4);
+    p.push(cylinder(1.25 * sx, yL + 0.5, zc + 1.25 * cz, 0.2, 1.5, LS), box(1.25 * sx, yL + 1.86, zc + 1.25 * cz, 0.34, 0.14, 0.34, LS));
+    p.push(cone(1.5 * sx, yL + 2.37, zc + 1.5 * cz, 0.2, 0.5, LS));
+  }
+  p.push(cylinder(0, yL + 2.0, zc, 3.0, 0.25, LS), cylinder(0, yL + 2.25, zc, 3.4, 0.12, LS), dome(0, yL + 2.3, zc, 2.7, GR, 0.55));
+  p.push(cylinder(0, yL + 2.95, zc, 0.3, 0.3, BZ), sphere(0, yL + 3.15, zc, 0.5, BZ), cylinder(0, yL + 3.6, zc, 0.1, 0.7, BZ), sphere(0, yL + 4.25, zc, 0.18, BZ));
+
+  p.push(...roof(top, zc));
 
   // Centre the whole thing on its origin in depth.
   const shift = 4.5;

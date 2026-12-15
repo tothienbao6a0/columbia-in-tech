@@ -33,7 +33,8 @@ import {
   follow,
   gait,
   idle,
-  laneObstacle,
+  LION_BODY,
+  VEHICLE_WIDTH,
   legIK,
   newPose,
   peck,
@@ -46,6 +47,7 @@ import {
   stepPigeon,
   stepSquirrel,
   stepTraffic,
+  streetHeading,
   streetFrame,
   streetOf,
   strideLength,
@@ -53,6 +55,7 @@ import {
   trackPoint,
   wrapDelta,
   type Car,
+  type Obstacle,
   type Idle,
   type Lawn,
   type Mover,
@@ -238,7 +241,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     const t: Track = { ...track, keep: roadKeepOuts(placed, track), half: 1.5 };
     const list = keep(cars);
     const len = 2 * (t.b - t.a) + TAU * t.lane;
-    const sims: Car[] = list.map((c, i) => ({ u: (len * (i + 0.15)) / list.length, v: c.cruise * 0.6, cruise: c.cruise, length: c.length, distance: 0 }));
+    const sims: Car[] = list.map((c, i) => ({ u: (len * (i + 0.15)) / list.length, v: c.cruise * 0.6, a: 0, cruise: c.cruise, length: c.length, width: VEHICLE_WIDTH[c.kind], distance: 0 }));
     return { t, specs: list, sims };
   });
   const tp0: TrackPoint = { s: 0, o: 0, heading: 0 };
@@ -247,7 +250,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   function vehicle(v: Vehicle, root: M4) {
     const glass = col(MISC.glass), wheel = col(MISC.wheel), light = col(MISC.light), brake = col(MISC.brake);
     if (v.kind === 'bus') {
-      const L = v.length, W = 2.45;
+      const L = v.length, W = VEHICLE_WIDTH.bus;
       part(BOX, col(MISC.bus), root, 0, 1.6, 0, W, 2.5, L);
       part(BOX, glass, root, 0, 2.0, -0.35, W + 0.04, 0.8, L - 1.9);
       part(BOX, glass, root, 0, 1.95, 0, W - 0.34, 0.9, L + 0.04);
@@ -259,7 +262,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       for (let i = 0; i < 2; i++) part(BOX, brake, root, (i ? 1 : -1) * 0.95, 0.8, -L / 2 - 0.01, 0.26, 0.2, 0.05);
       return;
     }
-    const L = v.length, W = 1.76, paint = col(CARS[v.kind === 'taxi' ? 0 : v.color]);
+    const L = v.length, W = VEHICLE_WIDTH[v.kind], paint = col(CARS[v.kind === 'taxi' ? 0 : v.color]);
     part(BOX, paint, root, 0, 0.6, 0, W, 0.62, L);
     part(BOX, paint, root, 0, 1.18, -0.12, W - 0.16, 0.56, L * 0.5);
     part(BOX, glass, root, 0, 1.13, -0.12, W - 0.12, 0.34, L * 0.44);
@@ -273,6 +276,8 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   /* ── The frame ──────────────────────────────────────────────────── */
 
   const lion = { s: 0, o: 0 };
+  /** The lion as traffic yields to it. */
+  const lionBody: Obstacle = { s: 0, o: 0, heading: 0, ...LION_BODY };
   const st: Stroll = { s: 0, o: 0, heading: 0, distance: 0, k: 0 };
   const pose = newPose();
   const still = newPose();
@@ -481,13 +486,17 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       instances: tints.reduce((n, t) => n + t.length, 0),
       meshes: meshes.length,
     },
-    update(time: number, dt: number, lionDir: [number, number, number]) {
+    /** One frame: the lion's planet direction, and the way it faces (a tangent there) so traffic knows how much road it fills. */
+    update(time: number, dt: number, lionDir: [number, number, number], lionHeading?: readonly number[]) {
       streetOf(lionDir[0], lionDir[1], lionDir[2], lion);
+      lionBody.s = lion.s;
+      lionBody.o = lion.o;
+      if (lionHeading) lionBody.heading = streetHeading(lionDir, lionHeading);
       for (let i = 0; i < pigeons.length; i++) stepPigeon(pigeons[i], dt, lion.s, lion.o, sim);
       for (let i = 0; i < squirrels.length; i++) stepSquirrel(squirrels[i].q, dt, lion.s, lion.o, sim, squirrels[i].free);
       for (let f = 0; f < fleets.length; f++) {
         const fl = fleets[f];
-        stepTraffic(fl.sims, fl.t, dt, laneObstacle(fl.t, lion.s, lion.o));
+        stepTraffic(fl.sims, fl.t, dt, lionBody);
       }
       draw(time, dt);
     },

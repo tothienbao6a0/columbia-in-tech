@@ -609,17 +609,6 @@ export function targetSpeed(t: Track, u: number, cruise: number) {
   return cruise * Math.min(turn, crossing);
 }
 
-/** Where something standing at (s, o) blocks a track's lane, as a track distance (NaN if it doesn't). */
-export function laneObstacle(t: Track, s: number, o: number, tolerance = 1.7) {
-  const L = t.b - t.a, arc = Math.PI * t.lane;
-  const ds = wrapDelta(s - t.a);
-  if (ds < 0 || ds > L) return NaN;
-  const at = t.a + ds;
-  if (Math.abs(o - laneAt(t, at, 1)) < tolerance) return ds;
-  if (Math.abs(o - laneAt(t, at, -1)) < tolerance) return L + arc + (L - ds);
-  return NaN;
-}
-
 /** The box a part fills in its prop's frame (rotation included), scaled by k: [lo, hi] corners. */
 export function partBounds(part: Part, k = 1): [number[], number[]] {
   const yr = part.shape === 'torus' ? [-0.1, 0.1] : part.shape === 'dome' ? [0, 0.5] : [0, 1];
@@ -684,42 +673,145 @@ export function roadKeepOuts(placed: readonly PlacedPart[], t: Track): KeepOut[]
   return out;
 }
 
-export type Car = { u: number; v: number; cruise: number; length: number; distance: number };
+/** Body widths by kind, metres (life.ts draws them this wide). */
+export const VEHICLE_WIDTH = { sedan: 1.76, taxi: 1.76, bus: 2.45 } as const;
 
-/** Gap kept to the car ahead when stopped, metres, and the following time, seconds. */
-const MIN_GAP = 2.2, HEADWAY = 1.1, ACCEL = 2.2, BRAKE = 7;
+/** u: track distance of the body's centre; v speed, m/s; a acceleration, m/s²; width and length of the body. */
+export type Car = { u: number; v: number; a: number; cruise: number; length: number; width: number; distance: number };
 
 /**
- * Advance every vehicle on a track by dt: each drives toward its target
- * speed, but never closer to the one ahead (or the obstacle at obstacleU,
- * e.g. the lion in its lane) than MIN_GAP plus a following distance, and
- * never into it. Allocation-free; cars are few (≤ 4 per track).
+ * The lion as traffic sees it: where it stands, which way it faces (street
+ * heading) and its body's half-extents (Walk.tsx draws it 1.6× its rig:
+ * ~2.2 m nose to tail, ~1.2 m across).
  */
-export function stepTraffic(cars: Car[], t: Track, dt: number, obstacleU = NaN) {
+export type Obstacle = { s: number; o: number; heading: number; half: number; halfWidth: number };
+export const LION_BODY = { half: 1.1, halfWidth: 0.6 } as const;
+
+/** Gap kept to the car ahead when stopped, metres; most braking and pull-away a car does, m/s². */
+const MIN_GAP = 2.2, ACCEL = 2.2, BRAKE = 7;
+
+/**
+ * How drivers yield to the lion. They watch `look` metres of their own path
+ * (lane swerves and U-turns included); a lion whose body comes within `side`
+ * of the car's flank somewhere ahead is in the way, and the car brakes to stop
+ * with `stop` metres of air in front of it, at `comfort` m/s² at most, its last
+ * metres a creep with time constant `settle`. A lion close beside the path
+ * (within `near` more) has drivers easing off to `wary` of their cruise.
+ */
+export const YIELD = { look: 28, side: 0.25, stop: 1.8, comfort: 2.4, settle: 0.8, near: 1.4, wary: 0.5, sample: 0.5 } as const;
+
+/** Acceleration tracking: gain from speed error to wanted acceleration (1/s), and how fast acceleration itself follows (1/s). */
+const GAIN = 2.5, JERK = 7;
+
+/**
+ * The fastest a car may go and still stop within d metres, braking at most
+ * `a` and settling into the stop with time constant τ (v ≈ d/τ near the end,
+ * √(2ad) far off), so the deceleration fades to nothing as it halts.
+ */
+export function stopSpeed(d: number, a = YIELD.comfort, tau = YIELD.settle) {
+  if (!(d > 0)) return 0;
+  return Math.sqrt(2 * a * d + a * a * tau * tau) - a * tau;
+}
+
+export type Yield = { gap: number; near: boolean };
+const yp: TrackPoint = { s: 0, o: 0, heading: 0 };
+
+/**
+ * Where the lion stands in a car's way. gap: metres the car's front can still
+ * cover before it is YIELD.stop from the lion's body (Infinity if the lion is
+ * not in its path within YIELD.look; zero or less if it is already alongside
+ * the front half, when the car must hold). near: the lion is close beside the
+ * path ahead. Walks the car's own path, so lane swerves and U-turns count.
+ */
+export function yieldTo(t: Track, c: Car, lion: Obstacle, out: Yield): Yield {
+  out.gap = Infinity;
+  out.near = false;
+  const reachO = t.lane + c.width / 2 + lion.half + YIELD.side + YIELD.near;
+  if (Math.abs(lion.o) > reachO) return out;
+  trackPoint(t, c.u, yp);
+  if (Math.abs(wrapDelta(lion.s - yp.s)) > YIELD.look + c.length + t.lane + lion.half) return out;
+  const h = YIELD.sample / 2;
+  for (let d = 0; d <= YIELD.look + c.length / 2; d += YIELD.sample) {
+    trackPoint(t, c.u + d, yp);
+    const ch = Math.cos(yp.heading), sh = Math.sin(yp.heading);
+    const ds = wrapDelta(lion.s - yp.s), dO = lion.o - yp.o;
+    const along = ch * ds + sh * dO, lat = ch * dO - sh * ds;
+    // Round a U-turn the samples fan apart on the outside: widen each one's slice to match.
+    const slice = h * (1 + Math.abs(lat) / t.lane);
+    if (along < -slice || along > slice) continue;
+    const rel = lion.heading - yp.heading;
+    const cr = Math.abs(Math.cos(rel)), sr = Math.abs(Math.sin(rel));
+    const extLat = sr * lion.half + cr * lion.halfWidth;
+    const clear = Math.abs(lat) - c.width / 2 - extLat;
+    if (clear < YIELD.side) {
+      const extAlong = cr * lion.half + sr * lion.halfWidth;
+      out.gap = d + along - extAlong - c.length / 2 - YIELD.stop;
+      out.near = false;
+      return out;
+    }
+    if (clear < YIELD.side + YIELD.near) out.near = true;
+  }
+  return out;
+}
+
+const yv: Yield = { gap: Infinity, near: false };
+
+/**
+ * Advance every vehicle on a track by dt. Each drives toward its target speed
+ * (targetSpeed), never closer to the car ahead than it could stop behind, and
+ * yields to the lion if it is given one: slowing, stopping short of it,
+ * pulling away once it is clear. Acceleration is itself eased, so nothing
+ * snaps; a last check keeps every car out of the one ahead whatever happens.
+ * Deterministic and allocation-free; cars are few (≤ 4 per track).
+ */
+export function stepTraffic(cars: Car[], t: Track, dt: number, lion?: Obstacle) {
   const len = trackLength(t);
   for (let i = 0; i < cars.length; i++) {
     const c = cars[i];
-    let gap = Infinity;
+    let gap = Infinity, lead = 0;
     for (let j = 0; j < cars.length; j++) {
       if (j === i) continue;
-      const ahead = (((cars[j].u - c.u) % len) + len) % len;
-      gap = Math.min(gap, ahead - (c.length + cars[j].length) / 2);
+      const g = ((((cars[j].u - c.u) % len) + len) % len) - (c.length + cars[j].length) / 2;
+      if (g < gap) (gap = g), (lead = cars[j].v);
     }
-    if (obstacleU === obstacleU) {
-      const ahead = (((obstacleU - c.u) % len) + len) % len;
-      gap = Math.min(gap, ahead - c.length / 2 - 0.9);
+    // Following: stop behind the car ahead even if it braked as hard as this one would.
+    let want = Math.min(targetSpeed(t, c.u, c.cruise), stopSpeed(gap - MIN_GAP + (lead * lead) / (2 * YIELD.comfort)));
+    let hold = Infinity;
+    if (lion) {
+      yieldTo(t, c, lion, yv);
+      if (yv.gap < Infinity) {
+        want = Math.min(want, stopSpeed(yv.gap));
+        hold = yv.gap + YIELD.stop - 0.3;
+      } else if (yv.near) want = Math.min(want, YIELD.wary * c.cruise);
     }
-    const want = Math.max(0, Math.min(targetSpeed(t, c.u, c.cruise), (gap - MIN_GAP) / HEADWAY));
-    c.v += clamp(want - c.v, -BRAKE * dt, ACCEL * dt);
-    let step = Math.max(0, c.v * dt);
-    const room = Math.max(0, gap - 0.4);
+    want = Math.max(0, want);
+    c.a = approach(c.a, clamp((want - c.v) * GAIN, -BRAKE, ACCEL), JERK, dt);
+    c.v += c.a * dt;
+    if (c.v <= 0) {
+      c.v = 0;
+      if (c.a < 0) c.a = 0;
+    }
+    let step = c.v * dt;
+    const room = Math.max(0, Math.min(gap - 0.4, hold));
     if (step > room) {
+      // Last resort (the lion leapt out under its bumper): stop here rather than drive into it.
       step = room;
       c.v = dt > 0 ? room / dt : 0;
+      c.a = 0;
     }
     c.u = (c.u + step) % len;
     c.distance += step;
   }
+}
+
+/** The street heading (0 along +s, π/2 toward +o) of a tangent direction at a planet point. */
+export function streetHeading(pos: readonly number[], tangent: readonly number[]) {
+  const s = Math.atan2(pos[0], pos[2]), l = Math.hypot(pos[0], pos[1], pos[2]) || 1;
+  const b = -Math.asin(clamp(pos[1] / l, -1, 1));
+  const sa = Math.sin(s), ca = Math.cos(s), sb = Math.sin(b), cb = Math.cos(b);
+  const along = tangent[0] * ca - tangent[2] * sa;
+  const across = -tangent[0] * sa * sb - tangent[1] * cb - tangent[2] * ca * sb;
+  return Math.atan2(across, along);
 }
 
 /* ── Who is where ────────────────────────────────────────────────── */

@@ -71,6 +71,7 @@ Same steps as CI (`.github/workflows/ci.yml`), in order:
 ## Commits
 
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
+- Work and push straight on `main`: no feature branches or PRs here (Bao, 2026-12-15).
 
 <!-- BEGIN:nextjs-agent-rules -->
 

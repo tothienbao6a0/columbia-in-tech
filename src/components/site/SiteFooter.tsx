@@ -1,14 +1,15 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import morningside from '../../../public/art/morningside.webp';
 import { Mark } from '@/components/Logo';
+import FooterWorld from '@/components/walk/FooterWorld';
 import { nav, site } from '@/data/site';
 
 /**
  * The close of every page. The links on the page's own axis; then the world
  * from the home hero, large: Low Library on the crest of the little planet,
- * rendered by the hero's own renderer (src/components/walk, a held camera
- * pose), its sky dissolving into the paper; then the sign-off across the
+ * live (FooterWorld: the hero's own world from a held camera pose, its
+ * people and its lion going about their morning, over a still of the same
+ * view), its sky dissolving into the paper; then the sign-off across the
  * full width: "Columbia ∈ Tech", the mark standing in for "in".
  */
 export default function SiteFooter() {
@@ -32,12 +33,7 @@ export default function SiteFooter() {
 
       {/* Full bleed, the sky fading up into the paper and the lawn fading down into the sign-off. */}
       <div className="relative left-1/2 mt-20 w-screen -translate-x-1/2 sm:mt-28" data-reveal>
-        <Image
-          src={morningside}
-          alt=""
-          sizes="100vw"
-          className="h-auto w-full [mask-image:linear-gradient(to_bottom,transparent_0%,black_38%,black_82%,transparent_100%)]"
-        />
+        <FooterWorld still={morningside} className="[mask-image:linear-gradient(to_bottom,transparent_0%,black_38%,black_82%,transparent_100%)]" />
       </div>
 
       <div className="-mt-4 [container-type:inline-size] sm:-mt-10" data-reveal>

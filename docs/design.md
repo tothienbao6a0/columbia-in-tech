@@ -83,8 +83,14 @@ its own renderer (`src/components/walk`, a held camera pose) into
 - Each page opens on one, full bleed, right under its title: Membership on
   the College Walk gates (the way in), Initiatives on Grant’s Tomb and
   Riverside Church, About on St. John the Divine, the 404 on the Morningside
-  Park stairs. The footer closes every page on Low. The home page has none:
-  it already opens and closes on the world.
+  Park stairs. The footer closes every page on Low, and that one is live:
+  `src/components/walk/FooterWorld.tsx` shows the still at once, then loads
+  the world itself as the footer comes near and fades it in over it, held on
+  the same pose (`still.ts` `FOOTER_VIEW`), its people, traffic, birds and
+  lion moving. It draws only while on screen; reduced motion and no WebGL
+  keep the still. Re-shoot `public/art/morningside.webp` when the pose or the
+  world changes (development: `__footer.view()` to frame it, then grab the
+  canvas). The home page has no opening plate: it already opens on the world.
 - `src/components/Plate.tsx` is the one way to show them. The mint sky fades
   up into the paper and the ground down into the page (`.plate` mask, which
   holds still while the picture drifts ±4% against the scroll; off under

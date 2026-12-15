@@ -17,31 +17,18 @@
 import { HORIZON_ALT, LANDINGS, STAGE, diveMix, easeOutBack, fogAt, landingFor, landingPose, lerpLog, orbLife, orbitDistance, orbitS, sunToward, type Stage } from './stage';
 import { keyAction } from './controls';
 import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
-import { buildTerrain } from './terrain';
 import { CAM, FEEL, PORTRAIT, bankStep, clearance, createPerch, perchRig, swayAt, tallness, yawRate } from './camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
-import { fabricBlocked, fabricParts } from './fabric';
 import { RULES, createGame, stepGame, type Input } from './game';
-import { INK_LAYER, createInk } from './ink';
-import { TONES, type Tone } from './kit';
-import { HUB, TOUR, buildWorld, isBlocked } from './layout';
-import { createLife } from './life';
-import { marginBlocked, marginParts } from './margin';
-import { createLion } from './lion';
-import { createSoul } from './soul';
-import { SHADOW_INTENSITY, buildParts, toonRamp } from './render';
-import { createGround } from './ground';
-import { createHorizon } from './horizon';
-import { createSigns } from './signs';
-import { createSky } from './sky';
+import { HUB, TOUR } from './layout';
+import { createRenderer, createWorld, streetSun } from './scene';
 import SoundToggle from './SoundToggle';
 import { createSoundscape, type Soundscape } from './sound';
 import { K, R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 export const CONVERGE_EVENT = 'cit:converge';
 
-const LION = 1.6;
 const IDLE_INPUT = { forward: 0, turn: 0 } as const;
 const REVEAL_SECONDS = 1.2;
 
@@ -65,108 +52,19 @@ export default function Walk({ className }: { className?: string }) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const small = window.matchMedia('(max-width: 767px)').matches;
 
-      let renderer: import('three').WebGLRenderer;
-      try {
-        renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, premultipliedAlpha: false, powerPreference: 'high-performance' });
-      } catch {
-        return; // No WebGL: the headline stands on the paper alone.
-      }
       const pixel = Math.min(window.devicePixelRatio || 1, 1.5); // 4× MSAA at 2× cost more than it showed
-      renderer.setPixelRatio(pixel);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.NoToneMapping;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFShadowMap; // crisp cel shadow shapes
+      const renderer = createRenderer(THREE, pixel);
+      if (!renderer) return; // No WebGL: the headline stands on the paper alone.
       const canvas = renderer.domElement;
       Object.assign(canvas.style, { display: 'block', width: '100%', height: '100%', opacity: '0', touchAction: 'pan-y' });
       canvas.style.transition = 'opacity 900ms ease';
       host.appendChild(canvas);
 
-      // ── Palette: muted, warm stone and cool sky, one Columbia-blue accent ──
-      const hex = (h: string) => new THREE.Color(h);
-      const tones: Record<Tone, import('three').Color> = {
-        limestone: hex('#e8decb'),
-        granite: hex('#b4b6b2'),
-        brick: hex('#9a6656'),
-        brownstone: hex('#8a5e4c'),
-        copper: hex('#86b3a1'),
-        bronze: hex('#6e5b45'),
-        iron: hex('#38423f'),
-        slate: hex('#76818c'),
-        paving: hex('#cfc8b8'),
-        asphalt: hex('#7c8783'), // warm, lighter: the road read as a flat slate slab
-        leaf: hex('#8fb08e'),
-        leafDeep: hex('#5e8a78'),
-        grass: hex('#9dbb94'),
-        bark: hex('#7b6250'),
-        water: hex('#78aab8'),
-        columbia: hex('#8fc0e0'),
-        cream: hex('#f1e9d6'),
-        glass: hex('#566874'),
-        red: hex('#c9604f'),
-      };
-      if (Object.keys(tones).length !== TONES.length) throw new Error('tone palette out of date');
-      const inkColor = hex('#2a3236');
-      const ramp = toonRamp(THREE);
-
-      const scene = new THREE.Scene();
-      const sky = createSky(THREE, { top: hex('#5eb2bb'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
-      scene.add(sky.mesh);
-      const fog = new THREE.Fog(hex('#cfe6e2'), 70, 220);
-      scene.fog = fog;
-
+      // The world (scene.ts): light, ground, sky, props, life, the lion, the ink pass.
+      const world = createWorld(THREE, renderer, { small });
+      const { scene, fog, sky, horizon, terrain, inkPass, streetBlocked } = world;
       const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.1, 700);
 
-      // ── Light: a morning sun and sky that travel with you ──────
-      const hemi = new THREE.HemisphereLight(hex('#bfe3e6'), hex('#b89a78'), 0.45) // cool sky, warm bounce off stone and brick;
-      const sun = new THREE.DirectionalLight(hex('#ffd6a0'), 2.6) // a low morning sun;
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
-      Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 });
-      sun.shadow.bias = -0.0006;
-      sun.shadow.normalBias = 0.04;
-      sun.shadow.intensity = SHADOW_INTENSITY; // a cast shadow is the shade band, not a hole in the light
-      scene.add(hemi, sun, sun.target);
-
-      // ── World ──────────────────────────────────────────────────
-      const ground = createGround(THREE, ramp, {
-        paving: tones.paving,
-        joint: hex('#c9bfae'),
-        lawn: tones.grass,
-        lawnDeep: hex('#90b177'),
-        asphalt: tones.asphalt,
-        marking: hex('#ece6d6'),
-        sidewalk: hex('#d4cdbf'),
-        kerb: hex('#b9b4aa'),
-        gravel: hex('#cfc3a8'),
-        water: tones.water,
-      });
-      ground.mesh.layers.enable(INK_LAYER);
-      scene.add(ground.mesh);
-      const horizon = createHorizon(THREE, { small });
-      scene.add(horizon.group);
-      // The streets of the loop, the blocks behind them (margin.ts) and the city over the rest of the planet (fabric.ts), in the same draws.
-      const placed = [...buildWorld(), ...marginParts({ small }), ...fabricParts({ small })];
-      const parts = buildParts(THREE, placed, tones, ramp);
-      // Heights of everything solid, for climbing (terrain.ts): the same parts the renderer draws.
-      const terrain = buildTerrain(THREE, placed);
-      const life = createLife(THREE, ramp, { small });
-      scene.add(life.group);
-      const soul = createSoul(THREE, ramp, { small });
-      scene.add(soul.group);
-      parts.group.traverse((o) => o.layers.enable(INK_LAYER));
-      scene.add(parts.group);
-      // Hand-painted signs (banners, street blades, the subway plate, ghost signs): one atlas, one draw.
-      const signs = createSigns(THREE, ramp, { anisotropy: renderer.capabilities.getMaxAnisotropy() });
-      signs.group.traverse((o) => o.layers.enable(INK_LAYER));
-      scene.add(signs.group);
-
-
-      // ── The lion ───────────────────────────────────────────────
-      const lion = createLion(THREE, ramp, { coat: hex('#d9b07a'), mane: hex('#a8592c'), paper: tones.cream });
-      lion.group.traverse((o) => o.layers.enable(INK_LAYER));
-      lion.group.matrixAutoUpdate = false;
-      scene.add(lion.group);
       // Open on the iconic shot (the first of the dive's landings, stage.ts): Low Library across College Walk.
       const start = landingPose(LANDINGS[0]);
       // With no one steering, the lion does its rounds: out to each stop on the loop and home to Low.
@@ -178,17 +76,14 @@ export default function Walk({ className }: { className?: string }) {
       // stops it is real height: steps are walked up, walls climbed. The autopilot keeps its street plan.
       const body = createBody();
       let climbable = false, climbStride = 0;
-      const streetBlocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
       const blocked = (p: Vec3) => (climbable ? wallAt(terrain, p, body.alt) : streetBlocked(p));
 
-      // ── Ink and sizing ─────────────────────────────────────────
-      const inkPass = createInk(THREE, inkColor, small ? 2 : 4);
+      // ── Sizing ─────────────────────────────────────────────────
       let redraw = () => {}; // the loop is defined below; resize may run before it exists
       let baseFov: number = CAM.fov; // set by resize (portrait widens it); before resize, which runs at once
       const resize = () => {
         const w = host.clientWidth || 1, h = host.clientHeight || 1;
-        renderer.setSize(w, h, false);
-        inkPass.setSize(w, h, pixel);
+        world.setSize(w, h, pixel);
         camera.aspect = w / h;
         // Narrow screens keep a ~62° horizontal view (capped), so phones see the street, not just the lion.
         const hfov = 62 * (Math.PI / 180);
@@ -369,7 +264,6 @@ export default function Walk({ className }: { className?: string }) {
       // ── Loop ───────────────────────────────────────────────────
       const up = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), pos = new THREE.Vector3();
       const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-      const lionX = new THREE.Vector3(), lionF = new THREE.Vector3(), lionU = new THREE.Vector3(), place = new THREE.Matrix4(), lionScale = new THREE.Vector3(LION, LION, LION);
       let first = true;
       let swingFrom = 0, swingTo = 0; // the dive's turn of the globe, s metres (stage.ts orbitS)
       const loopUp = new THREE.Vector3();
@@ -384,11 +278,9 @@ export default function Walk({ className }: { className?: string }) {
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
       let lastText = '';
       const loopFwd = new THREE.Vector3();
-      // The sun: the street sun, or over the viewer's shoulder from orbit (sunToward in stage.ts).
-      const SUN = { up: 26, back: 22, left: 58 };
-      const SUN_DIST = Math.hypot(SUN.up, SUN.back, SUN.left);
-      const streetSun: [number, number, number] = [0, 0, 0], viewDir: [number, number, number] = [0, 0, 0], viewUp: [number, number, number] = [0, 0, 0], sunDir: [number, number, number] = [0, 0, 0];
-      const sunAt = new THREE.Vector3();
+      // The sun: the street sun (scene.ts), or over the viewer's shoulder from orbit (sunToward in stage.ts).
+      const streetSunDir: Vec3 = [0, 0, 0], viewDir: Vec3 = [0, 0, 0], viewUp: Vec3 = [0, 0, 0], sunDir: Vec3 = [0, 0, 0];
+      const upV: Vec3 = [0, 0, 0], fwdV: Vec3 = [0, 0, 0], rightV: Vec3 = [0, 0, 0];
       let sunW = 1;
       const tilt = { x: 0, y: 0 }, tiltTo = { x: 0, y: 0 };
       // The globe leans toward the cursor while it is the orb.
@@ -435,7 +327,7 @@ export default function Walk({ className }: { className?: string }) {
         const jp = !jumpLaunched ? (Math.min(1, (clock - jumpAt) / BODY.crouch) * 0.15) : airPhase(body);
         // Climbing, the legs keep going though the ground does not move under them (110 stride units ≈ 1 rad of arc).
         if (body.climbing > 0.5 && input.forward > 0) climbStride += (BODY.climb * dt * 110) / R;
-        lion.update({
+        world.lion.update({
           stride: game.stride + climbStride,
           speed: Math.max(game.speed01 ?? 0, body.climbing * 0.5),
           moving: Math.max(game.moving, body.climbing * 0.5),
@@ -445,22 +337,14 @@ export default function Walk({ className }: { className?: string }) {
           time: clock,
           dt,
         });
-        // A jump is the body's altitude, already in pos; the rig only shapes the crouch, stretch and landing.
-        const rigLift = 0;
-        // Climbing: nose up the wall, belly to the stone.
-        const kc = body.climbing;
-        lionF.copy(fwd).multiplyScalar(1 - kc).addScaledVector(up, kc).normalize();
-        lionU.copy(up).multiplyScalar(1 - kc).addScaledVector(fwd, -kc).normalize();
-        lionX.crossVectors(lionU, lionF);
-        place.makeBasis(lionX, lionU, lionF).scale(lionScale).setPosition(pos.x + up.x * rigLift, pos.y + up.y * rigLift, pos.z + up.z * rigLift);
-        lion.group.matrix.copy(place);
-        lion.group.matrixWorldNeedsUpdate = true;
+        // Climbing: nose up the wall, belly to the stone. (A jump is the body's altitude, already in pos.)
+        world.placeLion(pos, fwd, up, body.climbing);
         if (soundRef.current) {
           const st = toStreet(game.pos);
           soundRef.current.update({ zone: zoneAt(st.s), s: st.s, offset: st.offset, moving: game.moving, stride: game.stride, time: clock });
         }
-        life.update(clock, dt, game.pos, game.heading);
-        soul.update(clock, dt, game.pos);
+        world.life.update(clock, dt, game.pos, game.heading);
+        world.soul.update(clock, dt, game.pos);
 
         // Camera: behind and above, easing after the lion; it rises out of the ground as the world reveals.
         const lift = orbEl ? 0 : (1 - reveal) * 6;
@@ -557,20 +441,14 @@ export default function Walk({ className }: { className?: string }) {
             lastText = text;
           } else if (appearT < 1) heroEl.style.setProperty('--orb-appear', appearT.toFixed(3));
         }
-        horizon.update(clock, dt, camera, up);
-        ground.update?.(clock);
-        sky.mesh.position.copy(camera.position);
-        sky.uniforms.uUp.value.copy(up);
-        sky.uniforms.uTime.value = clock;
+        world.frameSky(clock, dt, camera, up);
 
         // The sun rides with you, low (~22°) from the left and a little behind: what you face stays lit (N·L ≈ 0.3),
         // left faces glow, right faces fall to teal shade, and long shadows stripe across the road.
         // From orbit it comes over the viewer's shoulder instead, and swings round to this as the dive turns.
-        sunAt.copy(up).multiplyScalar(SUN.up).addScaledVector(fwd, -SUN.back).addScaledVector(right, -SUN.left).divideScalar(SUN_DIST).toArray(streetSun);
-        sunToward(sunDir, viewDir, viewUp, streetSun, sunW); // at w = 1 the view's own terms drop out
-        sun.position.set(sunDir[0], sunDir[1], sunDir[2]).multiplyScalar(SUN_DIST).add(pos);
-        sun.target.position.copy(pos);
-        hemi.position.copy(up);
+        streetSun(up.toArray(upV), fwd.toArray(fwdV), right.toArray(rightV), streetSunDir);
+        sunToward(sunDir, viewDir, viewUp, streetSunDir, sunW); // at w = 1 the view's own terms drop out
+        world.aimSun(sunDir, pos, up);
 
         // Development only: hold the camera on a set pose (to render stills of the world, e.g. the footer art).
         if (devPose) {
@@ -591,8 +469,7 @@ export default function Walk({ className }: { className?: string }) {
           sky.mesh.position.copy(camera.position);
           sky.uniforms.uUp.value.copy(camera.up);
         }
-        parts.cull(devCull ? camera.position : centre); // tiles behind the planet's limb draw in no pass (cull.ts); from the centre, all show
-        inkPass.render(renderer, scene, camera);
+        world.render(camera, devCull ? camera.position : centre); // from the centre every prop shows (cull.ts)
         if (devGrab) {
           const grab = devGrab;
           devGrab = null;
@@ -613,7 +490,7 @@ export default function Walk({ className }: { className?: string }) {
             scene,
             camera,
             game,
-            lion,
+            lion: world.lion,
             body,
             /** Hold the camera on a pose (null releases it). */
             pose: (p: typeof devPose) => {
@@ -648,17 +525,7 @@ export default function Walk({ className }: { className?: string }) {
         canvas.removeEventListener('pointerup', onUp);
         canvas.removeEventListener('pointercancel', onUp);
         document.removeEventListener('visibilitychange', onVis);
-        ramp.dispose();
-        sky.dispose();
-        horizon.dispose();
-        ground.dispose();
-        parts.dispose();
-        signs.dispose();
-        life.dispose();
-        soul.dispose();
-        lion.dispose();
-        inkPass.dispose();
-        sun.shadow.dispose();
+        world.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
         canvas.remove();

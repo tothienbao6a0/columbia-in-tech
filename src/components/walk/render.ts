@@ -1,7 +1,8 @@
 /**
  * Turns placed props into three.js: every part of a shape in one
- * InstancedMesh, colour per instance, in a toon material with a three-step
- * light ramp (lit, half, shade), like Messenger's cel look. Outlines come
+ * InstancedMesh, sorted by tile of the planet so the tiles behind its limb
+ * are left out of the draw (cull.ts), colour per instance, in a toon
+ * material with a three-step light ramp (lit, half, shade), like Messenger's cel look. Outlines come
  * from the ink pass (ink.ts). Positions: a part's base point in the prop's
  * frame, bent onto the planet so tall things stand up along the local up.
  *
@@ -21,6 +22,7 @@
  * The ink pass (ink.ts) reads the same attributes through BEND_GLSL, so
  * the outlines move with the displaced rims and skip the clump seams.
  */
+import { CULL, enclose, overHorizon, packRuns, tileOf, type Run, type Stream } from './cull';
 import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
 import type { Part, Shape, Tone } from './kit';
@@ -385,25 +387,84 @@ export function buildParts(THREE: Three, placed: readonly PlacedPart[], tones: R
   };
   material.customProgramCacheKey = () => 'morningside-parts';
   const disposables: { dispose(): void }[] = [material];
-  const m = new THREE.Matrix4();
-  for (const [shape, list] of byShape) {
+  // Each shape's instances sorted by tile of the planet (cull.ts); cull() draws only the tiles over the horizon.
+  const shapes: { mesh: THREE_NS.InstancedMesh; runs: Run[]; spheres: Float32Array; streams: Stream[]; attrs: THREE_NS.BufferAttribute[]; shown: Uint8Array }[] = [];
+  const m = new THREE.Matrix4(), c = new THREE.Vector3();
+  for (const [shape, all] of byShape) {
     const geo = geometryFor(THREE, shape);
-    const bend = new Float32Array(list.length * 4);
-    const mat = new Float32Array(list.length);
-    const mesh = new THREE.InstancedMesh(geo, material, list.length);
-    list.forEach(({ frame, part }, i) => {
-      mesh.setMatrixAt(i, partMatrix(THREE, frame, part, m));
-      mesh.setColorAt(i, tones[part.tone]);
+    geo.computeBoundingSphere();
+    const bound = geo.boundingSphere!;
+    const n = all.length;
+    const matrices = new Float32Array(n * 16), colors = new Float32Array(n * 3), bend = new Float32Array(n * 4), mat = new Float32Array(n);
+    const centres = new Float32Array(n * 3), radii = new Float32Array(n), tile = new Int32Array(n);
+    all.forEach(({ frame, part }, i) => {
+      partMatrix(THREE, frame, part, m).toArray(matrices, i * 16);
+      tones[part.tone].toArray(colors, i * 3);
       bend.set(bendFor(frame, part), i * 4);
       mat[i] = materialId(part.tone);
+      c.copy(bound.center).applyMatrix4(m).toArray(centres, i * 3);
+      radii[i] = bound.radius * m.getMaxScaleOnAxis() * (1 + CULL.pad);
+      tile[i] = tileOf([m.elements[12], m.elements[13], m.elements[14]]);
     });
-    geo.setAttribute('aBend', new THREE.InstancedBufferAttribute(bend, 4));
-    geo.setAttribute('aMat', new THREE.InstancedBufferAttribute(mat, 1));
-    mesh.instanceMatrix.needsUpdate = true;
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => tile[a] - tile[b] || a - b);
+    const sorted = (src: Float32Array, k: number) => {
+      const out = new Float32Array(src.length);
+      order.forEach((from, to) => out.set(src.subarray(from * k, from * k + k), to * k));
+      return out;
+    };
+    const src = { matrix: sorted(matrices, 16), color: sorted(colors, 3), bend: sorted(bend, 4), mat: sorted(mat, 1), centres: sorted(centres, 3), radii: sorted(radii, 1) };
+    const runs: Run[] = [], spheres: number[] = [];
+    for (let i = 0; i < n; ) {
+      let j = i;
+      while (j < n && tile[order[j]] === tile[order[i]]) j++;
+      const s = enclose(src.centres.subarray(i * 3, j * 3), src.radii.subarray(i, j));
+      runs.push({ start: i, count: j - i });
+      spheres.push(...s.centre, s.radius);
+      i = j;
+    }
+    const mesh = new THREE.InstancedMesh(geo, material, n);
+    mesh.instanceMatrix.array.set(src.matrix);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(src.color.slice(), 3);
+    const aBend = new THREE.InstancedBufferAttribute(src.bend.slice(), 4), aMat = new THREE.InstancedBufferAttribute(src.mat.slice(), 1);
+    geo.setAttribute('aBend', aBend);
+    geo.setAttribute('aMat', aMat);
+    const attrs = [mesh.instanceMatrix, mesh.instanceColor, aBend, aMat];
+    const streams: Stream[] = attrs.map((a, k) => ({ src: [src.matrix, src.color, src.bend, src.mat][k], dst: a.array as Float32Array, stride: a.itemSize }));
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
+    mesh.frustumCulled = false; // its instances span the planet: cull() does the culling
     disposables.push(geo, mesh);
+    shapes.push({ mesh, runs, spheres: Float32Array.from(spheres), streams, attrs, shown: new Uint8Array(runs.length).fill(1) });
     group.add(mesh);
   }
-  return { group, dispose: () => disposables.forEach((d) => d.dispose()) };
+  const eyeV: Vec3 = [0, 0, 0], centreV: Vec3 = [0, 0, 0];
+  return {
+    group,
+    /**
+     * Draw only the tiles that clear the planet's limb seen from `eye` (world space; the group stays at the
+     * origin). Call before each frame's render; it repacks a shape's buffers only when its set of tiles changes.
+     */
+    cull(eye: THREE_NS.Vector3) {
+      eye.toArray(eyeV);
+      for (const sh of shapes) {
+        let changed = false;
+        for (let r = 0; r < sh.runs.length; r++) {
+          centreV[0] = sh.spheres[r * 4];
+          centreV[1] = sh.spheres[r * 4 + 1];
+          centreV[2] = sh.spheres[r * 4 + 2];
+          const show = overHorizon(eyeV, centreV, sh.spheres[r * 4 + 3], R) ? 1 : 0;
+          if (show !== sh.shown[r]) (sh.shown[r] = show), (changed = true);
+        }
+        if (!changed) continue;
+        const count = packRuns(sh.runs, sh.shown, sh.streams);
+        sh.mesh.count = count;
+        if (!count) continue; // a range of length 0 would upload the whole buffer (WebGL2 reads 0 as "to the end")
+        for (const a of sh.attrs) {
+          a.clearUpdateRanges();
+          a.addUpdateRange(0, count * a.itemSize);
+          a.needsUpdate = true;
+        }
+      }
+    },
+    dispose: () => disposables.forEach((d) => d.dispose()),
+  };
 }

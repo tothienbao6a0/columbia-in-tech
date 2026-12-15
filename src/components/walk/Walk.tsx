@@ -379,6 +379,8 @@ export default function Walk({ className }: { className?: string }) {
       // Development only (see __walk below): a held camera pose and a pending frame grab.
       let devPose: { pos: [number, number, number]; look: [number, number, number]; up: [number, number, number]; fov: number; sky: number } | null = null;
       let devGrab: ((url: string) => void) | null = null;
+      let devCull = true;
+      const centre = new THREE.Vector3();
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
       let lastText = '';
       const loopFwd = new THREE.Vector3();
@@ -589,6 +591,7 @@ export default function Walk({ className }: { className?: string }) {
           sky.mesh.position.copy(camera.position);
           sky.uniforms.uUp.value.copy(camera.up);
         }
+        parts.cull(devCull ? camera.position : centre); // tiles behind the planet's limb draw in no pass (cull.ts); from the centre, all show
         inkPass.render(renderer, scene, camera);
         if (devGrab) {
           const grab = devGrab;
@@ -615,6 +618,11 @@ export default function Walk({ className }: { className?: string }) {
             /** Hold the camera on a pose (null releases it). */
             pose: (p: typeof devPose) => {
               devPose = p;
+              loop(true);
+            },
+            /** Turn the horizon culling off (false) or on, to compare frames or time them (cull.ts). */
+            cull: (on: boolean) => {
+              devCull = on;
               loop(true);
             },
             /** The next frame, as a WebP data URL (transparent where the sky is see-through). */

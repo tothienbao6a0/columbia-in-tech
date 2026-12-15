@@ -29,11 +29,14 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
   Morningside"): the street plan (`world.ts`, `layout.ts`), props as plain data
   (`kit.ts`, `props/*`), game and navigation, life, ground, sky, horizon, ink.
   Every module that computes is pure and tested beside it; `Walk.tsx` only wires
-  them up. Props are authored flat in metres; buildings stand rigid, strips laid
-  along the road bend to the curve (see `render.ts`).
+  them up. Props behind the planet's limb are packed out of the draw each frame
+  (`cull.ts`): from the street that is ~2/3 of the 8.6 M triangles a frame.
+  Props are authored flat in metres; buildings stand rigid, strips laid along
+  the road bend to the curve (see `render.ts`).
 - Development-only inspection: `?intro=<ms>` freezes the home intro at that
-  moment, and `window.__walk` exposes the scene, camera and game state. Both are
-  guarded by `NODE_ENV === 'development'` and must not reach production.
+  moment, and `window.__walk` exposes the scene, camera and game state
+  (`__walk.cull(false)` draws every prop, to diff or time a frame against
+  culling). Both are guarded by `NODE_ENV === 'development'` and must not reach production.
 
 ## Agent surface
 

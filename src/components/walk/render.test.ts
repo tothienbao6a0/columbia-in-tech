@@ -22,7 +22,7 @@ import {
   type CanopyPart,
   type PlacedPart,
 } from './render';
-import { R, propFrame } from './world';
+import { LOOP, R, propFrame } from './world';
 
 /** GLSL ES 3.0 reserved words (that are not also keywords we mean to use). */
 const GLSL_RESERVED = [
@@ -186,6 +186,57 @@ describe('foliage bend', () => {
     const mat = byBox.geometry.getAttribute('aMat') as THREE.InstancedBufferAttribute;
     expect(mat.itemSize).toBe(1);
     expect([mat.getX(0), mat.getX(1)]).toEqual([MAT.brick, MAT.glass]);
+    dispose();
+  });
+});
+
+describe('culling behind the limb', () => {
+  const tones = Object.fromEntries(TONES.map((t) => [t, new THREE.Color()])) as Record<(typeof TONES)[number], THREE.Color>;
+  const here = propFrame({ prop: 'x', s: 0, offset: 10 });
+  const across = propFrame({ prop: 'x', s: LOOP / 2, offset: 10 }); // the far side of the planet
+  const build = () => buildParts(THREE, [{ frame: across, part: box(0, 0, 0, 2, 8, 2, 'glass') }, { frame: here, part: box(0, 0, 0, 2, 8, 2, 'brick') }], tones, new THREE.Texture());
+  const eyeAt = (f: typeof here, alt: number) => new THREE.Vector3(...f.origin).setLength(R + alt);
+
+  it('draws only what clears the horizon, still in one mesh, its attributes packed together', () => {
+    const { group, cull, dispose } = build();
+    const mesh = group.children[0] as THREE.InstancedMesh;
+    expect(group.children.length).toBe(1);
+    expect(mesh.count).toBe(2);
+    const aMat = mesh.geometry.getAttribute('aMat') as THREE.InstancedBufferAttribute;
+    const placedAt = () => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, 0));
+    cull(eyeAt(here, 2.3));
+    expect(mesh.count).toBe(1);
+    expect(aMat.getX(0)).toBe(MAT.brick);
+    expect(placedAt().distanceTo(new THREE.Vector3(...here.origin))).toBeLessThan(3);
+    cull(eyeAt(across, 2.3));
+    expect(mesh.count).toBe(1);
+    expect(aMat.getX(0)).toBe(MAT.glass);
+    expect(placedAt().distanceTo(new THREE.Vector3(...across.origin))).toBeLessThan(3);
+    // From orbit, side on to both, each shows over its own limb.
+    const side = new THREE.Vector3(...here.origin).cross(new THREE.Vector3(0, 1, 0)).setLength(800);
+    cull(side.lengthSq() > 0 ? side : new THREE.Vector3(800, 0, 0));
+    expect(mesh.count).toBe(2);
+    dispose();
+  });
+
+  it('uploads only when the set of tiles changes, and only the part drawn', () => {
+    const { group, cull, dispose } = build();
+    const mesh = group.children[0] as THREE.InstancedMesh;
+    const v0 = mesh.instanceMatrix.version;
+    cull(eyeAt(here, 2.3));
+    const v1 = mesh.instanceMatrix.version;
+    expect(v1).toBeGreaterThan(v0);
+    expect(mesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }]);
+    cull(eyeAt(here, 2.5));
+    expect(mesh.instanceMatrix.version).toBe(v1);
+    // One prop seen from the far side of the planet: nothing to draw, so nothing to upload.
+    const empty = buildParts(THREE, [{ frame: here, part: box(0, 0, 0, 2, 8, 2, 'brick') }], tones, new THREE.Texture());
+    const lone = empty.group.children[0] as THREE.InstancedMesh;
+    const v2 = lone.instanceMatrix.version;
+    empty.cull(eyeAt(across, 2.3));
+    expect(lone.count).toBe(0);
+    expect(lone.instanceMatrix.version).toBe(v2);
+    empty.dispose();
     dispose();
   });
 });

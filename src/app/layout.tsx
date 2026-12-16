@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     types: { 'text/plain': '/llms.txt', 'application/json': '/site.json' },
   },
   openGraph: { type: 'website', siteName: site.name },
-  twitter: { card: 'summary' },
+  twitter: { card: 'summary_large_image' },
   icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }, { url: '/favicon.ico', sizes: '32x32' }] },
 };
 

@@ -1,7 +1,20 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "allo-font/allo.css";
+
+/*
+ * The one font file: Allo cut to what the site uses (Regular 400 at ROND 55,
+ * optical size kept, Latin only), 62 KB instead of the full family's 932 KB.
+ * Made by scripts/fonts/subset.py; preloaded in app/layout.tsx. Any weight
+ * asked for renders as the one weight, never a faked bold.
+ */
+@font-face {
+  font-family: 'Allo';
+  src: url('/fonts/allo-cit.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 /*
  * Columbia in Tech — visual system. See docs/design.md.
@@ -130,13 +143,13 @@
     scroll-behavior: smooth;
   }
   /*
-   * One face, one weight, one roundness: Allo Regular (400) at ROND 55 for every word on the site.
+   * One face, one weight, one roundness: Allo Regular (400) at ROND 55 for every word on the site,
+   * both baked into the font file itself.
    * Hierarchy comes from size and colour. Buttons too: a control reads as one by its fill.
    */
   body {
     @apply bg-background text-foreground antialiased;
     font-weight: 400;
-    font-variation-settings: 'ROND' 55;
     font-variant-numeric: tabular-nums;
     overflow-x: hidden;
   }

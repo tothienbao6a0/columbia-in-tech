@@ -27,6 +27,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         {/* Progressive reveal: content is visible without JS; this opts into the animation. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        {/* The one font file (Allo cut to the site's weight; scripts/fonts/subset.py), fetched before the CSS asks. */}
+        <link rel="preload" href="/fonts/allo-cit.woff2" as="font" type="font/woff2" crossOrigin="" />
       </head>
       <body className="min-h-dvh">
         <a

@@ -135,7 +135,7 @@ portraits in the home page's room (see Lists are text).
   the site needs none.
 - **Generous space.** Rows sit `gap-24 sm:gap-36` apart. When in doubt, add
   space and remove an element.
-- **One typeface: Allo. No exceptions.** ([allo.joshpuckett.me](https://allo.joshpuckett.me), OFL, npm `allo-font`; variable weight, roundness, optical size.) No serif, no mono, no italics, no
+- **One typeface: Allo. No exceptions.** ([allo.joshpuckett.me](https://allo.joshpuckett.me), OFL, npm `allo-font`; variable weight, roundness, optical size. The site serves one file, `public/fonts/allo-cit.woff2`, cut by `scripts/fonts/subset.py` to Regular 400 at ROND 55 with optical size kept: 62 KB, where the full family is 932 KB. Re-cut it rather than loading the package's CSS.) No serif, no mono, no italics, no
   uppercase tracked labels. **One weight and one roundness for every word:**
   Regular 400 at ROND 55, set once on `body`, controls included: a button
   reads as a button by its fill, not its weight. Hierarchy comes from size and

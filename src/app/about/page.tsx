@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
-import cathedral from '../../../public/art/cathedral.webp';
 import Accented from '@/components/Accented';
-import Plate from '@/components/Plate';
 import { Doc, Lit, More, Note, People, Row, Say, Title } from '@/components/Doc';
-import { about, art, pages, site, stories } from '@/data/site';
+import { about, pages, site, stories } from '@/data/site';
 import { listPhrase } from '@/lib/home-copy';
 import { mailto } from '@/lib/initiatives';
 
@@ -40,8 +38,6 @@ export default function AboutPage() {
           </div>
         }
       />
-
-      <Plate src={cathedral} alt={art.cathedral} lead className="-mt-10 sm:-mt-24" />
 
       {about.team.length > 0 && (
         <Row label={copy.teamLabel}>

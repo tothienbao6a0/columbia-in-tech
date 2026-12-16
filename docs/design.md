@@ -31,7 +31,7 @@ text), `Say` (the large statement paragraph), `Note` (muted supporting text),
 per page.
 
 - **Say it, don't decorate it.** A page is a headline, a few paragraphs and
-  the lists the facts need, and one plate. No card grids, icon tiles, logo
+  the lists the facts need, and a plate only where the place means something. No card grids, icon tiles, logo
   walls, carousels, maps or dark feature panels. Bao, Dec 2026, on the previous card-and-tile
   version: "why is there multiple things on multiple pages? … about page to
   have aura … should just be a paragraph or sth clean". The About page is the
@@ -89,17 +89,18 @@ wght 500 cut on a navy tile, heavier for 16px. The footer spells the name out
 once, full width: "Columbia ∈ Tech", and the bar slides into the C as it
 arrives.
 
-## Plates: the hero's world, on every page
+## Plates: the hero's world, where it means something
 
 The pictures on the site are views of the home hero's own world, rendered by
 its own renderer (`src/components/walk`, a held camera pose) into
 `public/art/*.webp`: same ink, light and little planet. No other imagery, except the
 portraits in the home page's room (see Lists are text).
 
-- Each page opens on one, full bleed, right under its title: Membership on
-  the College Walk gates (the way in), Initiatives on Grant’s Tomb and
-  Riverside Church, About on St. John the Divine, the 404 on the Morningside
-  Park stairs. The footer closes every page on Low, and that one is live:
+- A plate goes only where the place says something about the page. Membership
+  opens on the steps of Low (the way in), full bleed under its title. About,
+  Initiatives and the 404 used to open on St. John the Divine, Morningside
+  Park and its stairs; Bao, Dec 2026: "they are not relevant", so they open on
+  their words alone. The footer closes every page on Low, and that one is live:
   `src/components/walk/FooterWorld.tsx` shows the still at once, then loads
   the world itself as the footer comes near and fades it in over it, held on
   the same pose (`still.ts` `FOOTER_VIEW`), its people, traffic, birds and

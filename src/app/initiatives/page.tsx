@@ -1,11 +1,8 @@
 import type { Metadata } from 'next';
-import parkStairs from '../../../public/art/park-stairs.webp';
 import Accented from '@/components/Accented';
 import Cta from '@/components/Cta';
-import Plate from '@/components/Plate';
 import { Doc, Items, More, Note, People, Row, Say, Title } from '@/components/Doc';
 import {
-  art,
   council,
   eventFormats,
   fellowship,
@@ -33,8 +30,6 @@ export default function InitiativesPage() {
   return (
     <Doc>
       <Title label={copy.label} title={<Accented text={copy.title} accent={copy.accent} />} />
-
-      <Plate src={parkStairs} alt={art.parkStairs} lead className="-mt-10 sm:-mt-24" />
 
       <Row label={copy.fellowship.label} id="fellowship">
         <Say>{fellowship.summary}</Say>

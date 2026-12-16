@@ -225,15 +225,15 @@ export const council = {
   members: [
     { name: 'Dmitry Shevelenko', role: 'Chief Business Officer', org: 'Perplexity', cls: "CC ’08" },
     { name: 'Satyen Sangani', role: 'Co-Founder & CEO', org: 'Alation', cls: "CC ’97" },
-    { name: 'Mohit Daswani', role: 'CFO', org: 'ThoughtSpot', cls: "CC ’95" },
+    { name: 'Mohit Daswani', role: 'CFO', org: 'SimplePractice', cls: "CC ’95" },
     { name: 'Sejal Patel Daswani', role: 'Former CPO', org: 'Iterable', cls: "CC ’95" },
-    { name: 'Aditya Naganath', role: 'Principal', org: 'Kleiner Perkins', cls: "SEAS ’15" },
+    { name: 'Aditya Naganath', role: 'Partner', org: 'Kleiner Perkins', cls: "SEAS ’15" },
     { name: 'Isaac Silverman', role: 'CEO', org: 'Daydream', cls: "CC ’09" },
-    { name: 'Ben Shen', role: 'Head of Banking Product', org: 'Cash App', cls: "SEAS ’10" },
+    { name: 'Ben Shen', role: 'Head of Financial Services & Loyalty Products', org: 'Coinbase', cls: "SEAS ’10" },
     { name: 'Nirav Chheda', role: 'Co-Founder & CEO', org: 'Bambi', cls: "CC ’11" },
-    { name: 'Grace Kim', role: 'Director of Strategic Accounts', org: 'Twilio', cls: "CC ’15" },
-    { name: 'Mike Donohue', role: 'SVP Global Sales', org: 'Gupshup', cls: "CC ’13" },
-    { name: 'Eva Sasson', role: 'Product Marketing', org: 'Square', cls: "BC ’14" },
+    { name: 'Grace Kim', role: 'Go-to-Market, AI Natives', org: 'Fireworks', cls: "CC ’15" },
+    { name: 'Mike Donohue', role: 'CRO', org: 'Maven AGI', cls: "CC ’13" },
+    { name: 'Eva Sasson', role: 'Developer Marketing', org: 'OpenAI', cls: "BC ’14" },
   ] as Person[],
 };
 

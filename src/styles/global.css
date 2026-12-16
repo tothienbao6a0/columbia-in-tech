@@ -511,3 +511,48 @@ header {
     animation-delay: 0s !important;
   }
 }
+
+/*
+ * The home page's Join (home/JoinDock.tsx): it waits for the hero's line to
+ * land, rises in under the planet, and steps aside at the closing Join row and
+ * while you walk the world. Without JS it is simply there; if the script never
+ * lands it, a failsafe shows it after a moment.
+ */
+[data-dock] {
+  transition:
+    opacity 600ms var(--ease-out-soft),
+    translate 700ms var(--ease-out-soft),
+    filter 600ms var(--ease-out-soft);
+}
+.js [data-dock][data-pending],
+[data-dock][data-done],
+html[data-hero-stage='dive'] [data-dock],
+html[data-hero-stage='play'] [data-dock] {
+  opacity: 0;
+  translate: 0 16px;
+  filter: blur(4px);
+  pointer-events: none;
+}
+.js [data-dock][data-pending] {
+  animation: dock-failsafe 0s 3.5s forwards;
+}
+@keyframes dock-failsafe {
+  to {
+    opacity: 1;
+    translate: none;
+    filter: none;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-dock] {
+    transition: opacity 300ms ease;
+  }
+  .js [data-dock][data-pending],
+  [data-dock][data-done],
+  html[data-hero-stage='dive'] [data-dock],
+  html[data-hero-stage='play'] [data-dock] {
+    translate: none;
+    filter: none;
+  }
+}

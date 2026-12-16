@@ -17,28 +17,18 @@
   z-index: 0;
 }
 
-/* The line lets drags through to the game; the button stays clickable. */
-.title,
-.footer {
+/* The line lets drags through to the game. */
+.title {
   position: relative;
   z-index: 1;
   pointer-events: none;
 }
 
-.footer a {
-  pointer-events: auto;
-}
-
 /* While you play the line steps aside (Walk drives --hero-text from 1 to 0 as you dive). */
-.hero[data-stage] .title,
-.hero[data-stage] .footer {
+.hero[data-stage] .title {
   opacity: var(--hero-text, 1);
   transform: translateY(calc((1 - var(--hero-text, 1)) * -28px));
   filter: blur(calc((1 - var(--hero-text, 1)) * 6px));
-}
-.hero[data-stage='dive'] .footer a,
-.hero[data-stage='play'] .footer a {
-  pointer-events: none;
 }
 
 /* The orb: the planet itself floating on the page (Walk draws it there, with a see-through sky). The
@@ -132,20 +122,11 @@
   color: #4f6a86;
 }
 
-.footer {
-  margin-top: clamp(1.25rem, 3svh, 2rem);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
-}
-
 /*
  * Before the script draws the intro, the words wait hidden (the server markup is the finished line).
  * If scripts never run, the failsafe shows them; with reduced motion they are simply there.
  */
-:global(.js) .hero[data-intro='pending'] .word,
-:global(.js) .hero[data-intro='pending'] .footer {
+:global(.js) .hero[data-intro='pending'] .word {
   opacity: 0;
   animation: failsafeShow 0s linear 3.5s forwards;
 }
@@ -157,8 +138,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :global(.js) .hero[data-intro='pending'] .word,
-  :global(.js) .hero[data-intro='pending'] .footer {
+  :global(.js) .hero[data-intro='pending'] .word {
     opacity: 1;
     animation: none;
   }

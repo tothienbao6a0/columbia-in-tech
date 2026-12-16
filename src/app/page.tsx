@@ -33,7 +33,7 @@ const joinLabel = `Join ${site.name}`;
 export default function HomePage() {
   return (
     <>
-      <TypeHero sentence={site.tagline} accent={copy.heroAccent} joinHref={joinHref} joinLabel={joinLabel} />
+      <TypeHero sentence={site.tagline} accent={copy.heroAccent} />
       <Doc className="pt-28 sm:pt-40">
         <Row label={copy.introLabel}>
           <Say>

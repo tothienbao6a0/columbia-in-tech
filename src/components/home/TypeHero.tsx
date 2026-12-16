@@ -1,12 +1,13 @@
 'use client';
 
 /*
- * The home hero: the sentence and one Join button, with the planet below it.
+ * The home hero: the sentence, with the planet below it. Its Join button is
+ * the page's dock (JoinDock), which rises under the planet as the line lands.
  *
  * The intro (storyboard and numbers in src/lib/intro.ts) is the site's own
  * soft motion: the words rise into place one after another out of a little
- * blur, then the Join button rises and the planet springs in (Walk listens
- * for CONVERGE_EVENT).
+ * blur, then the planet springs in and the Join rises below it (Walk and
+ * JoinDock listen for CONVERGE_EVENT).
  *
  * The server renders the finished sentence (words hidden until the script
  * runs; a CSS failsafe shows them if it never does). With reduced motion
@@ -15,18 +16,16 @@
  * steps aside while you play and comes back when you leave.
  */
 import { useEffect, useMemo, useRef } from 'react';
-import Link from 'next/link';
-import { buttonVariants } from '@/components/ui/button';
 import Walk, { CONVERGE_EVENT } from '@/components/walk/Walk';
-import { INTRO, beat, easeOutQuint, plan, wordFrame } from '@/lib/intro';
+import { plan, wordFrame } from '@/lib/intro';
 import { cn } from '@/lib/utils';
 import { heroGame } from '@/data/site';
 import styles from './TypeHero.module.css';
 
 
-type Props = { sentence: string; accent: string; joinHref: string; joinLabel: string };
+type Props = { sentence: string; accent: string };
 
-export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Props) {
+export default function TypeHero({ sentence, accent }: Props) {
   const words = useMemo(() => sentence.split(/\s+/).filter(Boolean), [sentence]);
   const accentFrom = useMemo(() => {
     const n = accent.trim().split(/\s+/).length;
@@ -37,7 +36,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
   useEffect(() => {
     const hero = heroRef.current!;
     const wordEls = Array.from(hero.querySelectorAll<HTMLElement>('[data-w]'));
-    const footer = hero.querySelector<HTMLElement>('[data-footer]')!;
     // A previous run's cleanup (StrictMode, fast refresh) marks the hero done; start over.
     hero.dataset.intro = 'pending';
     delete hero.dataset.converged;
@@ -61,7 +59,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       done = true;
       cancelAnimationFrame(raf);
       wordEls.forEach((w) => w.removeAttribute('style'));
-      footer.removeAttribute('style');
       hero.dataset.intro = 'done';
       converge();
       window.removeEventListener('keydown', finish);
@@ -77,7 +74,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       return;
     }
     // The script is running the intro, so the no-JS failsafe (a CSS timer) must not fire mid-way.
-    for (const el of [footer, ...wordEls]) el.style.animation = 'none';
+    for (const el of wordEls) el.style.animation = 'none';
     if (!frozen) {
       window.addEventListener('keydown', finish);
       window.addEventListener('pointerdown', finish);
@@ -96,10 +93,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
         s.transform = f.y ? `translateY(${f.y.toFixed(3)}em)` : '';
         s.filter = f.blur ? `blur(${f.blur.toFixed(2)}px)` : '';
       });
-      const j = easeOutQuint(beat(t, join, INTRO.join));
-      footer.style.opacity = String(j);
-      footer.style.transform = `translateY(${(14 * (1 - j)).toFixed(2)}px)`;
-      // The planet springs in as the button rises.
+      // The planet springs in, and the Join rises, once the line is nearly there.
       if (t >= join) converge();
     };
 
@@ -136,11 +130,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
           </span>
         ))}
       </h1>
-      <div data-footer className={styles.footer}>
-        <Link href={joinHref} className={cn(buttonVariants({ size: 'lg' }), 'h-11 rounded-full px-6 text-base hover:bg-primary/85')}>
-          {joinLabel}
-        </Link>
-      </div>
       {/* The way in: the planet itself, floating below (drawn by Walk underneath), opened by a click. */}
       <button type="button" data-orb className={styles.orb} aria-label={heroGame.enter}>
         <span className={styles.play} aria-hidden="true">

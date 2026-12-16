@@ -10,12 +10,13 @@ import { nav, site } from '@/data/site';
 export default function SiteHeader() {
   const path = usePathname() || '/';
   const isActive = (href: string) => path.startsWith(href);
-  // Over the home hero the painted sky shows through; the frosted fade arrives once the page scrolls.
+  // At the top of the home page the hero is bare paper; the frosted fade arrives as soon as the page
+  // moves, so the planet never slides under bare nav links (the nav has no pill of its own).
   const home = path === '/';
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     if (!home) return;
-    const on = () => setScrolled(window.scrollY > window.innerHeight * 0.5);
+    const on = () => setScrolled(window.scrollY > 8);
     on();
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);

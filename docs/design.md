@@ -45,9 +45,12 @@ per page.
   person in copy. Portraits are each person's LinkedIn photo, 320px, in
   `public/people/`, mapped by name in `portraits` (`site.ts`); a test fails if
   a file is missing.
-- **The ask stays in reach.** On the home page `home/JoinDock.tsx` carries
-  the Join button from the hero down to the closing Join row, a frosted pill
-  at the foot of the screen with the one promise beside it.
+- **The ask stays in reach.** The home page has one Join button,
+  `home/JoinDock.tsx`: it rises under the planet as the hero's line lands, at
+  the foot of the screen, and stays there as you scroll; a frosted pill fills
+  in around it and the one promise opens out beside it. It steps aside at the
+  closing Join row and while you walk the world (Bao, Dec 2026: the hero's
+  button should sit below the globe and become the dock).
 - **Five text styles, no more.** Bao, Dec 2026: "too much variation in text
   styling within page content". Every word on a page is one of:
   1. **Title** — `.display .t-1`, the page headline only.

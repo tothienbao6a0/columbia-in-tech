@@ -3,13 +3,10 @@
 /*
  * The home hero: the sentence and one Join button, with the planet below it.
  *
- * The intro (storyboard and numbers in src/lib/intro.ts) is one crisp idea
- * at two scales: slices snapping into alignment, in solid ink, in hard
- * steps. Each word cuts in as three horizontal strips knocked out of line
- * that snap together. The headline's rows sit torn apart the same way until
- * "converge" locks, and then they slam into alignment: the sentence
- * converges. "to define what's next." cuts in on the aligned line; the Join
- * button rises and the planet springs in (Walk listens for CONVERGE_EVENT).
+ * The intro (storyboard and numbers in src/lib/intro.ts) is the site's own
+ * soft motion: the words rise into place one after another out of a little
+ * blur, then the Join button rises and the planet springs in (Walk listens
+ * for CONVERGE_EVENT).
  *
  * The server renders the finished sentence (words hidden until the script
  * runs; a CSS failsafe shows them if it never does). With reduced motion
@@ -21,7 +18,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import Walk, { CONVERGE_EVENT } from '@/components/walk/Walk';
-import { INTRO, beat, easeOutQuint, findWord, plan, wordFrame } from '@/lib/intro';
+import { INTRO, beat, easeOutQuint, plan, wordFrame } from '@/lib/intro';
 import { cn } from '@/lib/utils';
 import { heroGame } from '@/data/site';
 import styles from './TypeHero.module.css';
@@ -63,10 +60,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       if (done) return;
       done = true;
       cancelAnimationFrame(raf);
-      wordEls.forEach((w) => {
-        w.removeAttribute('style');
-        delete w.dataset.strips;
-      });
+      wordEls.forEach((w) => w.removeAttribute('style'));
       footer.removeAttribute('style');
       hero.dataset.intro = 'done';
       converge();
@@ -89,31 +83,18 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       window.addEventListener('pointerdown', finish);
     }
 
-    // The verb: the rows stay torn until it locks; the words after it cut in on the aligned line.
-    const p = plan(wordEls.length, findWord(words, 'converge'));
+    const p = plan(wordEls.length);
     const join = p.joinAt;
     const end = p.end;
-    // Which row of the headline each word sits on (the rows are what converge).
-    let rows: number[] = [];
-    const measure = () => {
-      const tops = wordEls.map((w) => Math.round(w.offsetTop));
-      const distinct = [...new Set(tops)].sort((x, y) => x - y);
-      rows = tops.map((top) => distinct.indexOf(top));
-    };
 
     /* One clock draws every word; any t gives the same frame. */
     const draw = (t: number) => {
       wordEls.forEach((w, i) => {
-        const f = wordFrame(t, i, rows[i] ?? 0, p);
+        const f = wordFrame(t, i, p);
         const s = w.style;
-        s.opacity = f.visible ? '1' : '0';
-        s.transform = f.x ? `translateX(${f.x.toFixed(3)}em)` : '';
-        if (f.strips) {
-          w.dataset.strips = '';
-          s.setProperty('--strip-top', `${f.strips[0]}em`);
-          s.setProperty('--strip-mid', `${f.strips[1]}em`);
-          s.setProperty('--strip-bot', `${f.strips[2]}em`);
-        } else delete w.dataset.strips;
+        s.opacity = f.opacity.toFixed(3);
+        s.transform = f.y ? `translateY(${f.y.toFixed(3)}em)` : '';
+        s.filter = f.blur ? `blur(${f.blur.toFixed(2)}px)` : '';
       });
       const j = easeOutQuint(beat(t, join, INTRO.join));
       footer.style.opacity = String(j);
@@ -124,7 +105,6 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
 
     const start = () => {
       if (done) return;
-      measure();
       if (frozen) return draw(freezeAt);
       const t0 = performance.now();
       const frame = (now: number) => {
@@ -138,7 +118,7 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       raf = requestAnimationFrame(frame);
     };
 
-    // The words are measured by the font; never wait long for it.
+    // Wait for the font so the line does not reflow mid-rise; never wait long for it.
     Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]).then(start);
     return finish;
   }, [words]);
@@ -149,15 +129,15 @@ export default function TypeHero({ sentence, accent, joinHref, joinLabel }: Prop
       <h1 id="hero-title" className={styles.title} aria-label={sentence}>
         {words.map((w, i) => (
           <span key={i} aria-hidden="true">
-            <span data-w data-text={w} className={cn(styles.word, i >= accentFrom && styles.accent)}>
-              <span className={styles.mid}>{w}</span>
+            <span data-w className={cn(styles.word, i >= accentFrom && styles.accent)}>
+              {w}
             </span>
             {i < words.length - 1 ? ' ' : null}
           </span>
         ))}
       </h1>
       <div data-footer className={styles.footer}>
-        <Link href={joinHref} className={cn(buttonVariants({ size: 'lg' }), 'h-12 rounded-full px-7 text-base')}>
+        <Link href={joinHref} className={cn(buttonVariants({ size: 'lg' }), 'h-11 rounded-full px-6 text-base hover:bg-primary/85')}>
           {joinLabel}
         </Link>
       </div>

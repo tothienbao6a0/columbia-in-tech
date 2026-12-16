@@ -12,7 +12,7 @@ export const site = {
   short: 'CIT',
   url: 'https://www.columbiaintech.com',
   email: 'team@columbiaintech.com',
-  tagline: 'Every class of Columbia in tech, in one room.',
+  tagline: 'Columbia’s sharpest minds in tech, in one place.',
   description:
     'Columbia in Tech is a community of Columbia founders, operators, and investors in technology. Open to undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
   disclaimer:
@@ -34,7 +34,7 @@ export const nav = [
  */
 export const pages = {
   home: {
-    heroAccent: 'in one room.',
+    heroAccent: 'in one place.',
     introLabel: 'Who we are',
     glanceLabel: 'At a glance',
     // Pairs with `stats` by position: 2–4 words each.

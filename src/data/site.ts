@@ -39,10 +39,11 @@ export const pages = {
     glanceLabel: 'At a glance',
     // Pairs with `stats` by position: 2–4 words each.
     statLabels: ['On the monthly letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
-    roomLabel: 'Who’s in the room',
+    roomLabel: `In the room since ${site.founded}`,
     roomLine: 'The people who keep coming back for the classes after them.',
     roomNote: 'Our council, Hsing Fellowship mentors, and past speakers.',
     companiesLabel: 'Where members lead',
+    partnersLabel: 'With',
     joinLabel: 'Join',
     joinAccent: "you’re in.",
   },
@@ -347,11 +348,12 @@ export const about = {
     { name: 'Maya Sundar', role: 'Student Fellow', cls: "CC ’24" },
   ] as Person[],
   partners: [
-    { name: 'Bain Capital Ventures', short: 'BCV' },
-    { name: 'Wilson Sonsini', short: 'WSGR' },
-    { name: 'Columbia College Alumni Association', short: 'CCAA' },
-    { name: 'Columbia Engineering', short: 'SEAS' },
-    { name: 'CORE', short: 'CORE' },
+    // `home`: also named on the home page, in one quiet line (Bao, Dec 2026).
+    { name: 'Bain Capital Ventures', short: 'BCV', home: true },
+    { name: 'Wilson Sonsini', short: 'WSGR', home: true },
+    { name: 'Columbia College Alumni Association', short: 'CCAA', home: true },
+    { name: 'Columbia Engineering', short: 'SEAS', home: true },
+    { name: 'CORE', short: 'CORE', home: false },
   ],
   geography: {
     headline: 'Anchored in New York and San Francisco.',

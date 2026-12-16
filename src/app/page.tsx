@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import Accented from '@/components/Accented';
 import Cta from '@/components/Cta';
-import { Doc, Lit, Row, Say } from '@/components/Doc';
+import { Doc, Lit, Note, Row, Say } from '@/components/Doc';
 import JoinDock from '@/components/home/JoinDock';
 import Room from '@/components/home/Room';
 import StatTicker from '@/components/home/StatTicker';
 import TypeHero from '@/components/home/TypeHero';
-import { council, fellowship, memberCompanies, membership, pages, pastSpeakers, portraits, site, stats } from '@/data/site';
-import { firstSentence, withShortLabels } from '@/lib/home-copy';
+import { about, council, fellowship, memberCompanies, membership, pages, pastSpeakers, portraits, site, stats } from '@/data/site';
+import { firstSentence, listPhrase, withShortLabels } from '@/lib/home-copy';
 import { room } from '@/lib/people';
 
 const title = `${site.name} — ${site.tagline}`;
@@ -21,13 +21,14 @@ export const metadata: Metadata = {
 const copy = pages.home;
 const [who, open] = firstSentence(site.description);
 const faces = room([council.members, fellowship.mentors, pastSpeakers], portraits);
+const partners = about.partners.filter((p) => p.home).map((p) => p.name);
 const joinHref = '/membership#join';
 const joinLabel = `Join ${site.name}`;
 
 /**
  * Below the hero the home page is a short document that makes one case and
- * asks one thing: who we are, who is in the room, four numbers, where members
- * lead, then Join. The ask never leaves the screen: the dock carries it from
+ * asks one thing: who we are, who is in the room (since when), four numbers,
+ * where members lead, who we work with, then Join. The ask never leaves the screen: the dock carries it from
  * the hero's button down to the closing row.
  */
 export default function HomePage() {
@@ -62,6 +63,12 @@ export default function HomePage() {
         {memberCompanies.length > 0 && (
           <Row label={copy.companiesLabel}>
             <Say>{memberCompanies.join(', ')}</Say>
+          </Row>
+        )}
+
+        {partners.length > 0 && (
+          <Row label={copy.partnersLabel}>
+            <Note>{listPhrase(partners)}.</Note>
           </Row>
         )}
 

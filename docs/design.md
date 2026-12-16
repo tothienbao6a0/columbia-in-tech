@@ -38,7 +38,7 @@ per page.
   model: a headline and three paragraphs, then who runs it, partners, where.
 - **Lists are text.** People, partners, companies and areas are written out,
   in a list or a sentence (`listPhrase`), never as tiles or avatars. The one
-  exception is the home page's "Who’s in the room" (`home/Room.tsx`): real
+  exception is the home page's room, "In the room since 2017" (`home/Room.tsx`): real
   faces are the case for the community's caliber (Bao, Dec 2026, after
   cosign.co). They sit small, round and in warm grey, the ink of the hero's
   world, and come to colour only when reached; the line under them names the

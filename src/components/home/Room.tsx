@@ -1,14 +1,17 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { personLine, unbroken, type Face } from '@/lib/people';
+import { cn } from '@/lib/utils';
 
 /**
  * Who is in the room: the people's faces, small and quiet, set in the ink of
  * the hero's world (warm grey) until you reach one. Then it comes to colour
- * and the line under the faces says who they are. With no pointer or JS, every
- * face still carries its name, and the line rests on the group's note.
+ * and the line under the faces says who they are; the others step back. The
+ * reached face stays lit while the pointer crosses the gaps, so the light and
+ * the line always agree. With no pointer or JS, every face still carries its
+ * name, and the line rests on the group's note. Seat cascade: global.css.
  */
 export default function Room({ faces, note }: { faces: Face[]; note: string }) {
   const [at, setAt] = useState<number | null>(null);
@@ -18,6 +21,7 @@ export default function Room({ faces, note }: { faces: Face[]; note: string }) {
     <div onMouseLeave={() => setAt(null)}>
       <ul className="flex flex-wrap gap-2.5 sm:gap-3">
         {faces.map((f, i) => {
+          const lit = at === i;
           const body = (
             <Image
               src={f.photo}
@@ -25,12 +29,17 @@ export default function Room({ faces, note }: { faces: Face[]; note: string }) {
               width={64}
               height={64}
               sizes="64px"
-              className="size-12 rounded-full bg-surface object-cover [filter:grayscale(1)_sepia(0.12)_contrast(0.94)] opacity-85 transition-[filter,opacity,transform] duration-500 ease-[var(--ease-out-soft)] group-hover:scale-[1.06] group-hover:opacity-100 group-hover:[filter:none] group-focus-visible:opacity-100 group-focus-visible:[filter:none] sm:size-16"
+              className={cn(
+                'size-12 rounded-full bg-surface object-cover transition-[filter,opacity,transform] duration-500 ease-[var(--ease-out-soft)] sm:size-16',
+                lit
+                  ? 'scale-[1.06] opacity-100 [filter:none]'
+                  : cn('[filter:grayscale(1)_sepia(0.12)_contrast(0.94)]', at === null ? 'opacity-85' : 'opacity-40'),
+              )}
             />
           );
           const events = { onMouseEnter: () => setAt(i), onFocus: () => setAt(i), onBlur: () => setAt(null) };
           return (
-            <li key={f.name}>
+            <li key={f.name} className="room-seat" style={{ '--i': i } as CSSProperties}>
               {f.href ? (
                 <a href={f.href} target="_blank" rel="noopener noreferrer" className="group block rounded-full" {...events}>
                   {body}
@@ -47,13 +56,15 @@ export default function Room({ faces, note }: { faces: Face[]; note: string }) {
       </ul>
       <p className="copy mt-12 min-h-[3lh] sm:min-h-[2lh]">
         {face ? (
-          <>
+          <span key={at} className="room-swap block">
             <span className="text-heading">{face.name}</span>
             {face.cls && <span className="text-muted-foreground">{` ${unbroken(face.cls)}`}</span>}
             {personLine(face) && <span className="block text-muted-foreground">{personLine(face)}</span>}
-          </>
+          </span>
         ) : (
-          <span className="text-muted-foreground">{note}</span>
+          <span key="note" className="room-swap block text-muted-foreground">
+            {note}
+          </span>
         )}
       </p>
     </div>

@@ -131,7 +131,7 @@
   }
   /*
    * One face, one weight, one roundness: Allo Regular (400) at ROND 55 for every word on the site.
-   * Hierarchy comes from size and colour; only buttons take Medium (500), to read as controls.
+   * Hierarchy comes from size and colour. Buttons too: a control reads as one by its fill.
    */
   body {
     @apply bg-background text-foreground antialiased;
@@ -435,3 +435,79 @@ header {
     translate 400ms ease;
 }
 
+
+/*
+ * The room (home/Room.tsx). The faces take their seats one after another as
+ * the row arrives, in reading order. While one is reached the others step
+ * back, and the line under them swaps softly to that person.
+ */
+.js [data-reveal] .room-seat {
+  opacity: 0;
+  transform: translateY(6px) scale(0.92);
+  filter: blur(4px);
+  transition:
+    opacity 700ms var(--ease-out-soft),
+    transform 900ms var(--ease-out-soft),
+    filter 700ms var(--ease-out-soft);
+  transition-delay: calc(240ms + var(--i, 0) * 24ms);
+}
+.js [data-reveal].is-in .room-seat,
+.js:not(.reveal-ready) [data-reveal] .room-seat {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.room-swap {
+  animation: room-swap 420ms var(--ease-out-soft) both;
+}
+@keyframes room-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(3px);
+  }
+}
+
+/*
+ * Moving between pages (app/template.tsx): the old page leaves fast and a
+ * little out of focus, the new one settles in just after it. Short, so it
+ * never stands between a click and the page.
+ */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page-out) {
+  animation: page-out 180ms ease-in both;
+}
+::view-transition-new(.page-in) {
+  animation: page-in 420ms var(--ease-out-soft) 120ms both;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+    filter: blur(4px);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal] .room-seat {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

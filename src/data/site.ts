@@ -12,7 +12,7 @@ export const site = {
   short: 'CIT',
   url: 'https://www.columbiaintech.com',
   email: 'team@columbiaintech.com',
-  tagline: "Where Columbia’s sharpest minds in tech converge to define what’s next.",
+  tagline: 'Every class of Columbia in tech, in one room.',
   description:
     'Columbia in Tech is a community of Columbia founders, operators, and investors in technology. Open to undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
   disclaimer:
@@ -34,14 +34,14 @@ export const nav = [
  */
 export const pages = {
   home: {
-    heroAccent: "what’s next.",
+    heroAccent: 'in one room.',
     introLabel: 'Who we are',
     glanceLabel: 'At a glance',
     // Pairs with `stats` by position: 2–4 words each.
-    statLabels: ['On the letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
+    statLabels: ['On the monthly letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
     roomLabel: 'Who’s in the room',
-    roomLine: 'Founders, operators and investors who come back for the classes after them.',
-    roomNote: 'Our council, Hsing Fellowship mentors and past speakers.',
+    roomLine: 'The people who keep coming back for the classes after them.',
+    roomNote: 'Our council, Hsing Fellowship mentors, and past speakers.',
     companiesLabel: 'Where members lead',
     joinLabel: 'Join',
     joinAccent: "you’re in.",
@@ -147,7 +147,7 @@ export const memberCompanies = [
 
 export const membership = {
   intro:
-    'We welcome undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard driving technology and innovation to join our community platforms, regional chapters, and flagship events.',
+    'If you studied at Columbia College, SEAS, General Studies, or Barnard and work in tech, the letter, the chapters, and the events are yours.',
   note: "No application. If you’re eligible, you’re in.",
   eligible: [
     { school: 'Columbia College', code: 'CC' },
@@ -158,7 +158,7 @@ export const membership = {
   includes: [
     { title: 'The monthly letter', body: 'One email a month: community news, upcoming events, and career opportunities.' },
     { title: 'Invitations', body: 'Speaker dinners, reunions, and programs. Members hear first.' },
-    { title: 'Regional chapters', body: 'Anchored in New York and San Francisco, with nodes wherever alumni are building.' },
+    { title: 'Regional chapters', body: 'Anchored in New York and San Francisco, with alumni gathering in cities beyond.' },
     { title: 'Early access', body: 'First look at new initiatives, fellowships, and grants.' },
   ],
 };
@@ -169,7 +169,7 @@ export const fellowship = {
   name: 'Hsing Fellowship',
   long: 'Hsing Fellowship for Young Alumni in Tech',
   summary:
-    'A year-long fellowship for recent graduates in their first three years in technology. A small, carefully curated cohort, mentored by senior alumni across every path in tech.',
+    'A year-long fellowship for recent graduates in their first three years in technology. A small cohort, mentored by senior alumni across every path in tech.',
   structure: [
     'A kickoff Community Day',
     'Four dinners with alumni guests, about one every six weeks',
@@ -257,7 +257,7 @@ export const eventFormats = [
   {
     name: 'Spring & Summer Reunions',
     meta: 'Annual',
-    body: 'Our largest gatherings, late July or early August, with Bay Area summer interns welcome. Over 135 alumni came in 2019.',
+    body: 'Our largest gatherings, late July or early August, with Bay Area summer interns welcome. Over 150 alumni have come to a single one.',
   },
   {
     name: 'Summer Hike',
@@ -328,12 +328,12 @@ export const about = {
   mission: {
     headline: 'Great careers and companies are not built in isolation.',
     body: [
-      'Our university shapes extraordinary thinkers. Columbia in Tech is the connective tissue that amplifies our reach and impact, beyond our four years at Morningside Heights.',
-      "Columbia in Tech is a community of founders, operators, and investors. We champion a culture of entrepreneurship and generosity across our alumni ecosystem. Lions come together to share candid counsel, engineer serendipity, and compound each other’s success.",
+      'Our four years at Morningside Heights end. The people we met there stay, and Columbia in Tech keeps them close, class after class.',
+      "We are founders, operators, and investors who give each other candid advice, warm introductions, and lucky meetings arranged on purpose. What one of us learns, the next class gets for free.",
     ],
   },
   vision:
-    "A world that recognizes Columbia at the forefront of technology, propelled by alumni who build and invest in category-defining companies and lead the industry’s most consequential institutions.",
+    "We want Columbia to be known for its people in technology: alumni who build companies, back them, and lead the institutions that shape the industry.",
   origin:
     'Columbia in Tech started in 2017 as a brunch of a dozen friends comparing notes on careers that rarely come with a ladder. Each of us invited friends, they passed it on, and the brunch became a community run entirely by volunteers.',
   team: [
@@ -355,7 +355,7 @@ export const about = {
   ],
   geography: {
     headline: 'Anchored in New York and San Francisco.',
-    body: 'With local nodes of alumni building across the globe. Join from anywhere.',
+    body: 'With alumni in cities around the world. Join from anywhere.',
   },
 };
 

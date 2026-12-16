@@ -4,9 +4,9 @@ import { firstSentence, listPhrase, splitAccent, withShortLabels } from './home-
 
 describe('splitAccent', () => {
   it('splits the tagline before its accent phrase', () => {
-    expect(splitAccent(site.tagline, 'what’s next.')).toEqual([
-      'Where Columbia’s sharpest minds in tech converge to define',
-      'what’s next.',
+    expect(splitAccent(site.tagline, 'in one room.')).toEqual([
+      'Every class of Columbia in tech,',
+      'in one room.',
     ]);
   });
 

@@ -24,12 +24,20 @@ How things should look: `docs/design.md`. More routes in `docs/README.md`.
 
 ## Open items (need team input)
 
-- **Signup endpoint**: the MailerLite embedded-form URL for `signup.action`.
-  Until then the join form composes an email to the team.
+- **TODO, first: signup endpoint.** Every Join button on the site (hero,
+  dock, Membership) ends at the join form, and with `signup.action` empty the
+  form only opens the visitor's email app with a drafted message. Most people
+  drop off there, on phones especially. The team picks the service (the code
+  expects a MailerLite embedded-form URL) and creates the list; then it is one
+  line in `src/data/site.ts`. (Parked by Bao, 2026-12-16.)
 - **Team photos and LinkedIn links** for `about.team`.
 - **Success stories**: three or four real quotes for `stories`.
 - **Member geography**: real member counts by city before the map shows sizes.
 - **Logo redo**.
 - **Eligibility for graduate alumni**: membership is undergraduate-only (CC,
   SEAS, GS, Barnard) as written; confirm or change.
-- **Partner list**: confirm everyone in `about.partners` agrees to be listed.
+- **Partner list**: confirm everyone in `about.partners` agrees to be listed,
+  and the four marked `home` agree to be named on the home page.
+- **Hsing Fellowship selectivity**: applicants for the 2024–25 cohort, so "12
+  fellows" can read as "12 of N".
+- **Writing**: the alumni Q&As from the monthly letter, to publish on the site.

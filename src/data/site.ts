@@ -102,6 +102,9 @@ export const art = {
 };
 
 /**
+ * TODO(team): set `action`. Until then every Join on the site ends in an email
+ * draft, not a sign-up (README, Open items).
+ *
  * Sign-up. `action` is the endpoint the join form posts to (e.g. the MailerLite
  * embedded-form URL). While it is null the form falls back to composing an
  * email to the team, so the flow still works end to end.

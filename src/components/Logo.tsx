@@ -29,14 +29,15 @@ export function Mark({ className }: { className?: string }) {
 /**
  * Mark and wordmark, set as one line of type: the mark is the wordmark's own
  * size, so it stands exactly as tall as the C of Columbia beside it (it once
- * stood at 1.7rem against 0.975rem text, nearly twice the capitals). It sits
+ * stood at 1.7rem against 0.975rem text, nearly twice the capitals). Header
+ * text is one size: the logo is 14px like the nav links and Join. It sits
  * on the baseline, nudged down by the C's overshoot, as in the footer.
  * "in" takes the accent, as it does in the mark.
  */
 export default function Logo({ showText = true, className }: { showText?: boolean; className?: string }) {
   return (
     <span
-      className={cn('inline-flex items-baseline gap-[0.32em] text-[1.0625rem] leading-none tracking-[-0.025em] text-heading', className)}
+      className={cn('inline-flex items-baseline gap-[0.32em] text-sm leading-none text-heading', className)}
     >
       <Mark className="translate-y-[0.0122em]" />
       {showText && (

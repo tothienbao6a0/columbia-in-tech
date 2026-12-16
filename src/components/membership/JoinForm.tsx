@@ -382,7 +382,7 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
         <Button
           type="submit"
           disabled={sending}
-          className="group order-1 h-12 rounded-full pl-6 pr-5 text-base shadow-[var(--shadow-soft)] transition-[transform,background-color] duration-200 hover:bg-primary/88 active:scale-[0.97]"
+          className="group order-1 h-11 gap-2 rounded-full pl-5.5 pr-4.5 text-base transition-[transform,background-color] duration-200 hover:bg-primary/85 active:scale-[0.97]"
         >
           Join
           <Arrow className="transition-transform duration-300 ease-[var(--ease-out-soft)] group-hover:translate-x-0.5" />

@@ -78,7 +78,9 @@ icon, and once the site went to one weight it looked bolder than the type.
 
 `src/components/Logo.tsx` holds the geometry in font units, cut from
 `AlloVariable` at wght 400; at `h-[0.752em]` the mark is exactly cap height
-plus overshoot, so it can sit in a line of type. The favicon
+plus overshoot, so it can sit in a line of type, and it always does: in the
+header it is the wordmark's own size, as tall as the C of Columbia beside it
+(Bao, Dec 2026, when it stood twice the capitals' height). The favicon
 (`public/favicon.svg`, `favicon.ico`) and `src/app/apple-icon.png` use the
 wght 500 cut on a navy tile, heavier for 16px. The footer spells the name out
 once, full width: "Columbia ∈ Tech", and the bar slides into the C as it
@@ -131,9 +133,13 @@ portraits in the home page's room (see Lists are text).
   space and remove an element.
 - **One typeface: Allo. No exceptions.** ([allo.joshpuckett.me](https://allo.joshpuckett.me), OFL, npm `allo-font`; variable weight, roundness, optical size.) No serif, no mono, no italics, no
   uppercase tracked labels. **One weight and one roundness for every word:**
-  Regular 400 at ROND 55, set once on `body`. Hierarchy comes from size and
-  color only; Medium 500 is for buttons alone (`Button`, `Cta`, the header's
-  Join), so controls read as controls. (The site once mixed 400, 420, 500,
+  Regular 400 at ROND 55, set once on `body`, controls included: a button
+  reads as a button by its fill, not its weight. Hierarchy comes from size and
+  color only. Controls stay light (Bao, Dec 2026: "make ui elements less
+  heavy like nav bar and buttons"): no drop shadows on buttons or the nav, the
+  nav is bare text with a soft fill on the current page, the header's Join is
+  a soft fill, and the one solid navy pill is the page's own ask (`Cta`, the
+  hero's Join, the form's submit). (The site once mixed 400, 420, 500,
   520 and 560 at two roundnesses, and it read as several fonts.) Display with
   `.display` (tight tracking, `--heading` navy-black). An accent phrase is the
   same face in the slate-blue `--accent-ink`: `<Accented text accent />` or

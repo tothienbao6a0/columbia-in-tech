@@ -24,9 +24,9 @@ const nudge = {
 export default function Cta({ href, children, variant = 'solid', arrow = 'right', className }: Props) {
   const external = arrow === 'out';
   const classes = cn(
-    'group inline-flex h-12 w-fit shrink-0 items-center gap-2.5 rounded-full pl-6 pr-5 text-base font-medium tracking-[-0.01em] transition-[background-color,transform,box-shadow] duration-300 ease-[var(--ease-out-soft)] active:scale-[0.97]',
+    'group inline-flex h-11 w-fit shrink-0 items-center gap-2 rounded-full pl-5.5 pr-4.5 text-base transition-[background-color,transform] duration-300 ease-[var(--ease-out-soft)] active:scale-[0.97]',
     variant === 'solid'
-      ? 'bg-primary text-primary-foreground shadow-[var(--shadow-soft)] hover:bg-primary/88'
+      ? 'bg-primary text-primary-foreground hover:bg-primary/85'
       : 'bg-surface text-foreground hover:bg-surface-2',
     className,
   );

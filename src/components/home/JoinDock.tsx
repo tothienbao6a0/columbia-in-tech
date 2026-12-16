@@ -46,7 +46,7 @@ export default function JoinDock({ note, label, href }: { note: string; label: s
         shown ? 'opacity-100' : 'pointer-events-none translate-y-4 opacity-0 blur-[4px] motion-reduce:translate-y-0 motion-reduce:blur-none',
       )}
     >
-      <div className="flex items-center gap-5 rounded-full bg-surface/80 p-1.5 sm:pl-6 shadow-[var(--shadow-float)] backdrop-blur-xl backdrop-saturate-150">
+      <div className="flex items-center gap-5 rounded-full bg-surface/80 p-1.5 sm:pl-6 shadow-[var(--shadow-soft)] backdrop-blur-xl backdrop-saturate-150">
         <p className="label hidden text-heading sm:block">{note}</p>
         <Cta href={href}>{label}</Cta>
       </div>

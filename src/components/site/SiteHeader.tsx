@@ -35,13 +35,13 @@ export default function SiteHeader() {
         </Link>
 
         <nav aria-label="Primary" className="absolute left-1/2 hidden -translate-x-1/2 md:block">
-          <ul className="flex items-center gap-0.5 rounded-full bg-surface/80 p-1 shadow-[var(--shadow-soft)] backdrop-blur-xl backdrop-saturate-150">
+          <ul className="flex items-center gap-1">
             {nav.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
                   aria-current={isActive(item.href) ? 'page' : undefined}
-                  className="inline-flex h-9 items-center rounded-full px-4 text-sm text-muted-foreground transition-[color,background-color,box-shadow] duration-200 hover:text-foreground aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--shadow-soft)]"
+                  className="inline-flex h-9 items-center rounded-full px-3.5 text-sm text-muted-foreground transition-[color,background-color] duration-200 hover:text-heading aria-[current=page]:bg-surface/70 aria-[current=page]:text-heading"
                 >
                   {item.label}
                 </Link>
@@ -53,7 +53,7 @@ export default function SiteHeader() {
         <div className="flex items-center gap-1">
           <Link
             href="/membership#join"
-            className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground shadow-[var(--shadow-soft)] transition-transform duration-150 active:scale-[0.97]"
+            className="inline-flex h-9 items-center rounded-full bg-surface/80 px-4 text-sm text-heading backdrop-blur-xl transition-[background-color,transform] duration-200 hover:bg-surface-2 active:scale-[0.97]"
           >
             Join
           </Link>

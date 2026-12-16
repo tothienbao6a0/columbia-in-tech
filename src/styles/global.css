@@ -556,3 +556,18 @@ html[data-hero-stage='play'] [data-dock] {
     filter: none;
   }
 }
+
+/*
+ * A page title rises in word by word (Doc.tsx `Title`, words from
+ * `Accented`/`Words`): the hero's own intro, said on every page.
+ */
+.title-words .w {
+  display: inline-block;
+  animation: var(--animate-rise);
+  animation-delay: calc(60ms + var(--i, 0) * 55ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-words .w {
+    animation: none;
+  }
+}

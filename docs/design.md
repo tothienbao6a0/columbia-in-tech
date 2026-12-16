@@ -153,7 +153,7 @@ portraits in the home page's room (see Lists are text).
   accent: the hero's palette carried down the page. Columbia blue only in the
   mark's bar (`--columbia-bright`), the row marker and the join check.
 - **Motion is soft.** Each `Row` reveals on scroll (fade + rise + blur-in);
-  `Title` enters with `animate-rise`; links draw their underline in
+  `Title` rises in word by word, the hero's own intro (pass it `Accented` or `Words`); leaving the home hero, its line lifts and blurs away and the planet sinks back, tied to the scroll; links draw their underline in
   (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects
   `prefers-reduced-motion`; content is visible with no JS.
 - No emoji, no stock photos, no gradient-wash backgrounds, no fake data. The

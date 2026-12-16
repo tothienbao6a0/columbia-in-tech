@@ -21,13 +21,13 @@ export function Doc({ children, className }: { children: ReactNode; className?: 
   return <div className={cn('shell flex flex-col gap-24 pb-8 sm:gap-36', className)}>{children}</div>;
 }
 
-/** The page's opening: its name as the label, the headline, one line under it. */
+/** The page's opening: its name as the label, the headline (rising word by word: pass <Accented> or <Words>), one line under it. */
 export function Title({ label, title, lede }: { label: string; title: ReactNode; lede?: ReactNode }) {
   return (
     <header className={cn(GRID, 'row pt-36 sm:pt-48 lg:pt-56')}>
       <p className={cn(LABEL, 'row-label relative animate-rise md:pt-[0.9em]')}>{label}</p>
       <div className={BODY}>
-        <h1 id="page-title" className="display t-1 animate-rise max-w-[14ch] [animation-delay:60ms]">
+        <h1 id="page-title" className="display t-1 title-words max-w-[14ch]">
           {title}
         </h1>
         {lede && <div className="mt-8 animate-rise [animation-delay:140ms] sm:mt-10">{lede}</div>}

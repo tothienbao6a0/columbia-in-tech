@@ -143,3 +143,49 @@
     animation: none;
   }
 }
+
+/*
+ * Leaving the hero: as the page scrolls away, the line lifts, softens and
+ * fades, and the planet sinks back a little, so the page below arrives in
+ * front of it. Scroll-linked (no script); not while you walk the world, and
+ * off under reduced motion or where scroll timelines are missing.
+ */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hero:not([data-stage='dive'], [data-stage='play'], [data-stage='rise']) .title {
+      animation: titleAway linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 70svh;
+    }
+    .hero:not([data-stage='dive'], [data-stage='play'], [data-stage='rise']) .globe {
+      transform-origin: 50% 62%;
+      animation: globeAway linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 100svh;
+    }
+    /* The play mark sits above the planet's canvas; it bows out first. */
+    .hero:not([data-stage='dive'], [data-stage='play'], [data-stage='rise']) .play {
+      animation: playAway linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 35svh;
+    }
+  }
+}
+@keyframes playAway {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes titleAway {
+  to {
+    opacity: 0;
+    transform: translateY(-56px);
+    filter: blur(8px);
+  }
+}
+@keyframes globeAway {
+  to {
+    opacity: 0.25;
+    transform: scale(0.88);
+  }
+}

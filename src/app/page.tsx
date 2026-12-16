@@ -2,10 +2,13 @@ import type { Metadata } from 'next';
 import Accented from '@/components/Accented';
 import Cta from '@/components/Cta';
 import { Doc, Lit, Row, Say } from '@/components/Doc';
+import JoinDock from '@/components/home/JoinDock';
+import Room from '@/components/home/Room';
 import StatTicker from '@/components/home/StatTicker';
 import TypeHero from '@/components/home/TypeHero';
-import { memberCompanies, membership, pages, site, stats } from '@/data/site';
+import { council, fellowship, memberCompanies, membership, pages, pastSpeakers, portraits, site, stats } from '@/data/site';
 import { firstSentence, withShortLabels } from '@/lib/home-copy';
+import { room } from '@/lib/people';
 
 const title = `${site.name} — ${site.tagline}`;
 
@@ -17,15 +20,20 @@ export const metadata: Metadata = {
 
 const copy = pages.home;
 const [who, open] = firstSentence(site.description);
+const faces = room([council.members, fellowship.mentors, pastSpeakers], portraits);
+const joinHref = '/membership#join';
+const joinLabel = `Join ${site.name}`;
 
 /**
- * Below the hero the home page is a short document: who we are, four numbers,
- * where members lead, and the one button. Every other door is in the header.
+ * Below the hero the home page is a short document that makes one case and
+ * asks one thing: who we are, who is in the room, four numbers, where members
+ * lead, then Join. The ask never leaves the screen: the dock carries it from
+ * the hero's button down to the closing row.
  */
 export default function HomePage() {
   return (
     <>
-      <TypeHero sentence={site.tagline} accent={copy.heroAccent} joinHref="/membership#join" joinLabel={`Join ${site.name}`} />
+      <TypeHero sentence={site.tagline} accent={copy.heroAccent} joinHref={joinHref} joinLabel={joinLabel} />
       <Doc className="pt-28 sm:pt-40">
         <Row label={copy.introLabel}>
           <Say>
@@ -37,6 +45,13 @@ export default function HomePage() {
             )}
           </Say>
         </Row>
+
+        {faces.length > 0 && (
+          <Row label={copy.roomLabel}>
+            <Say className="mb-12">{copy.roomLine}</Say>
+            <Room faces={faces} note={copy.roomNote} />
+          </Row>
+        )}
 
         {stats.length > 0 && (
           <Row label={copy.glanceLabel}>
@@ -50,15 +65,16 @@ export default function HomePage() {
           </Row>
         )}
 
-        <Row label={copy.joinLabel}>
+        <Row label={copy.joinLabel} id="join">
           <Say>
             <Accented text={membership.note} accent={copy.joinAccent} />
           </Say>
-          <Cta href="/membership#join" className="mt-12">
-            Join {site.name}
+          <Cta href={joinHref} className="mt-12">
+            {joinLabel}
           </Cta>
         </Row>
       </Doc>
+      <JoinDock note={membership.note} label={joinLabel} href={joinHref} />
     </>
   );
 }

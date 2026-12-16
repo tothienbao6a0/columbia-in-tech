@@ -39,6 +39,9 @@ export const pages = {
     glanceLabel: 'At a glance',
     // Pairs with `stats` by position: 2–4 words each.
     statLabels: ['On the letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
+    roomLabel: 'Who’s in the room',
+    roomLine: 'Founders, operators and investors who come back for the classes after them.',
+    roomNote: 'Our council, Hsing Fellowship mentors and past speakers.',
     companiesLabel: 'Where members lead',
     joinLabel: 'Join',
     joinAccent: "you’re in.",
@@ -278,6 +281,42 @@ export const pastSpeakers: Person[] = [
   { name: 'Sam Aarons', role: 'Co-Founder & CTO', org: 'Modern Treasury', cls: "SEAS ’13" },
   { name: 'Shruti Van Dyke Gandhi', role: 'General Partner', org: 'Array Ventures', cls: 'SEAS' },
 ];
+
+/**
+ * Portraits for the home page's room, by name, from each person's LinkedIn
+ * photo (public/people/, 320px). Anyone not listed is left out of the room.
+ */
+export const portraits: Record<string, string> = {
+  'Dmitry Shevelenko': '/people/dmitry-shevelenko.jpg',
+  'Satyen Sangani': '/people/satyen-sangani.jpg',
+  'Mohit Daswani': '/people/mohit-daswani.jpg',
+  'Sejal Patel Daswani': '/people/sejal-patel-daswani.jpg',
+  'Aditya Naganath': '/people/aditya-naganath.jpg',
+  'Isaac Silverman': '/people/isaac-silverman.jpg',
+  'Ben Shen': '/people/ben-shen.jpg',
+  'Nirav Chheda': '/people/nirav-chheda.jpg',
+  'Grace Kim': '/people/grace-kim.jpg',
+  'Mike Donohue': '/people/mike-donohue.jpg',
+  'Eva Sasson': '/people/eva-sasson.jpg',
+  'Angela McNeal': '/people/angela-mcneal.jpg',
+  'Brian Wu': '/people/brian-wu.jpg',
+  'Dan Schlosser': '/people/dan-schlosser.jpg',
+  'Harry Lee': '/people/harry-lee.jpg',
+  'Hyonjee Joo': '/people/hyonjee-joo.jpg',
+  'Ian Zapolsky': '/people/ian-zapolsky.jpg',
+  'Jillian Ross': '/people/jillian-ross.jpg',
+  'Justin Zhao': '/people/justin-zhao.jpg',
+  'Keren Baruch': '/people/keren-baruch.jpg',
+  'Michael Retchin': '/people/michael-retchin.jpg',
+  'Yoon-Ji Nam': '/people/yoon-ji-nam.jpg',
+  'Wayne Ting': '/people/wayne-ting.jpg',
+  'Sean Duffy': '/people/sean-duffy.jpg',
+  'Jean-Denis Greze': '/people/jean-denis-greze.jpg',
+  'Shensi Ding': '/people/shensi-ding.jpg',
+  'Gil Feig': '/people/gil-feig.jpg',
+  'Sam Aarons': '/people/sam-aarons.jpg',
+  'Shruti Van Dyke Gandhi': '/people/shruti-van-dyke-gandhi.jpg',
+};
 
 /** Dated past events. Empty until collected; the archive falls back to speakers. */
 export const pastEvents: { name: string; date: string; city: string; note?: string }[] = [];

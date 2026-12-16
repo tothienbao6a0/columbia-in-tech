@@ -10,3 +10,26 @@ export function personLine(p: Pick<Person, 'role' | 'org'>): string {
 export function unbroken(text: string): string {
   return text.replace(/\s+/g, '\u00a0');
 }
+
+/** A person with a portrait to show. */
+export type Face = Person & { photo: string };
+
+/**
+ * The faces for the home page's room: every group's people who have a
+ * portrait, each name once, dealt round-robin so the groups mix instead of
+ * arriving as blocks (council, then mentors, then speakers).
+ */
+export function room(groups: Person[][], portraits: Record<string, string>): Face[] {
+  const queues = groups.map((g) => g.filter((p) => portraits[p.name]));
+  const seen = new Set<string>();
+  const faces: Face[] = [];
+  for (let i = 0; queues.some((q) => i < q.length); i++) {
+    for (const q of queues) {
+      const p = q[i];
+      if (!p || seen.has(p.name)) continue;
+      seen.add(p.name);
+      faces.push({ ...p, photo: portraits[p.name] });
+    }
+  }
+  return faces;
+}

@@ -37,7 +37,17 @@ per page.
   have aura … should just be a paragraph or sth clean". The About page is the
   model: a headline and three paragraphs, then who runs it, partners, where.
 - **Lists are text.** People, partners, companies and areas are written out,
-  in a list or a sentence (`listPhrase`), never as tiles or avatars.
+  in a list or a sentence (`listPhrase`), never as tiles or avatars. The one
+  exception is the home page's "Who’s in the room" (`home/Room.tsx`): real
+  faces are the case for the community's caliber (Bao, Dec 2026, after
+  cosign.co). They sit small, round and in warm grey, the ink of the hero's
+  world, and come to colour only when reached; the line under them names the
+  person in copy. Portraits are each person's LinkedIn photo, 320px, in
+  `public/people/`, mapped by name in `portraits` (`site.ts`); a test fails if
+  a file is missing.
+- **The ask stays in reach.** On the home page `home/JoinDock.tsx` carries
+  the Join button from the hero down to the closing Join row, a frosted pill
+  at the foot of the screen with the one promise beside it.
 - **Five text styles, no more.** Bao, Dec 2026: "too much variation in text
   styling within page content". Every word on a page is one of:
   1. **Title** — `.display .t-1`, the page headline only.
@@ -78,7 +88,8 @@ arrives.
 
 The pictures on the site are views of the home hero's own world, rendered by
 its own renderer (`src/components/walk`, a held camera pose) into
-`public/art/*.webp`: same ink, light and little planet. No other imagery.
+`public/art/*.webp`: same ink, light and little planet. No other imagery, except the
+portraits in the home page's room (see Lists are text).
 
 - Each page opens on one, full bleed, right under its title: Membership on
   the College Walk gates (the way in), Initiatives on Grant’s Tomb and
@@ -137,7 +148,7 @@ its own renderer (`src/components/walk`, a held camera pose) into
   (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects
   `prefers-reduced-motion`; content is visible with no JS.
 - No emoji, no stock photos, no gradient-wash backgrounds, no fake data. The
-  only pictures are plates from the hero's world.
+  only pictures are plates from the hero's world and the room's portraits.
 - Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text, ≥44px targets,
   works at 375px with no horizontal scroll.
 

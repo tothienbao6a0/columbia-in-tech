@@ -12,7 +12,7 @@ import { maxClassYear } from '@/lib/signup';
 export const metadata: Metadata = {
   title: 'Membership',
   description:
-    'Who is eligible for Columbia in Tech and what membership includes. No application: if you are eligible, you are in.',
+    'Who is eligible for Columbia in Tech and what membership includes.',
 };
 
 const copy = pages.membership;
@@ -23,7 +23,6 @@ export default function MembershipPage() {
       <Title
         label={copy.label}
         title={<Accented text={copy.title} accent={copy.accent} />}
-        lede={<Note>{membership.note}</Note>}
       />
 
       <Plate src={lowSteps} alt={art.lowSteps} lead className="-mt-10 sm:-mt-24" />

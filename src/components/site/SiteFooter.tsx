@@ -50,10 +50,7 @@ export default function SiteFooter() {
       <div className="label mt-8 flex flex-col gap-2 sm:mt-10 sm:flex-row sm:justify-between sm:gap-10">
         <p className="max-w-[34rem]">{site.disclaimer}</p>
         <p className="shrink-0">
-          © {new Date().getFullYear()} · Est. {site.founded} ·{' '}
-          <a href="/llms.txt" className="link-line hover:text-heading">
-            llms.txt
-          </a>
+          © {new Date().getFullYear()} · Est. {site.founded}
         </p>
       </div>
     </footer>

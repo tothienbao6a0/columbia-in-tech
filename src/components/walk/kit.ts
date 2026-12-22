@@ -1,5 +1,5 @@
 /**
- * The prop contract for "Morning on Morningside", the eye-level hero world.
+ * The prop contract for the eye-level hero world.
  * A prop is plain data: a list of Parts in its own local frame, in METRES.
  * The engine bends every prop onto the tiny planet and draws all parts of a
  * shape in one instanced draw, cel-shaded with clean ink outlines (the look
@@ -19,15 +19,15 @@
  */
 
 export const TONES = [
-  'limestone', // warm pale stone: Butler, Low Library walls, steps, balustrades
-  'granite', // cooler grey stone: Low Library dome, plinths, kerbs
+  'limestone', // warm pale stone: towers, trim, steps
+  'granite', // cooler grey stone: plinths, kerbs
   'brick', // Columbia's red-brown brick (McKim, Mead & White), brownstones
   'brownstone', // darker warm brown for stoops and townhouse fronts
   'copper', // weathered green copper: cupolas, roof trim, statues' patina
   'bronze', // dark warm bronze: Alma Mater, plaques
   'iron', // near-black green: lamp posts, railings, fences, bike racks
   'slate', // blue-grey roofs
-  'paving', // pale warm paving: College Walk, plazas, sidewalks
+  'paving', // pale warm paving: plazas, sidewalks
   'asphalt', // road surface, darker cool grey
   'leaf', // tree canopy, lit
   'leafDeep', // tree canopy, deeper clumps; hedges
@@ -50,7 +50,15 @@ export type Shape =
   | 'dome' // half sphere, diameter 1, flat side at y = 0, height 0.5
   | 'pyramid' // square pyramid, base 1×1 at y = 0, apex at y = 1
   | 'wedge' // a ramp / lean-to: base 1 (x) × 1 (z) at y = 0, low edge along x at z = −0.5, high edge (y = 1) along x at z = +0.5. Two back to back make a gable: use gable().
-  | 'torus'; // ring in the x–z plane, outer diameter 1, tube 0.2 (scaled), centred at y = 0
+  | 'torus' // ring in the x–z plane, outer diameter 1, tube 0.2 (scaled), centred at y = 0
+  | VehicleShape;
+
+/**
+ * A vehicle's body, wheel or load (vehicles.ts), drawn from its own mesh and colours; the part's tone is its paint.
+ * Its size is the space it fills, for spacing and climbing; it is drawn at one scale, its size's y, never stretched.
+ */
+export type VehicleShape = `car:${string}`;
+export const isVehicle = (shape: Shape): shape is VehicleShape => shape.startsWith('car:');
 
 export type Part = {
   shape: Shape;

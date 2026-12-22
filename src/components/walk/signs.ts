@@ -1,11 +1,11 @@
 /**
- * Signs for "Morning on Morningside": the hand-made lettering and pictures
+ * Signs for the two cities: the hand-made lettering and pictures
  * that make the street tell its story (after Abeto's "Messenger"). One
  * 1024² canvas atlas, painted at runtime in Canvas 2D with wobbly ink
  * lines, and one merged mesh of quads pasted on the world's own boards:
- * Columbia banners on the lamp posts, the 116 St–Columbia University plate
- * on the subway stairs, street blades at the crossings, fake-script shop
- * signs, ghost signs on blank walls, flyers, Wien Hall's number, a cab's livery.
+ * Columbia in Tech banners on the lamp posts, the 23 St plate on the subway
+ * stairs, street blades at the crossings, fake-script shop signs, ghost
+ * signs on blank walls, flyers.
  * One draw call, toon-lit with the parts' ramp, near-faded like them.
  *
  * Where a sign goes is data: props that own their boards carry SignSpots
@@ -42,7 +42,7 @@ import {
   type SignedProp,
   type Street,
 } from './signs-atlas';
-import { K, LOOP, R, type Placement, type Vec3 } from './world';
+import { K, LOOP, R, cityAt, type Placement, type Vec3 } from './world';
 
 type Three = typeof THREE_NS;
 
@@ -51,17 +51,20 @@ export type SignFrame = { origin: Vec3; x: Vec3; y: Vec3; z: Vec3; bent?: boolea
 
 /* ── Which street is which ───────────────────────────────────────── */
 
-/** The avenues crossing 116th, by raw plan s (layout.ts RAW units) of their crosswalks. */
+/** The streets crossing the loop, by raw plan s (layout.ts RAW units) of their crosswalks. */
 export const CROSSINGS: readonly { s: number; street: Street }[] = [
-  { s: 85, street: 'Broadway' },
-  { s: 136, street: 'Claremont Av' },
-  { s: 187, street: 'Riverside Dr' },
-  { s: 386, street: 'Morningside Dr' },
-  { s: 439, street: 'Amsterdam Av' },
+  { s: 85, street: 'W 23 St' },
+  { s: 136, street: 'E 14 St' },
+  { s: 187, street: 'Fulton St' },
+  { s: 386, street: 'Kearny St' },
+  { s: 439, street: 'Montgomery St' },
 ];
 
-/** The avenue whose crossing is nearest a (stretched, real) s along the loop. */
-export function avenueAt(s: number): Street {
+/** The street the loop itself is at s: Broadway in New York, California Street in San Francisco. */
+export const roadAt = (s: number): Street => (cityAt(s) === 'san-francisco' ? 'California St' : 'Broadway');
+
+/** The street whose crossing is nearest a (stretched, real) s along the loop. */
+export function crossingAt(s: number): Street {
   const raw = s / K, loop = LOOP / K;
   let best = CROSSINGS[0]!, d = Infinity;
   for (const c of CROSSINGS) {
@@ -81,9 +84,9 @@ const BLADE_OFF = 0.008;
 /**
  * Street-name blades: the green leafDeep plates on a street sign or under a
  * traffic light's arm, a picture on each face. A blade parallel to the road
- * (thin in z) names 116th; one across it names the avenue at the crossing.
+ * (thin in z) names the road; one across it names the street at the crossing.
  */
-export function bladeSpots(prop: Prop, avenue: Street, mastArm = false): SignSpot[] {
+export function bladeSpots(prop: Prop, road: Street, crossing: Street, mastArm = false): SignSpot[] {
   const out: SignSpot[] = [];
   for (const p of prop.parts) {
     if (p.shape !== 'box' || p.tone !== 'leafDeep' || !unrotated(p)) continue;
@@ -91,7 +94,7 @@ export function bladeSpots(prop: Prop, avenue: Street, mastArm = false): SignSpo
     if (sy < 0.15 || sy > 0.5) continue;
     const thinZ = sz <= 0.04 && sx >= 0.8, thinX = sx <= 0.04 && sz >= 0.8;
     if (!thinZ && !thinX) continue;
-    const name: Street = mastArm || thinZ ? 'W 116 St' : avenue;
+    const name: Street = mastArm || thinZ ? road : crossing;
     const y = p.at[1] + sy / 2;
     if (thinZ) {
       for (const s of [1, -1]) out.push({ cell: bladeCell(name), at: [p.at[0], y, p.at[2] + s * (sz / 2 + BLADE_OFF)], size: [sx - 0.02, sy - 0.02], facing: s > 0 ? '+z' : '-z' });
@@ -128,9 +131,9 @@ export function spotsFor(pl: Placement, prop: Prop): SignSpot[] {
   const own = (prop as SignedProp).signs ?? [];
   switch (pl.prop) {
     case 'streetSign':
-      return [...own, ...bladeSpots(prop, avenueAt(pl.s))];
+      return [...own, ...bladeSpots(prop, roadAt(pl.s), crossingAt(pl.s))];
     case 'trafficLight':
-      return [...own, ...bladeSpots(prop, avenueAt(pl.s), true)];
+      return [...own, ...bladeSpots(prop, roadAt(pl.s), crossingAt(pl.s), true)];
     case 'sidewalkShed':
       return [...own, ...shedFlyerSpots(prop, pl.seed ?? 1)];
     default:
@@ -204,7 +207,7 @@ export function quadFor(frame: SignFrame, spot: SignSpot): SignQuad {
   return { cell: spot.cell, corners: [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], normal };
 }
 
-/** Every sign in the world, as quads (on bent strips too: College Walk's banners). */
+/** Every sign in the world, as quads (on bent strips too: the walk's banners). */
 export function signQuads(placed: readonly { pl: Placement; prop: Prop; frame: SignFrame }[] = placedProps()): SignQuad[] {
   const out: SignQuad[] = [];
   for (const { pl, prop, frame } of placed) {
@@ -246,7 +249,6 @@ export const SIGN_PALETTE = {
   red: '#c9604f',
   blade: '#3e6a58',
   gold: '#dcb458',
-  cab: '#e0b143',
   brown: '#7a5a44',
   ghostPaint: '#e4d8c0',
   ghostRed: '#b07563',
@@ -309,35 +311,19 @@ function strokes(ctx: Ctx, lines: readonly (readonly Pt[])[], width: number, col
   for (const l of lines) hand(ctx, l, width, color, rnd, 0.5);
 }
 
-/** The Columbia crown: a band, three points with balls, filled cream and drawn in ink. */
-function crown(ctx: Ctx, cx: number, cy: number, w: number, h: number, p: Palette, rnd: () => number) {
-  const x0 = cx - w / 2, x1 = cx + w / 2, yb = cy + h / 2, yBand = cy + h * 0.18, yt = cy - h / 2;
-  const outline: Pt[] = [
-    [x0, yb], [x1, yb], [x1, yBand], [x1 + w * 0.04, yt + h * 0.2], [cx + w * 0.22, yBand - h * 0.12],
-    [cx, yt + h * 0.02], [cx - w * 0.22, yBand - h * 0.12], [x0 - w * 0.04, yt + h * 0.2], [x0, yBand], [x0, yb],
-  ];
-  path(ctx, wobble(outline, 0.8, rnd, 4));
-  ctx.fillStyle = p.cream;
-  ctx.fill();
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = p.ink;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  hand(ctx, [[x0, yBand], [x1, yBand]], 2, p.ink, rnd, 0.5);
-  for (const [bx, by] of [[x0 - w * 0.04, yt + h * 0.2], [cx, yt + h * 0.02], [x1 + w * 0.04, yt + h * 0.2]] as const) {
-    ctx.beginPath();
-    ctx.arc(bx, by - 4, 5, 0, Math.PI * 2);
-    ctx.fillStyle = p.cream;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.stroke();
+/** The community's mark, ∈: an open bowl and its bar, in cream with an ink edge. */
+function mark(ctx: Ctx, cx: number, cy: number, radius: number, p: Palette) {
+  const bowl: Pt[] = [[cx + radius * 0.85, cy - radius]];
+  for (let k = 0; k <= 16; k++) {
+    const a = -Math.PI / 2 - (Math.PI * k) / 16;
+    bowl.push([cx + Math.cos(a) * radius, cy + Math.sin(a) * radius]);
   }
-  // Jewels on the band.
-  for (const f of [-0.28, 0, 0.28]) {
-    ctx.beginPath();
-    ctx.arc(cx + f * w, (yBand + yb) / 2, 3, 0, Math.PI * 2);
-    ctx.fillStyle = p.columbiaDeep;
-    ctx.fill();
+  bowl.push([cx + radius * 0.85, cy + radius]);
+  const bar: Pt[] = [[cx - radius, cy], [cx + radius * 0.7, cy]];
+  for (const [w, c] of [[17, p.ink], [12, p.cream]] as const) {
+    const same = rand(77); // both passes wobble alike, so the ink edge stays even
+    hand(ctx, bowl, w, c, same, 0.8);
+    hand(ctx, bar, w, c, same, 0.8);
   }
 }
 
@@ -346,26 +332,24 @@ function paintBanner(ctx: Ctx, r: Rect, p: Palette, rnd: () => number) {
   ctx.fillStyle = p.cream;
   ctx.fillRect(r.x, r.y + r.h * 0.84, r.w, r.h * 0.05);
   ctx.fillRect(r.x, r.y + r.h * 0.06, r.w, r.h * 0.025);
-  crown(ctx, r.x + r.w / 2, r.y + r.h * 0.4, r.w * 0.58, r.h * 0.2, p, rnd);
-  // A thin rule under the crown, where a banner would carry a name; left bare.
-  hand(ctx, [[r.x + r.w * 0.25, r.y + r.h * 0.6], [r.x + r.w * 0.75, r.y + r.h * 0.6]], 2.4, p.cream, rnd, 0.6);
+  mark(ctx, r.x + r.w / 2, r.y + r.h * 0.46, r.w * 0.3, p);
   frame(ctx, r, rnd, 3, 2.5, 3);
 }
 
 function paintSubway(ctx: Ctx, r: Rect, p: Palette, rnd: () => number) {
   bleed(ctx, r, p.cream);
-  const cy = r.y + r.h / 2, R = r.h * 0.32, bx = r.x + r.h * 0.5;
+  // The R and W stop at 23 St, on the Broadway line's yellow.
+  const cy = r.y + r.h / 2, R = r.h * 0.3, bx = r.x + r.h * 0.5;
   ctx.beginPath();
   ctx.arc(bx, cy, R, 0, Math.PI * 2);
-  ctx.fillStyle = p.red;
+  ctx.fillStyle = p.gold;
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = p.ink;
   ctx.stroke();
-  letters(ctx, '1', bx, cy + R * 0.42, R * 1.25, R * 1.2, p.cream, rnd);
+  letters(ctx, 'R', bx, cy + R * 0.42, R * 1.25, R * 1.2, p.ink, rnd);
   const tx = r.x + r.h, tw = r.w - r.h - r.h * 0.25;
-  letters(ctx, '116 St', tx + tw / 2, r.y + r.h * 0.56, r.h * 0.42, tw, p.ink, rnd);
-  letters(ctx, 'Columbia University', tx + tw / 2, r.y + r.h * 0.84, r.h * 0.2, tw, p.ink, rnd, 600);
+  letters(ctx, '23 St', tx + tw / 2, r.y + r.h * 0.68, r.h * 0.52, tw, p.ink, rnd);
   frame(ctx, r, rnd, 3, 3, 6);
 }
 
@@ -457,26 +441,6 @@ function paintFlyer(ctx: Ctx, r: Rect, k: number, p: Palette, rnd: () => number)
   frame(ctx, r, rnd, 1.6, 1.2, 1);
 }
 
-/** An enamel house-number plate: only for a number that is real (see signs-atlas.ts). */
-function paintNumber(ctx: Ctx, r: Rect, number: string, p: Palette, rnd: () => number) {
-  bleed(ctx, r, p.cream);
-  letters(ctx, number, r.x + r.w / 2, r.y + r.h * 0.78, r.h * 0.72, r.w - 24, p.ink, rnd);
-  frame(ctx, r, rnd, 2.4, 2, 5);
-}
-
-/** The cab's livery: yellow, with a checker band along the side. */
-function paintCab(ctx: Ctx, r: Rect, side: boolean, p: Palette, rnd: () => number) {
-  bleed(ctx, r, p.cab);
-  if (!side) return;
-  const sq = r.h * 0.16, y0 = r.y + r.h * 0.5 - sq;
-  for (let i = 0; i * sq < r.w; i++)
-    for (let j = 0; j < 2; j++) {
-      ctx.fillStyle = (i + j) % 2 ? p.ink : p.cream;
-      ctx.fillRect(r.x + i * sq, y0 + j * sq, sq, sq);
-    }
-  hand(ctx, [[r.x, r.y + 2], [r.x + r.w, r.y + 2]], 2, p.ink, rnd, 0.3);
-}
-
 /** Paint every cell of the atlas onto a size × size 2D context. */
 export function paintAtlas(ctx: Ctx, rects: Readonly<Record<string, Rect>>, p: Palette = SIGN_PALETTE) {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -502,12 +466,6 @@ export function paintAtlas(ctx: Ctx, rects: Readonly<Record<string, Rect>>, p: P
         break;
       case 'flyer':
         paintFlyer(ctx, r, Number(arg), p, rnd);
-        break;
-      case 'number':
-        paintNumber(ctx, r, arg, p, rnd);
-        break;
-      case 'cab':
-        paintCab(ctx, r, arg === 'side', p, rnd);
         break;
     }
   }
@@ -560,7 +518,7 @@ export function createSigns(THREE: Three, ramp: THREE_NS.Texture, opts: SignsOpt
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = withNearFade(shader.fragmentShader);
   };
-  material.customProgramCacheKey = () => 'morningside-signs';
+  material.customProgramCacheKey = () => 'walk-signs';
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'signs';

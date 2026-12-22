@@ -9,7 +9,7 @@ import {
   POLE,
   POLE_RADIUS,
   allBlocks,
-  blockLots,
+  atMouth,
   blockRow,
   capCell,
   capStoreys,
@@ -19,7 +19,10 @@ import {
   fabricBlocked,
   fabricInfo,
   fabricParts,
+  fabricSolidAt,
   isGreen,
+  lotDetail,
+  lotParts,
   lotWidths,
   planFabric,
   rectOutline,
@@ -32,12 +35,20 @@ import {
 } from './fabric';
 import { INK_LAYER } from './ink';
 import { buildWorld } from './layout';
-import { mulberry32, TONES, type Tone } from './kit';
-import { framePoint, type PropFrame } from './render';
-import { LOOP, R, onLoop, toStreet, type Vec3 } from './world';
+import { isVehicle, mulberry32, TONES, type Part, type Tone } from './kit';
+import { framePoint, partMatrix, type PropFrame } from './render';
+import { LOOP, R, SIDE_STREETS, cityAt, onLoop, toStreet, type Vec3 } from './world';
 
 const plan = planFabric({ small: false });
 const smallPlan = planFabric({ small: true });
+
+const m4 = new THREE.Matrix4();
+const LOCAL: PropFrame = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+/** The eight corners of a part's box in its prop's frame, turned as it is. */
+const corners = (part: Part): THREE.Vector3Tuple[] => {
+  partMatrix(THREE, LOCAL, part, m4);
+  return [-0.5, 0.5].flatMap((x) => [0, 1].flatMap((y) => [-0.5, 0.5].map((z) => new THREE.Vector3(x, y, z).applyMatrix4(m4).toArray())));
+};
 
 /** A ground point of a frame, as (s, signed offset). */
 const at = (f: PropFrame, x: number, z: number) => toStreet(framePoint(f, [x, 0, z]));
@@ -207,19 +218,17 @@ describe('lots', () => {
       const st = toStreet(framePoint(frame, part.at));
       reach = Math.max(reach, Math.abs(st.offset) + (Math.max(part.size[0], part.size[2]) / 2) * k);
     }
-    expect(reach + 6).toBeLessThanOrEqual(CAP.from);
-    // Every fabric part's footprint corners stand beyond the cap's edge.
+    expect(reach).toBeLessThanOrEqual(ringStreet(0).o0); // the side streets' last trees may lean over the avenue's sidewalk
+    // Every lot's parts, stoops and awnings included, stay on their own side of the perimeter avenue's kerb.
     let nearest = Infinity;
-    for (const { frame, part } of fabricParts({ small: false })) {
-      const [x, , z] = part.at, hx = part.size[0] / 2, hz = part.size[2] / 2;
-      for (const [ux, uz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) nearest = Math.min(nearest, Math.abs(at(frame, x + ux * hx, z + uz * hz).offset));
-    }
+    for (const l of plan.lots) for (const c of lotParts(l, false).flatMap(corners)) nearest = Math.min(nearest, Math.abs(at(l.frame, c[0], c[2]).offset));
     expect(nearest).toBeGreaterThan(CAP.from + CAP.sidewalk + CAP.street);
   });
 
   it('keeps the parks’ and churchyards’ trees off the buildings, and the churches inside their blocks', () => {
-    const trunks = plan.solids.filter((s) => s.hx === 0.35);
-    const big = plan.solids.filter((s) => s.hx !== 0.35);
+    const parks = plan.solids.filter((s) => s.key !== 'perimeter');
+    const trunks = parks.filter((s) => s.hx === 0.35);
+    const big = parks.filter((s) => s.hx !== 0.35);
     expect(trunks.length).toBe(plan.trees);
     for (const t of trunks) {
       for (const b of big) {
@@ -242,19 +251,91 @@ describe('lots', () => {
   });
 });
 
+describe('buildings', () => {
+  const dressed = plan.lots.map((lot) => ({ lot, parts: lotParts(lot, false) }));
+
+  it('leaves no plain box: every one has windows front and back, a base, floors and something on its roof', () => {
+    for (const { lot, parts } of dressed) {
+      const h = lot.storeys * CAP.storey, name = `${lot.side}:${lot.row}:${lot.col} ${cityAt(lot.s)} ${lot.kind}`;
+      expect(parts.length, name).toBeGreaterThanOrEqual(lotDetail(lot, false) === 'street' ? 24 : 9);
+      const reach = (z: 1 | -1) => parts.some((p) => p.tone === 'glass' && corners(p).some((c) => c[2] * z > lot.d / 2 - 0.01));
+      expect(reach(1) && reach(-1), `${name}: windows`).toBe(true);
+      expect(parts.some((p) => Math.max(...corners(p).map((c) => c[1])) > h + 0.6), `${name}: roof`).toBe(true);
+    }
+  });
+
+  it('puts its doors, stoops and awnings on the street side, and never over the kerb', () => {
+    for (const { lot, parts } of dressed) {
+      if (lotDetail(lot, false) !== 'street') continue;
+      const out = (z: number) => Math.max(...parts.filter((p) => p.at[1] < 3).flatMap(corners).map((c) => c[2] * z)) - lot.d / 2;
+      expect(out(lot.front)).toBeGreaterThan(0.5);
+      expect(out(lot.front)).toBeLessThan(CAP.sidewalk);
+      expect(out(-lot.front)).toBeLessThan(0.5);
+    }
+  });
+
+  it('keeps off its neighbours: a party wall carries nothing past the gap between two lots', () => {
+    for (const { lot, parts } of dressed) {
+      // Up to where the neighbour stops hiding it; windows higher up look out over the roof.
+      for (const side of [-1, 1]) {
+        if (side === lot.corner) continue;
+        const low = Math.min(...lot.cover![side < 0 ? 0 : 1]);
+        for (const p of parts) if (p.at[1] < low - 1) for (const c of corners(p)) expect(c[0] * side).toBeLessThan(lot.w / 2 + CAP.gap / 2 + 1e-6);
+      }
+    }
+  });
+
+  it('builds two cities: gables, bays and paint in one, tanks and brick in the other', () => {
+    const share = (city: string, test: (parts: Part[]) => boolean) => {
+      const of = dressed.filter((d) => cityAt(d.lot.s) === city);
+      return of.filter((d) => test(d.parts)).length / of.length;
+    };
+    const tank = (parts: Part[]) => parts.some((p) => p.shape === 'cylinder' && p.tone === 'bark');
+    const gabled = (parts: Part[]) => parts.filter((p) => p.shape === 'wedge' && p.tone !== 'glass').length >= 4;
+    const masonry = (parts: Part[]) => parts[0]!.tone === 'brick' || parts[0]!.tone === 'brownstone';
+    expect(share('new-york', tank)).toBeGreaterThan(0.12);
+    expect(share('new-york', masonry)).toBeGreaterThan(0.5);
+    expect(share('new-york', gabled)).toBe(0);
+    expect(share('san-francisco', gabled)).toBeGreaterThan(0.3);
+    expect(share('san-francisco', tank)).toBe(0);
+    expect(share('san-francisco', masonry)).toBe(0);
+  });
+});
+
+describe('the perimeter avenue', () => {
+  const dress = plan.solids.filter((s) => s.key === 'perimeter');
+
+  it('has trees, lamps and cars down both sides, none in the mouth of a street', () => {
+    expect(dress.length).toBeGreaterThan(80);
+    for (const s of dress) {
+      const st = toStreet(s.frame.origin), a = Math.abs(st.offset), side = st.offset > 0 ? 1 : -1;
+      expect(a).toBeGreaterThan(CAP.from);
+      expect(a).toBeLessThan(blockRow(0).o0 + CAP.sidewalk);
+      expect(atMouth(side, st.s, a < ringStreet(0).o0 + 3.5, 1)).toBe(false);
+    }
+  });
+
+  it('leaves the middle of the avenue and every side street’s way onto it open', () => {
+    const mid = (ringStreet(0).o0 + ringStreet(0).o1) / 2;
+    for (let s = 0; s < LOOP; s += 0.5) for (const side of [1, -1]) for (const o of [-1.3, 0, 1.3]) expect(fabricSolidAt(onLoop(s, side * (mid + o)).dir)).toBe(false);
+    for (const x of SIDE_STREETS) for (let a = CAP.from; a < mid; a += 0.25) for (const ds of [-4, 0, 4]) expect(fabricSolidAt(onLoop(x.s + ds, x.side * a).dir)).toBe(false);
+  });
+});
+
 describe('heights', () => {
-  it('rises from 4 storeys by the street to 9 toward the pole', () => {
+  it('rises from 4 storeys by the street to 13 toward the pole in New York, 6 in San Francisco', () => {
     expect(capStoreys(CAP.from)).toBe(4);
-    expect(capStoreys(POLE)).toBe(9);
-    for (let a = CAP.from; a < POLE; a += 1) expect(capStoreys(a + 1)).toBeGreaterThanOrEqual(capStoreys(a));
+    expect(capStoreys(POLE)).toBe(13);
+    expect(capStoreys(POLE, 'san-francisco')).toBe(6);
+    for (const city of ['new-york', 'san-francisco'] as const) for (let a = CAP.from; a < POLE; a += 1) expect(capStoreys(a + 1, city)).toBeGreaterThanOrEqual(capStoreys(a, city));
     for (const l of plan.lots) {
       expect(l.storeys).toBeGreaterThanOrEqual(2);
-      expect(l.storeys).toBeLessThanOrEqual(capStoreys(Math.abs(l.offset)));
+      expect(l.storeys).toBeLessThanOrEqual(capStoreys(Math.abs(l.offset), cityAt(l.s)));
     }
     // The first row stays low; there are tall slabs further in.
     const first = plan.lots.filter((l) => l.row === 0 && l.strip === 0);
     expect(Math.max(...first.map((l) => l.storeys))).toBeLessThanOrEqual(4);
-    expect(Math.max(...plan.lots.map((l) => l.storeys))).toBe(9);
+    expect(Math.max(...plan.lots.map((l) => l.storeys))).toBe(13);
     expect(new Set(plan.lots.map((l) => l.storeys)).size).toBeGreaterThanOrEqual(6);
   });
 
@@ -264,27 +345,27 @@ describe('heights', () => {
     expect(riseOverHorizon(60, 10, 3.5)).toBeGreaterThan(riseOverHorizon(70, 10, 3.5));
   });
 
-  it('sinks below the street’s horizon: from the walk only the first row’s rooftops clear the curve', () => {
-    // The camera rides ~3.5 m up; the courier keeps to the street (|offset| ≤ 10).
+  it('sinks below the street’s horizon: from the main street only rooftops clear the curve', () => {
+    // The camera rides ~3.5 m up, within 10 m of the loop.
     let worst = -Infinity;
     for (const { frame, part } of fabricParts({ small: false })) {
       const top = part.at[1] + part.size[1];
       const a = Math.abs(at(frame, part.at[0], part.at[2]).offset) - Math.max(part.size[0], part.size[2]) / 2;
       worst = Math.max(worst, riseOverHorizon(a - 10, top, 3.5));
     }
-    expect(worst).toBeGreaterThan(0); // a backdrop: the odd water tower peeks over
-    expect(worst).toBeLessThan(5);
+    expect(worst).toBeGreaterThan(0); // a backdrop: a water tank, a tower's crown
+    expect(worst).toBeLessThan(10);
   });
 });
 
 describe('budget', () => {
-  it('stays within ~6000 instances and six draws (fewer on small screens)', () => {
+  it('stays within 13,000 instances and seven draws (fewer on small screens)', () => {
     const full = fabricInfo({ small: false });
     const small = fabricInfo({ small: true });
-    expect(full.instances).toBeLessThanOrEqual(6000);
-    expect(small.instances).toBeLessThan(full.instances * 0.8);
-    expect(full.drawCalls).toBeLessThanOrEqual(6);
-    expect(small.drawCalls).toBeLessThanOrEqual(6);
+    expect(full.instances).toBeLessThanOrEqual(13_000); // ~2,000 of them dress the ends no neighbour hides (masses.test.ts)
+    expect(small.instances).toBeLessThan(full.instances * 0.85);
+    // The cars are the streets' own shapes, already drawn there: they add instances, no draws.
+    for (const i of [full, small]) expect(i.shapes.filter((s) => !isVehicle(s)).length).toBeLessThanOrEqual(7);
     expect(full.lots).toBeGreaterThan(300);
     expect(full.trees).toBeGreaterThan(40);
     expect(full.instances).toBe(plan.placed.length);
@@ -297,18 +378,19 @@ describe('budget', () => {
     }
   });
 
-  it('builds one instanced mesh per shape on the ink layer', () => {
+  it('builds instanced meshes on the ink layer: one a shape, a coarser second for the round ones', () => {
     const hex = (h: string) => new THREE.Color(h);
     const tones = Object.fromEntries(TONES.map((t) => [t, hex('#888888')])) as Record<Tone, THREE.Color>;
     const ramp = new THREE.DataTexture(new Uint8Array(4), 1, 1);
     const fabric = createFabric(THREE, tones, ramp, { small: false });
     const meshes = fabric.group.children as THREE.InstancedMesh[];
-    expect(meshes.length).toBe(fabric.info.drawCalls);
+    expect(meshes.length).toBeGreaterThanOrEqual(fabric.info.drawCalls);
+    expect(meshes.length).toBeLessThan(fabric.info.drawCalls * 2);
     expect(meshes.reduce((t, m) => t + m.count, 0)).toBe(fabric.info.instances);
     const ink = new THREE.Layers();
     ink.set(INK_LAYER);
     for (const m of meshes) expect(m.layers.test(ink)).toBe(true);
-    expect(new Set(meshes.map((m) => m.material)).size).toBe(1);
+    expect(new Set(meshes.map((m) => m.material)).size).toBe(2); // the parts' and the vehicles'
     fabric.dispose();
   });
 });
@@ -324,5 +406,38 @@ describe('collision', () => {
     }
     const pole: Vec3 = [0, -1, 0];
     expect(fabricBlocked(pole)).toBe(true); // the fountain
+  });
+
+  it('answers as a scan of every solid would, wherever it is asked', () => {
+    const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const scan = (p: Vec3) =>
+      plan.solids.some((s) => {
+        const v = p.map((x, i) => x * R - s.frame.origin[i]!);
+        return dot(p, s.frame.y) > 0.5 && Math.abs(dot(v, s.frame.x)) < s.hx && Math.abs(dot(v, s.frame.z)) < s.hz;
+      });
+    const r = mulberry32(5);
+    let hits = 0;
+    for (let i = 0; i < 6000; i++) {
+      const p = onLoop(r() * LOOP, (r() < 0.5 ? -1 : 1) * (CAP.from - 2 + r() * (POLE - CAP.from))).dir;
+      const solid = fabricSolidAt(p);
+      if (solid !== scan(p)) expect.fail(`(${toStreet(p).s.toFixed(2)}, ${toStreet(p).offset.toFixed(2)}): ${solid}`);
+      if (solid) hits++;
+    }
+    expect(hits).toBeGreaterThan(1500);
+    // Each lot's middle and just inside its corners; each car, lamp and trunk.
+    for (const s of plan.solids) for (const k of [0, 0.95]) {
+      const q = framePoint(s.frame, [s.hx * k, 0, s.hz * k]), l = Math.hypot(...q);
+      expect(fabricSolidAt([q[0] / l, q[1] / l, q[2] / l])).toBe(true);
+    }
+  });
+});
+
+describe('the avenue’s trees', () => {
+  it('are pruned up: the avenue is walked and looked along under them', () => {
+    const street = plan.placed.filter((q) => q.frame.tree && Math.abs(Math.abs(toStreet(q.frame.origin).offset) - CAP.from - 0.85) < 0.05);
+    const leaves = street.filter((q) => q.part.shape === 'sphere');
+    expect(leaves.length).toBeGreaterThan(40);
+    for (const { part } of leaves) expect(part.at[1]).toBeGreaterThan(2.8);
+    for (const { part } of leaves.filter((q) => q.part.at[1] < 4.5)) expect(part.size[0] / 2).toBeLessThan(2.1); // not over the middle of the road
   });
 });

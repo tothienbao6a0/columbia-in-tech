@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CAM, FEEL } from './camera';
 import { fabricBlocked } from './fabric';
-import { isBlocked } from './layout';
-import { TRAFFIC } from './life-motion';
+import { buildWorld, isBlocked } from './layout';
+import { TRAFFIC, partBounds } from './life-motion';
 import { marginBlocked } from './margin';
-import { LANDINGS, ORBIT_SUN, STAGE, diveMix, fogAt, landingFor, landingPose, lerpLog, loopDelta, orbLife, orbitDistance, orbitS, sunToward, swingAt } from './stage';
+import { LANDINGS, OPENING, ORBIT_SUN, STAGE, diveMix, fogAt, landingFor, landingPose, lerpLog, loopDelta, orbLife, orbitDistance, orbitS, sunToward, swingAt } from './stage';
 import { K, LOOP, R, norm, toStreet, type Vec3 } from './world';
 
 describe('hero stages', () => {
@@ -103,6 +103,20 @@ describe('the dive lands on a composed shot', () => {
       expect(heading[0] * pos[0] + heading[1] * pos[1] + heading[2] * pos[2]).toBeCloseTo(0, 9);
     }
   });
+  it('lands on pavement, not in a hedge or on a planted strip (it once stood in the Embarcadero’s)', () => {
+    const planted = buildWorld().filter(({ part }) => ['grass', 'leaf', 'leafDeep'].includes(part.tone) && part.at[1] < 1.5);
+    expect(planted.length).toBeGreaterThan(100);
+    for (const l of [...LANDINGS, OPENING]) {
+      const at = landingPose(l).pos.map((v) => v * R);
+      for (const { frame, part } of planted) {
+        const k = frame.bent ? 1 : (frame.scale ?? 1), d = at.map((v, i) => v - frame.origin[i]!);
+        const on = (a: readonly number[]) => (d[0]! * a[0]! + d[1]! * a[1]! + d[2]! * a[2]!) / k;
+        const [lo, hi] = partBounds(part);
+        const under = Math.abs(on(frame.y)) < 3 && on(frame.x) > lo[0]! - 0.5 && on(frame.x) < hi[0]! + 0.5 && on(frame.z) > lo[2]! - 0.5 && on(frame.z) < hi[2]! + 0.5;
+        expect({ l, under }).toEqual({ l, under: false });
+      }
+    }
+  });
   it('keeps the lion and the camera out of the traffic’s lanes', () => {
     const CAR_HALF = 0.9;
     for (const l of LANDINGS) {
@@ -122,8 +136,7 @@ describe('the dive lands on a composed shot', () => {
   });
   it('picks the nearest landing either way round the loop', () => {
     for (const l of LANDINGS) expect(landingFor(l.s * K + 3).name).toBe(l.name);
-    const low = LANDINGS.find((l) => l.name === 'low')!;
-    expect(landingFor(LOOP - 2).name).toBe(low.name); // across the s = 0 seam
+    expect(landingFor(LOOP - 2).name).toBe('flatiron'); // across the s = 0 seam
   });
   it('turns the globe the short way, a bounded amount, and finishes before the camera swings behind the lion', () => {
     let worst = 0;

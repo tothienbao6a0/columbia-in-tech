@@ -1,13 +1,13 @@
 /**
  * Turns placed props into three.js: every part of a shape in one
- * InstancedMesh, sorted by tile of the planet so the tiles behind its limb
- * are left out of the draw (cull.ts), colour per instance, in a toon
+ * InstancedMesh, sorted by tile of the planet so what a frame cannot show
+ * is left out of the draw (cull.ts), colour per instance, in a toon
  * material with a three-step light ramp (lit, half, shade), like Messenger's cel look. Outlines come
  * from the ink pass (ink.ts). Positions: a part's base point in the prop's
  * frame, bent onto the planet so tall things stand up along the local up.
  *
  * Two per-instance attributes ride along with every shape's InstancedMesh
- * (still one draw call per shape):
+ * (one draw call per shape, two for round ones: see coarseGeometryFor):
  *   aBend  vec4  xyz = the tree crown's centre in world space, w = the
  *                crown's bounding radius (m) for a foliage clump, 0 for
  *                everything else. Foliage shades with the crown's normal,
@@ -22,19 +22,21 @@
  * The ink pass (ink.ts) reads the same attributes through BEND_GLSL, so
  * the outlines move with the displaced rims and skip the clump seams.
  */
-import { CULL, enclose, overHorizon, packRuns, tileOf, type Run, type Stream } from './cull';
+import { CULL, emptyPlan, enclose, packRuns, planHolds, planTiles, tileOf, type Run, type Stream, type View } from './cull';
 import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
-import type { Part, Shape, Tone } from './kit';
+import { isVehicle, type Part, type Shape, type Tone } from './kit';
+import { vehicleGeometry, withCoat } from './vehicle-mesh';
 import { R, norm, type Vec3 } from './world';
 
 type Three = typeof THREE_NS;
 
 /**
  * A prop's frame. `bent` props (long strips laid along the road) follow the
- * curve part by part; every other prop stands rigid, as one object.
+ * curve part by part; every other prop stands rigid, as one object. `tree`:
+ * its crown is pruned clear of the buildings (masses.ts).
  */
-export type PropFrame = { origin: Vec3; x: Vec3; y: Vec3; z: Vec3; bent?: boolean; scale?: number };
+export type PropFrame = { origin: Vec3; x: Vec3; y: Vec3; z: Vec3; bent?: boolean; scale?: number; tree?: boolean };
 /**
  * A part that may belong to a tree crown: `canopy` is the crown's centre and
  * bounding radius in the prop frame (metres). Set it explicitly in the prop
@@ -119,6 +121,29 @@ export function geometryFor(THREE: Three, shape: Shape): THREE_NS.BufferGeometry
       return wedgeGeometry(THREE);
     case 'torus':
       return new THREE.TorusGeometry(0.4, 0.1, 6, 16).rotateX(Math.PI / 2); // 2,200 rings: keep them light
+    default:
+      return vehicleGeometry(THREE, shape);
+  }
+}
+
+/**
+ * The same shape with fewer sides, for parts a few pixels across (cull.ts LOD). Null draws it whole at every size, which is
+ * right for a box and safe for any new shape; one with hundreds of triangles is worth a case here.
+ */
+export function coarseGeometryFor(THREE: Three, shape: Shape): THREE_NS.BufferGeometry | null {
+  switch (shape) {
+    case 'cylinder':
+      return new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0);
+    case 'cone':
+      return new THREE.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0);
+    case 'sphere':
+      return new THREE.SphereGeometry(0.5, 8, 6).translate(0, 0.5, 0);
+    case 'dome':
+      return new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+    case 'torus':
+      return new THREE.TorusGeometry(0.4, 0.1, 4, 10).rotateX(Math.PI / 2);
+    default:
+      return isVehicle(shape) ? vehicleGeometry(THREE, shape, true) : null;
   }
 }
 
@@ -366,14 +391,103 @@ export function patchToon(vertex: string, fragment: string) {
   return { vertexShader: v, fragmentShader: f };
 }
 
-export function buildParts(THREE: Three, placed: readonly PlacedPart[], tones: Record<Tone, THREE_NS.Color>, ramp: THREE_NS.Texture) {
-  const group = new THREE.Group();
+/** One shape's instances, in tile order, biggest first within a tile: read only, so two worlds can draw from one copy. */
+export type ShapeData = {
+  shape: Shape;
+  matrix: Float32Array;
+  color: Float32Array;
+  bend: Float32Array;
+  mat: Float32Array;
+  radii: Float32Array;
+  runs: Run[];
+  spheres: Float32Array;
+};
+
+/** Work out every shape's instances, one shape at a time (a generator, so a page can paint in between). */
+export function* sortParts(THREE: Three, placed: readonly PlacedPart[], tones: Record<Tone, THREE_NS.Color>): Generator<ShapeData> {
   const byShape = new Map<Shape, PlacedPart[]>();
   for (const p of placed) {
     const list = byShape.get(p.part.shape);
     if (list) list.push(p);
     else byShape.set(p.part.shape, [p]);
   }
+  const m = new THREE.Matrix4(), c = new THREE.Vector3();
+  for (const [shape, all] of byShape) {
+    const geo = geometryFor(THREE, shape);
+    geo.computeBoundingSphere();
+    const bound = geo.boundingSphere!;
+    geo.dispose();
+    const n = all.length;
+    const matrices = new Float32Array(n * 16), colors = new Float32Array(n * 3), bend = new Float32Array(n * 4), mat = new Float32Array(n);
+    const centres = new Float32Array(n * 3), radii = new Float32Array(n), tile = new Int32Array(n);
+    all.forEach(({ frame, part }, i) => {
+      partMatrix(THREE, frame, part, m);
+      if (isVehicle(shape)) m.scale(c.set(part.size[1] / part.size[0], 1, part.size[1] / part.size[2])); // one scale: the ink pass bends stretched normals
+      m.toArray(matrices, i * 16);
+      tones[part.tone].toArray(colors, i * 3);
+      bend.set(bendFor(frame, part), i * 4);
+      mat[i] = materialId(part.tone);
+      c.copy(bound.center).applyMatrix4(m).toArray(centres, i * 3);
+      radii[i] = bound.radius * m.getMaxScaleOnAxis() * (1 + CULL.pad);
+      tile[i] = tileOf([m.elements[12], m.elements[13], m.elements[14]]);
+    });
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => tile[a] - tile[b] || radii[b] - radii[a] || a - b);
+    const sorted = (src: Float32Array, k: number) => {
+      const out = new Float32Array(src.length);
+      order.forEach((from, to) => {
+        for (let j = 0; j < k; j++) out[to * k + j] = src[from * k + j];
+      });
+      return out;
+    };
+    const sortedCentres = sorted(centres, 3), sortedRadii = sorted(radii, 1);
+    const runs: Run[] = [], spheres: number[] = [];
+    for (let i = 0; i < n; ) {
+      let j = i;
+      while (j < n && tile[order[j]] === tile[order[i]]) j++;
+      const s = enclose(sortedCentres.subarray(i * 3, j * 3), sortedRadii.subarray(i, j));
+      runs.push({ start: i, count: j - i });
+      spheres.push(...s.centre, s.radius);
+      i = j;
+    }
+    yield { shape, matrix: sorted(matrices, 16), color: sorted(colors, 3), bend: sorted(bend, 4), mat: sorted(mat, 1), radii: sortedRadii, runs, spheres: Float32Array.from(spheres) };
+  }
+}
+
+/** One InstancedMesh with room for all of a shape's instances, and the packing of its buffers. */
+function instanced(THREE: Three, geo: THREE_NS.BufferGeometry, material: THREE_NS.Material, data: ShapeData) {
+  const n = data.radii.length;
+  const mesh = new THREE.InstancedMesh(geo, material, n);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+  const aBend = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), aMat = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+  geo.setAttribute('aBend', aBend);
+  geo.setAttribute('aMat', aMat);
+  const attrs: THREE_NS.InstancedBufferAttribute[] = [mesh.instanceMatrix, mesh.instanceColor, aBend, aMat];
+  const streams: Stream[] = attrs.map((a, k) => ({ src: [data.matrix, data.color, data.bend, data.mat][k], dst: a.array as Float32Array, stride: a.itemSize }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false; // its instances span the planet: cull() does the culling
+  let drawn = 0, casting = 0;
+  // The shadow pass draws only the instances packed first, the ones in the sun's box.
+  mesh.onBeforeShadow = () => void (mesh.count = casting);
+  mesh.onAfterShadow = () => void (mesh.count = drawn);
+  return {
+    mesh,
+    /** Draw `casters`, then `rest`. */
+    pack(casters: readonly Run[], rest: readonly Run[]) {
+      casting = casters.reduce((sum, r) => sum + r.count, 0);
+      drawn = mesh.count = packRuns([...casters, ...rest], streams);
+      mesh.visible = drawn > 0;
+      if (!drawn) return; // a range of length 0 would upload the whole buffer (WebGL2 reads 0 as "to the end")
+      for (const a of attrs) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, drawn * a.itemSize);
+        a.needsUpdate = true;
+      }
+    },
+  };
+}
+
+/** The toon material parts are drawn in; `coated` for vehicles, whose meshes carry their own colours (vehicle-mesh.ts). */
+export function partsMaterial(THREE: Three, ramp: THREE_NS.Texture, coated = false) {
   const material = new THREE.MeshToonMaterial({ gradientMap: ramp });
   const uniforms = {
     uSkyHorizon: { value: rgbOf(THREE, SURFACE.skyHorizon) },
@@ -383,86 +497,54 @@ export function buildParts(THREE: Three, placed: readonly PlacedPart[], tones: R
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     Object.assign(shader, patchToon(shader.vertexShader, shader.fragmentShader));
+    if (coated) shader.vertexShader = withCoat(shader.vertexShader);
     shader.fragmentShader = withNearFade(shader.fragmentShader);
   };
-  material.customProgramCacheKey = () => 'morningside-parts';
-  const disposables: { dispose(): void }[] = [material];
-  // Each shape's instances sorted by tile of the planet (cull.ts); cull() draws only the tiles over the horizon.
-  const shapes: { mesh: THREE_NS.InstancedMesh; runs: Run[]; spheres: Float32Array; streams: Stream[]; attrs: THREE_NS.BufferAttribute[]; shown: Uint8Array }[] = [];
-  const m = new THREE.Matrix4(), c = new THREE.Vector3();
-  for (const [shape, all] of byShape) {
-    const geo = geometryFor(THREE, shape);
-    geo.computeBoundingSphere();
-    const bound = geo.boundingSphere!;
-    const n = all.length;
-    const matrices = new Float32Array(n * 16), colors = new Float32Array(n * 3), bend = new Float32Array(n * 4), mat = new Float32Array(n);
-    const centres = new Float32Array(n * 3), radii = new Float32Array(n), tile = new Int32Array(n);
-    all.forEach(({ frame, part }, i) => {
-      partMatrix(THREE, frame, part, m).toArray(matrices, i * 16);
-      tones[part.tone].toArray(colors, i * 3);
-      bend.set(bendFor(frame, part), i * 4);
-      mat[i] = materialId(part.tone);
-      c.copy(bound.center).applyMatrix4(m).toArray(centres, i * 3);
-      radii[i] = bound.radius * m.getMaxScaleOnAxis() * (1 + CULL.pad);
-      tile[i] = tileOf([m.elements[12], m.elements[13], m.elements[14]]);
-    });
-    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => tile[a] - tile[b] || a - b);
-    const sorted = (src: Float32Array, k: number) => {
-      const out = new Float32Array(src.length);
-      order.forEach((from, to) => out.set(src.subarray(from * k, from * k + k), to * k));
-      return out;
-    };
-    const src = { matrix: sorted(matrices, 16), color: sorted(colors, 3), bend: sorted(bend, 4), mat: sorted(mat, 1), centres: sorted(centres, 3), radii: sorted(radii, 1) };
-    const runs: Run[] = [], spheres: number[] = [];
-    for (let i = 0; i < n; ) {
-      let j = i;
-      while (j < n && tile[order[j]] === tile[order[i]]) j++;
-      const s = enclose(src.centres.subarray(i * 3, j * 3), src.radii.subarray(i, j));
-      runs.push({ start: i, count: j - i });
-      spheres.push(...s.centre, s.radius);
-      i = j;
-    }
-    const mesh = new THREE.InstancedMesh(geo, material, n);
-    mesh.instanceMatrix.array.set(src.matrix);
-    mesh.instanceColor = new THREE.InstancedBufferAttribute(src.color.slice(), 3);
-    const aBend = new THREE.InstancedBufferAttribute(src.bend.slice(), 4), aMat = new THREE.InstancedBufferAttribute(src.mat.slice(), 1);
-    geo.setAttribute('aBend', aBend);
-    geo.setAttribute('aMat', aMat);
-    const attrs = [mesh.instanceMatrix, mesh.instanceColor, aBend, aMat];
-    const streams: Stream[] = attrs.map((a, k) => ({ src: [src.matrix, src.color, src.bend, src.mat][k], dst: a.array as Float32Array, stride: a.itemSize }));
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // its instances span the planet: cull() does the culling
-    disposables.push(geo, mesh);
-    shapes.push({ mesh, runs, spheres: Float32Array.from(spheres), streams, attrs, shown: new Uint8Array(runs.length).fill(1) });
-    group.add(mesh);
-  }
-  const eyeV: Vec3 = [0, 0, 0], centreV: Vec3 = [0, 0, 0];
+  material.customProgramCacheKey = () => (coated ? 'morningside-vehicles' : 'morningside-parts');
+  return material;
+}
+
+export function buildParts(
+  THREE: Three,
+  placed: readonly PlacedPart[],
+  tones: Record<Tone, THREE_NS.Color>,
+  ramp: THREE_NS.Texture,
+  sorted: Iterable<ShapeData> = sortParts(THREE, placed, tones),
+) {
+  const group = new THREE.Group();
+  const material = partsMaterial(THREE, ramp), coated = partsMaterial(THREE, ramp, true);
+  const disposables: { dispose(): void }[] = [material, coated];
+  const shapes = [...sorted].map((data) => {
+    const geo = geometryFor(THREE, data.shape), coarseGeo = coarseGeometryFor(THREE, data.shape);
+    const look = isVehicle(data.shape) ? coated : material;
+    const full = instanced(THREE, geo, look, data), coarse = coarseGeo && instanced(THREE, coarseGeo, look, data);
+    full.pack(data.runs, []);
+    coarse?.pack([], []);
+    for (const d of [full, coarse]) if (d) group.add(d.mesh), disposables.push(d.mesh.geometry, d.mesh);
+    const n = data.runs.length;
+    const packed = emptyPlan(n);
+    data.runs.forEach((r, i) => ((packed.drawn[i] = packed.full[i] = r.count), (packed.casts[i] = 1), (packed.total += r.count)));
+    return { tiles: { ...data, coarse: !!coarse }, full, coarse, packed, need: emptyPlan(n), ahead: emptyPlan(n) };
+  });
+  const eyeV: Vec3 = [0, 0, 0];
   return {
     group,
     /**
-     * Draw only the tiles that clear the planet's limb seen from `eye` (world space; the group stays at the
-     * origin). Call before each frame's render; it repacks a shape's buffers only when its set of tiles changes.
+     * Draw only what a frame seen from `eye` can show (cull.ts; world space, the group stays at the origin): with a
+     * `view`, what is in it or casts into it, at the detail its size on screen needs; without, all that clears the
+     * planet's limb. Call before each frame's render; it repacks a shape's buffers only when they fall short.
      */
-    cull(eye: THREE_NS.Vector3) {
+    cull(eye: THREE_NS.Vector3, view: View | null = null) {
       eye.toArray(eyeV);
       for (const sh of shapes) {
-        let changed = false;
-        for (let r = 0; r < sh.runs.length; r++) {
-          centreV[0] = sh.spheres[r * 4];
-          centreV[1] = sh.spheres[r * 4 + 1];
-          centreV[2] = sh.spheres[r * 4 + 2];
-          const show = overHorizon(eyeV, centreV, sh.spheres[r * 4 + 3], R) ? 1 : 0;
-          if (show !== sh.shown[r]) (sh.shown[r] = show), (changed = true);
-        }
-        if (!changed) continue;
-        const count = packRuns(sh.runs, sh.shown, sh.streams);
-        sh.mesh.count = count;
-        if (!count) continue; // a range of length 0 would upload the whole buffer (WebGL2 reads 0 as "to the end")
-        for (const a of sh.attrs) {
-          a.clearUpdateRanges();
-          a.addUpdateRange(0, count * a.itemSize);
-          a.needsUpdate = true;
-        }
+        const { tiles, need, ahead } = sh;
+        planTiles(tiles, eyeV, view, R, need, ahead);
+        if (planHolds(sh.packed, need, ahead)) continue;
+        const take = (from: ArrayLike<number> | null, to: ArrayLike<number>, casts: number): Run[] =>
+          tiles.runs.map((r, i) => ({ start: r.start + (from ? from[i] : 0), count: ahead.casts[i] === casts ? to[i] - (from ? from[i] : 0) : 0 }));
+        sh.full.pack(take(null, ahead.full, 1), take(null, ahead.full, 0));
+        sh.coarse?.pack(take(ahead.full, ahead.drawn, 1), take(ahead.full, ahead.drawn, 0));
+        [sh.packed, sh.ahead] = [ahead, sh.packed];
       }
     },
     dispose: () => disposables.forEach((d) => d.dispose()),

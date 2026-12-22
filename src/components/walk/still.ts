@@ -1,7 +1,7 @@
 /*
  * Held views of the world: a camera that stands still while the world goes
- * on round it. The footer closes every page on one (FooterWorld.tsx): Low
- * Library on the crest of the planet seen from above South Lawn, the people,
+ * on round it. The footer closes every page on one (FooterWorld.tsx): the
+ * Flatiron on the crest of the planet seen from above the square, the people,
  * the traffic and the lion going about their morning. Written in plan
  * coordinates (s in raw plan units before the K stretch, offsets and
  * heights in metres, like layout.ts), so the view stays put if the planet's
@@ -12,10 +12,10 @@ import { K, R, onLoop, type Vec3 } from './world';
 export type Spot = { s: number; offset: number; alt: number };
 export type HeldView = { eye: Spot; look: Spot; fov: number };
 
-/** The footer: from above South Lawn, north up the axis to Low's steps and dome. */
+/** The footer: from above the square's far side, up the axis to the Flatiron. */
 export const FOOTER_VIEW: HeldView = {
-  eye: { s: 0, offset: -38, alt: 17 }, // over the south edge of South Lawn, short of Butler's steps
-  look: { s: 0, offset: 28, alt: 9 }, // Low's portico
+  eye: { s: 0, offset: -38, alt: 17 }, // over the pavement by the arch
+  look: { s: 0, offset: 28, alt: 9 }, // the Flatiron's prow
   fov: 46,
 };
 

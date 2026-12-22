@@ -164,7 +164,7 @@ describe('foliage bend', () => {
     expect(FOLIAGE.jitter).toBeLessThanOrEqual(0.15);
   });
 
-  it('writes aBend and aMat per instance, one mesh (one draw) per shape', () => {
+  it('writes aBend and aMat per instance, one drawn mesh per shape', () => {
     const placed: PlacedPart[] = [
       { frame: tree, part: clump },
       { frame: tree, part: box(0, 0, 0, 4, 10, 4, 'brick') },
@@ -173,7 +173,7 @@ describe('foliage bend', () => {
     ];
     const tones = Object.fromEntries(TONES.map((t) => [t, new THREE.Color()])) as Record<(typeof TONES)[number], THREE.Color>;
     const { group, dispose } = buildParts(THREE, placed, tones, new THREE.Texture());
-    const meshes = group.children as THREE.InstancedMesh[];
+    const meshes = (group.children as THREE.InstancedMesh[]).filter((m) => m.visible);
     expect(meshes.map((m) => m.count).sort()).toEqual([2, 2]);
     const material = meshes[0].material;
     expect(meshes.every((m) => m.material === material)).toBe(true);

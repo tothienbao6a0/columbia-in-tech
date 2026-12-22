@@ -1,12 +1,12 @@
 /**
- * Life on Morningside: the people, pigeons, squirrels and traffic of the
+ * Street life: the people, pigeons, squirrels and traffic of the
  * hero world, drawn the way the props are: a few clean rounded primitives in
  * the toon material, outlined by the ink pass.
  *
  * All of them are instances of five shapes (sphere, capsule, box, cylinder,
  * taper), so the whole cast is five draws (×3 with the ink and shadow
- * passes). People are person.ts's rig, each with a seeded look; animals and
- * vehicles are little rigs of their own. Each frame walks them in a fixed
+ * passes). People are person.ts's rig, each with a seeded look; animals are
+ * little rigs of their own; the traffic is traffic.ts's. Each frame walks them in a fixed
  * order and writes one matrix per part. The order never depends on state,
  * so the first pass (with nothing to write to) counts the parts and fixes
  * their colours. How anything moves lives in life-motion.ts (and the
@@ -16,18 +16,18 @@ import { withRim } from './rim';
 import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
 import { INK_LAYER } from './ink';
-import { PLAN, buildWorld, isBlocked } from './layout';
+import { buildWorld, isBlocked, placedProps } from './layout';
 import {
   FLOCKS,
   LAWNS,
-  LOW_FLIGHT,
   PIGEON_FLY,
-  SITTERS,
   STANDERS,
+  TABLES,
   TAU,
   TRAFFIC,
   WALKERS,
   approach,
+  cafeSeats,
   createPigeon,
   createSquirrel,
   follow,
@@ -43,7 +43,6 @@ import {
   roadKeepOuts,
   sidestep,
   squirrelHop,
-  stairTop,
   stepPigeon,
   stepSquirrel,
   stepTraffic,
@@ -64,10 +63,10 @@ import {
   type Stroll,
   type Track,
   type TrackPoint,
-  type Vehicle,
 } from './life-motion';
-import { BOX, CAPSULE, CYLINDER, SPHERE, beat, createRig, gesture, holdArms, newAct, newBody, pickAppearance, rest, stance, taperGeometry, type PickOptions } from './person';
-import { R, onLoop, propFrame } from './world';
+import { BODY, BOX, CAPSULE, CYLINDER, PUSH, SPHERE, WHO, beat, createRig, gesture, holdArms, newAct, newBody, pickAppearance, rest, stance, taperGeometry, type Appearance, type PickOptions, type Who } from './person';
+import { createTraffic } from './traffic';
+import { R, onLoop } from './world';
 
 type Three = typeof THREE_NS;
 type M4 = THREE_NS.Matrix4;
@@ -75,7 +74,6 @@ type Color = THREE_NS.Color;
 
 /* ── Palette: the scene's muted warm stone, Columbia blue, cream, navy, terracotta, sage (people's: person.ts) ── */
 
-const CARS = ['#d0a54c', '#3a4a63', '#b5694f', '#8fa58a', '#6d8296'];
 const MISC = {
   pigeon: '#8d979c',
   pigeonHead: '#69757d',
@@ -87,14 +85,11 @@ const MISC = {
   dogEar: '#8e6a48',
   dogSnout: '#efe3cc',
   lead: '#b5563f',
-  glass: '#5c707c',
+  stroller: '#3f4e5c',
+  strollerFrame: '#8a8f92',
+  blanket: '#e9dfc8',
+  child: '#cf9e78',
   wheel: '#2e3336',
-  light: '#f3ead2',
-  brake: '#b5483c',
-  bus: '#ece3cf',
-  busStripe: '#8fc0e0',
-  busRoof: '#c4c7c2',
-  taxiSign: '#f1e9d6',
 };
 
 export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: boolean }) {
@@ -152,57 +147,49 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
 
   const rig = createRig(THREE, emit);
   const lookRand = rng(1907);
-  const look = (opts: PickOptions) => rig.dress(pickAppearance(lookRand, opts));
+  /** One of person.ts's regulars, or someone dealt from the seed; `over` is what the moment puts in their hands. */
+  const look = (who?: Who, opts: PickOptions = {}, over: Partial<Appearance> = {}) =>
+    rig.dress({ ...pickAppearance(lookRand, who ? { hands: false, back: false } : opts), ...(who ? WHO[who] : {}), ...over });
   const body = newBody();
   const act = newAct();
   const J = { hip: new THREE.Matrix4(), knee: new THREE.Matrix4(), head: new THREE.Matrix4() };
   const hand = new THREE.Vector3();
 
-  // Walkers (the one with a dog keeps a hand free for the lead), standers, students reading on the steps.
   // Looks are dealt over the whole cast before the small screen's cut, so everyone keeps theirs.
-  const walkers = keep(WALKERS.map((w, i) => ({ ...w, look: look({ hands: !w.dog, student: i < 6 }), seed: i * 1.37, shift: 0 })));
-  const standers = keep(STANDERS.map((s) => ({ ...s, look: look({ student: s.s < 100 }) })));
-  const sitters = keep(
-    SITTERS.map((s) => ({ ...s, look: rig.dress({ ...pickAppearance(lookRand, { student: true, hands: false }), book: true }), root: new THREE.Matrix4(), hip: 0, knee: 0 })),
+  // A dog or a stroller wants the hands free; a call wants a phone.
+  const EMPTY: Partial<Appearance> = { coffee: false, glass: false, phone: false, umbrella: false };
+  const walkers = keep(
+    WALKERS.map((w, i) => ({
+      ...w,
+      look: look(w.who, {}, w.dog || w.stroller ? EMPTY : w.call ? { phone: true, umbrella: false } : {}),
+      friend: w.beside ? { ...w.beside, look: look(w.beside.who) } : null,
+      seed: i * 1.37,
+      shift: 0,
+    })),
   );
+  const standers = keep(STANDERS.map((s) => ({ ...s, look: look(s.who, {}, s.glass ? { glass: true, coffee: false, phone: false } : s.call ? { phone: true } : {}) })));
 
-  // The students sit in Low Library's own (rigid, sunk) frame, so they stay on the treads it draws.
+  // At café tables, on the chairs the world draws.
   const placed = buildWorld();
-  const lowPl = PLAN.find((p) => p.prop === 'lowLibrary');
-  let low: (typeof placed)[number]['frame'] | null = null;
-  if (lowPl) {
-    const guess = propFrame(lowPl).origin;
-    let best = 6;
-    for (const { frame } of placed) {
-      if (frame.bent || frame.scale !== lowPl.scale) continue;
-      const d = Math.hypot(frame.origin[0] - guess[0], frame.origin[1] - guess[1], frame.origin[2] - guess[2]);
-      if (d < best) {
-        best = d;
-        low = frame;
-      }
-    }
-  }
+  const cafes = placedProps().filter((p) => p.pl.prop === 'cafeTables');
   const ik = { hip: 0, knee: 0 };
-  const sitAt = (frame: NonNullable<typeof low>) => {
-    const kL = frame.scale ?? 1;
+  const sitters = keep(TABLES.map((t) => ({ ...t, looks: t.who.map((who) => look(who, {}, { coffee: true, phone: false, tote: false, satchel: false })) }))).flatMap((t) => {
+    const cafe = cafes[t.cafe];
+    if (!cafe) return [];
+    const { frame, prop } = cafe, k = frame.scale ?? 1;
     const ox = new THREE.Vector3(...frame.x), oy = new THREE.Vector3(...frame.y), oz = new THREE.Vector3(...frame.z);
-    const o = new THREE.Vector3(...frame.origin);
-    for (const st of sitters) {
-      const H = st.look.h;
-      const zSeat = (LOW_FLIGHT.z0 + (st.step + 0.32) * LOW_FLIGHT.run) * kL;
-      const top = (st.step + 1) * LOW_FLIGHT.rise * kL;
-      const f = 0.3 * H; // feet this far ahead, toward the road
-      const footTop = stairTop((zSeat - f) / kL, LOW_FLIGHT) * kL;
-      legIK(0.245 * H, 0.225 * H, f, top + 0.04 * H - (footTop + 0.036 * H), ik);
-      st.hip = ik.hip;
-      st.knee = ik.knee;
-      // Facing the road: x = −Low's x, z = −Low's z, up its up.
-      const pos = o.clone().addScaledVector(ox, st.x * kL).addScaledVector(oz, zSeat).addScaledVector(oy, top + 0.04 * H - 0.5 * H);
-      st.root.makeBasis(ox.clone().negate(), oy, oz.clone().negate()).setPosition(pos);
-    }
-  };
-  if (low) sitAt(low);
-  else sitters.length = 0;
+    return cafeSeats(prop.parts)
+      .filter((c) => c.table === t.table)
+      .slice(0, 2)
+      .map((c, i) => {
+        const L = t.looks[i], H = L.h, up = c.y * k + 0.045 * H; // the hip pivot above the seat
+        legIK(BODY.thigh * H, BODY.shin * H, 0.19 * H, up - 0.05 - 0.036 * H, ik);
+        const root = new THREE.Matrix4()
+          .makeBasis(ox.clone().multiplyScalar(c.fz).addScaledVector(oz, -c.fx), oy, ox.clone().multiplyScalar(c.fx).addScaledVector(oz, c.fz))
+          .setPosition(new THREE.Vector3(...frame.origin).addScaledVector(ox, c.x * k).addScaledVector(oz, c.z * k).addScaledVector(oy, up - BODY.hip * H));
+        return { look: L, root, hip: ik.hip, knee: ik.knee, seed: t.seed + i * Math.PI };
+      });
+  });
 
   // A dog on a lead.
   const dogWalker = walkers.find((w) => w.dog);
@@ -246,32 +233,8 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   });
   const tp0: TrackPoint = { s: 0, o: 0, heading: 0 };
 
-  /** A vehicle from its root (ground under its centre, facing +z). */
-  function vehicle(v: Vehicle, root: M4) {
-    const glass = col(MISC.glass), wheel = col(MISC.wheel), light = col(MISC.light), brake = col(MISC.brake);
-    if (v.kind === 'bus') {
-      const L = v.length, W = VEHICLE_WIDTH.bus;
-      part(BOX, col(MISC.bus), root, 0, 1.6, 0, W, 2.5, L);
-      part(BOX, glass, root, 0, 2.0, -0.35, W + 0.04, 0.8, L - 1.9);
-      part(BOX, glass, root, 0, 1.95, 0, W - 0.34, 0.9, L + 0.04);
-      part(BOX, col(MISC.busStripe), root, 0, 1.3, 0, W + 0.03, 0.2, L + 0.02);
-      part(BOX, col(MISC.busRoof), root, 0, 2.9, -0.2, W - 0.3, 0.16, L - 1.2);
-      part(BOX, col(MISC.light), root, 0, 2.62, L / 2 + 0.01, 1.2, 0.2, 0.04);
-      for (let i = 0; i < 4; i++) part(CYLINDER, wheel, root, (i & 1 ? 1 : -1) * (W / 2 - 0.16), 0.46, (i & 2 ? 1 : -1) * L * 0.3, 0.92, 0.3, 0.92, 0, 0, Math.PI / 2);
-      for (let i = 0; i < 2; i++) part(BOX, light, root, (i ? 1 : -1) * 0.85, 0.75, L / 2 + 0.01, 0.34, 0.16, 0.05);
-      for (let i = 0; i < 2; i++) part(BOX, brake, root, (i ? 1 : -1) * 0.95, 0.8, -L / 2 - 0.01, 0.26, 0.2, 0.05);
-      return;
-    }
-    const L = v.length, W = VEHICLE_WIDTH[v.kind], paint = col(CARS[v.kind === 'taxi' ? 0 : v.color]);
-    part(BOX, paint, root, 0, 0.6, 0, W, 0.62, L);
-    part(BOX, paint, root, 0, 1.18, -0.12, W - 0.16, 0.56, L * 0.5);
-    part(BOX, glass, root, 0, 1.13, -0.12, W - 0.12, 0.34, L * 0.44);
-    part(BOX, glass, root, 0, 1.13, -0.12, W - 0.32, 0.34, L * 0.5 + 0.05);
-    if (v.kind === 'taxi') part(BOX, col(MISC.taxiSign), root, 0, 1.54, -0.2, 0.62, 0.17, 0.26);
-    for (let i = 0; i < 4; i++) part(CYLINDER, wheel, root, (i & 1 ? 1 : -1) * (W / 2 - 0.1), 0.32, (i & 2 ? 1 : -1) * L * 0.31, 0.64, 0.24, 0.64, 0, 0, Math.PI / 2);
-    for (let i = 0; i < 2; i++) part(BOX, light, root, (i ? 1 : -1) * 0.56, 0.74, L / 2 + 0.005, 0.34, 0.13, 0.05);
-    for (let i = 0; i < 2; i++) part(BOX, brake, root, (i ? 1 : -1) * 0.6, 0.76, -L / 2 - 0.005, 0.3, 0.12, 0.05);
-  }
+  /** The bodies and wheels (traffic.ts), numbered fleet by fleet. */
+  const traffic = createTraffic(THREE, ramp, fleets.flatMap((f) => f.specs));
 
   /* ── The frame ──────────────────────────────────────────────────── */
 
@@ -282,15 +245,25 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const pose = newPose();
   const still = newPose();
   const mood: Idle = { sway: 0, nod: 0, talk: 0, glance: 0 };
+  const other: Idle = { sway: 0, nod: 0, talk: 0, glance: 0 };
   const root = new THREE.Matrix4(), aux = new THREE.Matrix4();
   const pigeonColor = { body: col(MISC.pigeon), head: col(MISC.pigeonHead), wing: col(MISC.pigeonWing), tail: col(MISC.pigeonTail) };
   const squirrelColor = { fur: col(MISC.squirrel), tail: col(MISC.squirrelTail) };
   const dogColor = { coat: col(MISC.dog), ear: col(MISC.dogEar), snout: col(MISC.dogSnout), lead: col(MISC.lead) };
 
+  /** Talking with someone alongside: `side` +1 has them on the left. Whoever talks gestures; both keep glancing over. */
+  function chat(seed: number, side: number, m: Idle, p: typeof pose) {
+    body.headYaw = side * (0.45 + 0.25 * (1 - m.talk));
+    body.headPitch += m.nod;
+    gesture(clock, seed, 0.7 * m.talk, side > 0 ? 1 : -1, p, body);
+  }
+  let clock = 0;
+
   function draw(time: number, dt: number) {
     cursor.fill(0);
+    clock = time;
 
-    // Walkers: a phone checked now and then, a coffee sipped, the dog's lead.
+    // Walkers: a phone checked now and then or held to the ear, a coffee sipped, a stroller, the dog's lead, a friend alongside.
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
       stroll(w.route, time, st);
@@ -300,13 +273,41 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       rest(body);
       body.lean = 0.05 * st.k;
       body.headPitch = 0.04;
-      act.phone = beat(time, w.seed, 13, 0.45);
+      act.phone = w.call ? 0 : beat(time, w.seed, 13, 0.45);
+      act.call = w.call ? 1 : 0;
+      act.push = w.stroller ? 1 : 0;
       act.sip = beat(time, w.seed + 0.4, 9, 0.2);
-      act.read = 0;
+      act.read = act.table = 0;
+      // On a call the free hand talks too.
+      if (w.call && !w.look.a.coffee) {
+        idle(time, w.seed, mood);
+        gesture(time, w.seed, 0.6 * mood.talk, -1, pose, body);
+      }
+      // The friend is on the +o side: to the right walking +s, to the left coming back.
+      const side = w.friend ? -Math.cos(st.heading) * Math.sign(w.friend.o) : 0;
+      if (w.friend) {
+        idle(time, w.seed, mood);
+        chat(w.seed, side, mood, pose);
+        act.phone = 0;
+      }
       act.lead = w.dog ? (Math.cos(st.heading) > 0 ? 1 : -1) : 0;
       holdArms(w.look.a, pose, body, act);
       rootAt(st.s, o, st.heading, 0, root);
       rig.draw(w.look, root, pose, body);
+      if (w.stroller) stroller(w.look.h, root);
+      if (w.friend) {
+        const f = w.friend, seed = w.seed + Math.PI;
+        gait((st.distance / strideLength(f.look.h)) * TAU + 1.1, st.k, pose);
+        rest(body);
+        body.lean = 0.05 * st.k;
+        body.headPitch = 0.04;
+        idle(time, seed, mood);
+        chat(seed, -side, mood, pose);
+        act.sip = (1 - mood.talk) * beat(time, seed + 0.4, 9, 0.2);
+        holdArms(f.look.a, pose, body, act);
+        rootAt(st.s, o + f.o, st.heading, 0, root);
+        rig.draw(f.look, root, pose, body);
+      }
       if (w === dogWalker) {
         hand.copy(rig.hand[act.lead > 0 ? 0 : 1]);
         // The dog trots a little ahead on the outside, sniffing about when its person stops.
@@ -324,48 +325,53 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       }
     }
 
-    // Standing about, talking: weight on one leg then the other, a hand that talks; the phone, the coffee when quiet.
+    // Standing about, talking: weight on one leg then the other, a hand that talks, eyes on whoever is speaking; the phone, the drink when quiet.
     for (let i = 0; i < standers.length; i++) {
       const s = standers[i], a = s.look.a;
       idle(time, s.seed, mood);
       stance(time, s.seed, still);
       rest(body);
       body.headPitch = mood.nod - 0.05 * mood.talk;
-      body.headYaw = 0.12 * Math.sin(time * 0.37 + s.seed * 2);
-      gesture(time, s.seed, mood.talk, a.coffee ? 1 : -1, still, body);
-      act.phone = (1 - mood.talk) * beat(time, s.seed, 12, 0.5);
+      body.headYaw = 0.1 * Math.sin(time * 0.37 + s.seed * 2);
+      for (let j = 0; j < standers.length; j++) {
+        const q = standers[j];
+        if (j === i || q.group !== s.group) continue;
+        idle(time, q.seed, other);
+        // How far to their left the speaker stands (heading grows to the right).
+        const to = Math.atan2(q.o - s.o, q.s - s.s) - s.heading;
+        body.headYaw -= 0.8 * other.talk * (1 - mood.talk) * Math.atan2(Math.sin(to), Math.cos(to));
+      }
+      body.headYaw = Math.max(-0.9, Math.min(0.9, body.headYaw));
+      gesture(time, s.seed, mood.talk, a.coffee || a.glass ? 1 : -1, still, body);
+      act.phone = s.call ? 0 : (1 - mood.talk) * beat(time, s.seed, 12, 0.35);
+      act.call = s.call ? 1 : 0;
       act.sip = (1 - mood.talk) * beat(time, s.seed + 0.5, 8, 0.2);
-      act.read = 0;
+      act.read = act.push = act.table = 0;
       act.lead = 0;
       holdArms(a, still, body, act);
       rootAt(s.s, s.o, s.heading, 0, root);
       rig.draw(s.look, root, still, body);
     }
 
-    // Reading on the steps; looking up now and then, sitting back with a gesture.
+    // At a café table across from each other: one talks, the other listens over a coffee, a forearm along the table.
     for (let i = 0; i < sitters.length; i++) {
       const s = sitters[i];
       idle(time, s.seed, mood);
-      still.hipL = s.hip + 0.03 * Math.sin(time * 0.4 + s.seed);
-      still.hipR = s.hip - 0.03 * Math.sin(time * 0.4 + s.seed);
-      still.kneeL = s.knee;
-      still.kneeR = s.knee;
-      still.armL = 0.25;
-      still.armR = 0.55; // a forearm resting on the knee
-      still.elbowL = 1.75;
-      still.elbowR = 0.55;
-      still.bob = 0;
+      still.hipL = s.hip + 0.02 * Math.sin(time * 0.4 + s.seed);
+      still.hipR = s.hip - 0.02 * Math.sin(time * 0.4 + s.seed);
+      still.kneeL = still.kneeR = s.knee;
+      still.armL = still.armR = 0.4;
+      still.elbowL = still.elbowR = 1.3;
+      still.bob = still.shift = 0;
       still.sway = mood.sway * 0.4;
-      still.twist = 0.05 * Math.sin(time * 0.23 + s.seed);
-      still.shift = 0;
+      still.twist = 0.04 * Math.sin(time * 0.23 + s.seed);
       rest(body);
-      body.lean = 0.26 - 0.2 * mood.glance;
-      body.headPitch = -0.5 * mood.glance + mood.nod * 0.5;
-      body.headYaw = mood.glance * 0.35 * Math.sin(s.seed * 3);
-      gesture(time, s.seed, mood.glance, -1, still, body);
-      act.phone = act.sip = 0;
-      act.read = 1 - mood.glance;
-      act.lead = 0;
+      body.lean = 0.06 + 0.08 * mood.talk;
+      body.headPitch = mood.nod;
+      body.headYaw = 0.5 * mood.glance * Math.sin(s.seed * 3);
+      act.phone = act.call = act.read = act.push = act.lead = 0;
+      act.table = 1 - 0.8 * mood.talk;
+      act.sip = (1 - mood.talk) * beat(time, s.seed + 0.5, 11, 0.2);
       holdArms(s.look.a, still, body, act);
       rig.draw(s.look, s.root, still, body);
     }
@@ -402,16 +408,38 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     }
 
     // Traffic.
-    for (let f = 0; f < fleets.length; f++) {
-      const { t, specs, sims } = fleets[f];
+    for (let f = 0, n = 0; f < fleets.length; f++) {
+      const { t, sims } = fleets[f];
       for (let i = 0; i < sims.length; i++) {
         trackPoint(t, sims[i].u, tp0);
         rootAt(tp0.s, tp0.o, tp0.heading, 0.004 * Math.sin(sims[i].distance * 2.1 + i), root);
-        vehicle(specs[i], root);
+        traffic.place(n++, root, sims[i].distance);
       }
     }
 
     if (meshes) for (let i = 0; i < meshes.length; i++) meshes[i].instanceMatrix.needsUpdate = true;
+  }
+
+  /** A bar from (x, y0, z0) to (x, y1, z1) in the parent. */
+  const rod = (color: Color, parent: M4, x: number, y0: number, z0: number, y1: number, z1: number, d: number) =>
+    part(CYLINDER, color, parent, x, (y0 + y1) / 2, (z0 + z1) / 2, d, Math.hypot(y1 - y0, z1 - z0), d, Math.atan2(z1 - z0, y1 - y0));
+
+  /** A stroller at the hands (person.ts PUSH) of someone h metres tall, the child in it facing them. */
+  function stroller(h: number, at: M4) {
+    const y = (BODY.hip + BODY.waist + PUSH.y) * h, z = (PUSH.z + 0.025) * h, w = 0.22;
+    const frame = col(MISC.strollerFrame), cloth = col(MISC.stroller), wheel = col(MISC.wheel);
+    part(CYLINDER, wheel, at, 0, y, z, 0.035, 2 * w + 0.05, 0.035, 0, 0, Math.PI / 2);
+    for (let s = -1; s <= 1; s += 2) {
+      rod(frame, at, s * w, y, z, 0.13, z + 0.72, 0.028);
+      rod(frame, at, s * w, 0.62, z + 0.3, 0.13, z + 0.16, 0.028);
+      part(CYLINDER, wheel, at, s * (w + 0.03), 0.13, z + 0.16, 0.26, 0.05, 0.26, 0, 0, Math.PI / 2);
+      part(CYLINDER, wheel, at, s * (w + 0.03), 0.1, z + 0.72, 0.2, 0.05, 0.2, 0, 0, Math.PI / 2);
+    }
+    // The carrycot, a blanket, the child's head at its far end, and the hood over it.
+    part(CAPSULE, cloth, at, 0, 0.64, z + 0.42, 0.4, 0.84, 0.32, Math.PI / 2);
+    part(SPHERE, col(MISC.blanket), at, 0, 0.74, z + 0.32, 0.33, 0.2, 0.48);
+    part(SPHERE, col(MISC.child), at, 0, 0.84, z + 0.55, 0.17, 0.17, 0.17);
+    part(SPHERE, cloth, at, 0, 0.86, z + 0.68, 0.42, 0.46, 0.34, -0.25);
   }
 
   /** The dog, from its own state; leaves its root in `aux` for the lead. */
@@ -444,6 +472,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   draw(0, 0);
   const group = new THREE.Group();
   group.name = 'life';
+  group.add(traffic.group);
   const material = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
   // People and traffic that pass between the camera and the lion dissolve rather than fill the frame.
   material.onBeforeCompile = (shader) => {
@@ -475,7 +504,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     group,
     /** What was built, for the record: cast sizes, instances, and draws per pass. */
     info: {
-      people: walkers.length + standers.length + sitters.length,
+      people: walkers.length + walkers.filter((w) => w.friend).length + standers.length + sitters.length,
       walkers: walkers.length,
       standers: standers.length,
       sitters: sitters.length,
@@ -485,6 +514,8 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       vehicles: fleets.reduce((n, f) => n + f.sims.length, 0),
       instances: tints.reduce((n, t) => n + t.length, 0),
       meshes: meshes.length,
+      /** Drawn beside the cast's five meshes: a mesh a vehicle, and one of all their wheels. */
+      traffic: traffic.draws,
     },
     /** One frame: the lion's planet direction, and the way it faces (a tangent there) so traffic knows how much road it fills. */
     update(time: number, dt: number, lionDir: [number, number, number], lionHeading?: readonly number[]) {
@@ -504,6 +535,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       for (const m of meshes!) m.dispose();
       for (const g of geometries) g.dispose();
       material.dispose();
+      traffic.dispose();
     },
   };
 }

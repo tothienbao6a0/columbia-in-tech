@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildWorld, HUB } from './layout';
+import { buildWorld, HUB, LANDMARKS } from './layout';
 import type { Part } from './kit';
 import type { PlacedPart, PropFrame } from './render';
 import { buildTerrain } from './terrain';
@@ -36,11 +36,11 @@ describe('terrain', () => {
     ];
     expect(buildTerrain(THREE, placed).count).toBe(0);
   });
-  it('finds stone under Low Library and its steps rising toward the doors', () => {
+  it('finds open ground at home and the Flatiron standing behind it', () => {
     const t = buildTerrain(THREE, buildWorld());
     const top = (offset: number) => Math.max(0, ...t.spansAt(at(HUB.s, offset).dir).map((s) => s.top));
-    // The lion's goal, on the steps' lower landing, is low enough to walk onto; the library behind is tall.
+    // The lion's goal, on the paved crossing, is low enough to walk onto; the building past the avenue is tall.
     expect(top(HUB.offset)).toBeLessThan(1.5);
-    expect(top(HUB.offset + 20)).toBeGreaterThan(6);
+    expect(top(LANDMARKS.flatiron.offset)).toBeGreaterThan(15);
   }, 30_000);
 });

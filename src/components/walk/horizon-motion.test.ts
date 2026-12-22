@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAYERS, PANORAMA, STREET, STREET_GROUPS, STREET_TONES, buildSkyline, buildStreet, sinkStreet, type LayerName, type Rgb, type StreetGroup, type StreetTone } from './horizon';
+import { LAYERS, LAYER_SINK, PANORAMA, STREET, STREET_GROUPS, STREET_TONES, buildSkyline, buildStreet, sinkStreet, type LayerName, type Rgb, type StreetGroup, type StreetTone } from './horizon';
 import {
   DEG,
   FLOCK,
@@ -24,7 +24,7 @@ import {
   planeBasis,
   planePoint,
   planeTrack,
-  promenadeWeight,
+  stretchWeight,
   trackState,
   wingBeat,
   writeContrail,
@@ -66,7 +66,7 @@ describe('the horizon', () => {
     }
   });
 
-  it('anchors the frame to the planet: south runs along the loop, the Hudson lies west', () => {
+  it('anchors the frame to the planet: south runs along the loop, the bay lies west', () => {
     const east = v(), south = v();
     for (const s of [0, 120, 333, 700]) {
       const f = onLoop(s, 3);
@@ -80,10 +80,12 @@ describe('the horizon', () => {
       expect(dot(south, v(...f.forward))).toBeGreaterThan(0.99);
       expect(dot(east, v(...f.right))).toBeLessThan(-0.99); // right of the loop is west
     }
-    // Riverside's water is at positive offsets, the right of the loop: west, where the Palisades stand.
+    // The bay is at positive offsets, the right of the loop: west, where the Palisades and the headlands stand.
     expect(groundAt(400, 20)).toBe('water');
-    expect(PANORAMA.palisades.from).toBeGreaterThan(180);
-    expect(PANORAMA.palisades.to).toBeLessThan(360);
+    for (const shore of [PANORAMA.palisades, PANORAMA.headlands]) {
+      expect(shore.from).toBeGreaterThan(180);
+      expect(shore.to).toBeLessThanOrEqual(360);
+    }
   });
 
   it('keeps the frame put however the camera turns (it only reads where you stand)', () => {
@@ -110,9 +112,9 @@ describe('the horizon', () => {
 describe('the panorama', () => {
   const grey: Rgb = [0.5, 0.6, 0.7];
   const tones: Record<LayerName, Rgb> = { near: grey, mid: grey, cliffs: grey, far: grey };
-  const layers = buildSkyline(tones, [0.8, 0.85, 0.9]);
-  const pts = (name: LayerName) => {
-    const l = layers.find((x) => x.name === name)!;
+  const cities = { 'new-york': buildSkyline('new-york', tones, [0.8, 0.85, 0.9]), 'san-francisco': buildSkyline('san-francisco', tones, [0.8, 0.85, 0.9]) };
+  const pts = (name: LayerName, city: keyof typeof cities = 'new-york') => {
+    const l = cities[city].find((x) => x.name === name)!;
     const out: { bearing: number; y: number; d: number }[] = [];
     for (let i = 0; i < l.positions.length; i += 3) {
       const p = v(l.positions[i], l.positions[i + 1], l.positions[i + 2]);
@@ -121,11 +123,11 @@ describe('the panorama', () => {
     return out;
   };
 
-  it('stands every layer in its ring, 220–280 m out, from below the base line up', () => {
-    for (const l of layers) {
+  it('stands every layer in its ring, 220–280 m out, from below the base line up, in both cities', () => {
+    for (const [city, layers] of Object.entries(cities) as [keyof typeof cities, typeof cities['new-york']][]) for (const l of layers) {
       expect(l.positions.length % 9).toBe(0);
       expect(l.colors.length).toBe(l.positions.length);
-      for (const p of pts(l.name)) {
+      for (const p of pts(l.name, city)) {
         expect(p.d).toBeGreaterThan(215);
         expect(p.d).toBeLessThan(285);
         expect(p.y).toBeGreaterThanOrEqual(-4.01);
@@ -146,6 +148,16 @@ describe('the panorama', () => {
     // East stays low.
     const east = pts('near').filter((p) => p.bearing > 30 && p.bearing < 130);
     expect(Math.max(...east.map((p) => p.y))).toBeLessThan(3);
+  });
+
+  it('stands San Francisco’s own marks round its bay: Sutro Tower south, the Bay Bridge over the water', () => {
+    const at = (from: number, to: number) => (['near', 'mid', 'cliffs', 'far'] as const).flatMap((n) => pts(n, 'san-francisco')).filter((p) => p.bearing > from && p.bearing < to);
+    const top = (ps: { bearing: number; y: number }[]) => ps.reduce((a, b) => (b.y > a.y ? b : a));
+    expect(Math.abs(top(at(PANORAMA.twinPeaks.from, PANORAMA.twinPeaks.to)).bearing - PANORAMA.sutro)).toBeLessThan(3);
+    const { from, to, towers } = PANORAMA.bayBridge;
+    expect(Math.min(...towers.map((b) => Math.abs(top(at(from, to)).bearing - b)))).toBeLessThan(1.5);
+    // Past its own tallest spire: the other city sinks out of sight.
+    for (const c of ['new-york', 'san-francisco'] as const) for (const n of ['near', 'mid', 'cliffs', 'far'] as const) expect(LAYER_SINK).toBeGreaterThan(Math.max(0, ...pts(n, c).map((p) => p.y)));
   });
 
   it('leaves the river open: nothing near between the south roofs and the north heights', () => {
@@ -394,7 +406,7 @@ describe('the street layer', () => {
       }
     return top;
   };
-  const inland = tris(['always', 'inland']), promenade = tris(['always', 'promenade']);
+  const ny = tris(['new-york']), bay = tris(['bay']), sf = tris(['san-francisco']);
   const sweep = (from: number, to: number, step = 0.25) => {
     const out: number[] = [];
     for (let b = from; b < to; b += step) out.push(b);
@@ -445,25 +457,30 @@ describe('the street layer', () => {
   /** Tall enough to read over the ground's limb (HORIZON.margin, 0.45°, over the base line), lower under the bridge. */
   const least = (b: number) => (b >= STREET.bridgeWindow.from || b <= STREET.bridgeWindow.to - 360 ? 0.9 : 1.2);
 
-  it('fills the middle distance all the way round, inland', () => {
-    for (const b of sweep(0, 360)) expect(topAt(inland, b), `bearing ${b}`).toBeGreaterThan(least(b));
+  it('fills the middle distance all the way round, in both cities', () => {
+    for (const [city, ts] of Object.entries({ ny, sf })) for (const b of sweep(0, 360)) expect(topAt(ts, b), `${city} bearing ${b}`).toBeGreaterThan(least(b));
   });
 
-  it('opens over the river on the promenade, and fills the rest', () => {
-    const W = STREET.riverWindow;
+  it('opens over the bay on the Embarcadero, and fills the rest', () => {
+    const W = STREET.bayWindow;
     for (const b of sweep(0, 360)) {
-      const top = topAt(promenade, b);
+      const top = topAt(bay, b);
       if (b > W.from && b < W.to) expect(top, `bearing ${b}`).toBe(-Infinity);
       else if (b < W.from - 2 || b > W.to + 2) expect(top, `bearing ${b}`).toBeGreaterThan(least(b));
     }
   });
 
-  it('stays low under Midtown and the bridge, so they show over it', () => {
+  it('stays low under Midtown, Sutro Tower and the bridges, so they show over it', () => {
     const M = STREET.midtownWindow, B = STREET.bridgeWindow;
-    for (const ts of [inland, promenade]) {
-      for (const b of sweep(M.from, M.to)) expect(topAt(ts, b), `bearing ${b}`).toBeLessThan(M.top);
-      for (const b of sweep(B.from + 2, B.to)) expect(topAt(ts, b % 360), `bearing ${b}`).toBeLessThan(B.top);
-    }
+    for (const b of sweep(M.from, M.to)) expect(topAt(ny, b), `bearing ${b}`).toBeLessThan(M.top);
+    for (const b of sweep(B.from + 2, B.to)) expect(topAt(ny, b % 360), `bearing ${b}`).toBeLessThan(B.top);
+    const S = STREET.sutroWindow, W = STREET.bayWindow;
+    for (const ts of [bay, sf]) for (const b of sweep(S.from, S.to)) expect(topAt(ts, b), `bearing ${b}`).toBeLessThan(S.top);
+    expect(S.from).toBeLessThan(PANORAMA.sutro - 5);
+    expect(S.to).toBeGreaterThan(PANORAMA.sutro + 5);
+    // The Bay Bridge stands over open water, end to end.
+    expect(W.from).toBeLessThan(PANORAMA.bayBridge.from);
+    expect(W.to).toBeGreaterThan(PANORAMA.bayBridge.to);
     // The far landmarks it must not hide: the Empire State and Chrysler, and the bridge deck (1.5° over the base line).
     expect(M.from).toBeLessThan(PANORAMA.chrysler - 5);
     expect(M.to).toBeGreaterThan(PANORAMA.oneWtc + 5);
@@ -472,15 +489,16 @@ describe('the street layer', () => {
     expect(B.to).toBeGreaterThan(PANORAMA.gwb.east + 5);
   });
 
-  it('raises its towers where they stand: Riverside Church north-west, the cathedral south-east, two spires', () => {
-    const always = tris(['always']), inl = tris(['inland']);
+  it('raises its towers where they stand: the clock tower and two spires in New York, Coit Tower, the twin spires', () => {
     const peak = (ts: Tri[], b: number) => Math.max(...sweep(b - 0.5, b + 0.5, 0.02).map((x) => topAt(ts, x)));
-    expect(peak(always, 308)).toBeGreaterThan(5); // the tower's pinnacles
-    expect(peak(always, 308)).toBeGreaterThan(Math.max(...sweep(296, 300).map((x) => topAt(always, x))) + 2);
-    expect(peak(always, 139.9)).toBeGreaterThan(4);
-    expect(peak(always, 141.4)).toBeGreaterThan(4);
-    expect(peak(inl, 108)).toBeGreaterThan(4.5);
-    expect(peak(inl, 226)).toBeGreaterThan(4.5);
+    expect(peak(ny, 308)).toBeGreaterThan(5); // the clock tower's lantern
+    expect(peak(ny, 308)).toBeGreaterThan(Math.max(...sweep(296, 300).map((x) => topAt(ny, x))) + 2);
+    expect(peak(ny, 108)).toBeGreaterThan(4.5);
+    expect(peak(ny, 226)).toBeGreaterThan(4.5);
+    expect(peak(bay, 46)).toBeGreaterThan(4.5); // Coit Tower
+    expect(peak(bay, 46)).toBeGreaterThan(Math.max(...sweep(34, 40).map((x) => topAt(bay, x))) + 1.5);
+    expect(peak(sf, 247.4)).toBeGreaterThan(4.3);
+    expect(peak(sf, 249.4)).toBeGreaterThan(4.3);
   });
 
   it('reads as a nearer plane: every tone darker than the nearest far layer, even hazed', () => {
@@ -499,16 +517,29 @@ describe('the street layer', () => {
   it('sinks a hidden group wholly below the base line, and only that group', () => {
     const base = layer.positions.slice(), out = layer.positions.slice();
     const sink = STREET.distance * Math.tan(STREET.sink * DEG);
-    sinkStreet(base, out, layer.ranges, { always: 0, inland: sink, promenade: 0 });
+    sinkStreet(base, out, layer.ranges, { 'new-york': sink, bay: 0, 'san-francisco': 0 });
     for (const r of layer.ranges)
       for (let vtx = r.start; vtx < r.start + r.count; vtx++) {
         const y = out[vtx * 3 + 1];
-        if (r.group === 'inland') expect(deg(y)).toBeLessThan(0);
+        if (r.group === 'new-york') expect(deg(y)).toBeLessThan(0);
         else expect(y).toBe(base[vtx * 3 + 1]);
       }
-    sinkStreet(base, out, layer.ranges, { always: 0, inland: 0, promenade: sink });
-    const prom = layer.ranges.find((r) => r.group === 'promenade')!;
-    for (let vtx = prom.start; vtx < prom.start + prom.count; vtx++) expect(deg(out[vtx * 3 + 1])).toBeLessThan(0);
+    sinkStreet(base, out, layer.ranges, { 'new-york': 0, bay: 0, 'san-francisco': sink });
+    const hill = layer.ranges.find((r) => r.group === 'san-francisco')!;
+    for (let vtx = hill.start; vtx < hill.start + hill.count; vtx++) expect(deg(out[vtx * 3 + 1])).toBeLessThan(0);
+  });
+});
+
+describe('the two skylines', () => {
+  const grey: Rgb = [0.5, 0.5, 0.5];
+  const tones = { near: grey, mid: grey, cliffs: grey, far: grey } as Record<LayerName, Rgb>;
+  it('a sunk skyline is wholly below the base line, its tallest spire included', () => {
+    for (const city of ['new-york', 'san-francisco'] as const)
+      for (const l of buildSkyline(city, tones, grey)) {
+        let top = -Infinity;
+        for (let i = 1; i < l.positions.length; i += 3) top = Math.max(top, l.positions[i]);
+        expect(top - l.distance * Math.tan(LAYER_SINK * DEG), `${city} ${l.name}`).toBeLessThan(0);
+      }
   });
 });
 
@@ -521,9 +552,9 @@ describe('where you are on the loop', () => {
     }
   });
 
-  it('shows the promenade variant on Riverside, the inland one elsewhere, easing at the ends', () => {
-    const rz = ZONES.find((z) => z.name === 'riverside')!;
-    const w = (s: number) => promenadeWeight(s, rz.from, rz.to, LOOP, STREET.blend);
+  it('shows the bay on the Embarcadero, not elsewhere, easing at the ends', () => {
+    const rz = ZONES.find((z) => z.name === 'embarcadero')!;
+    const w = (s: number) => stretchWeight(s, rz.from, rz.to, LOOP, STREET.blend);
     expect(w((rz.from + rz.to) / 2)).toBe(1);
     expect(w(rz.from - STREET.blend)).toBe(0);
     expect(w(rz.to + STREET.blend)).toBe(0);
@@ -536,7 +567,7 @@ describe('where you are on the loop', () => {
       last = w(s);
     }
     // A zone across the loop's seam.
-    const seam = (s: number) => promenadeWeight(s, LOOP - 30, 40, LOOP, 10);
+    const seam = (s: number) => stretchWeight(s, LOOP - 30, 40, LOOP, 10);
     expect(seam(0)).toBe(1);
     expect(seam(LOOP - 10)).toBe(1);
     expect(seam(200)).toBe(0);

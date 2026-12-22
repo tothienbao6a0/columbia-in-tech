@@ -343,6 +343,31 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
       texel.set(1 / W, 1 / H);
       width.value = Math.max(1, pixel * 0.8); // a little under 1 CSS px
     },
+    /**
+     * Have the driver compile every program `render` will need, off the main thread; resolves when they are ready.
+     * A program depends on the target it draws to, the fog, the lights the camera's layers see, and how a mesh is instanced.
+     */
+    async compile(renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene) {
+      const camera = new THREE.PerspectiveCamera();
+      renderer.setRenderTarget(color);
+      const ready = [renderer.compileAsync(scene, camera)];
+      const inked: [THREE_NS.Mesh, THREE_NS.Material | THREE_NS.Material[]][] = [];
+      camera.layers.set(INK_LAYER);
+      scene.traverse((o) => {
+        const mesh = o as THREE_NS.Mesh;
+        if (mesh.isMesh && mesh.layers.test(camera.layers)) inked.push([mesh, mesh.material]);
+      });
+      const fog = scene.fog;
+      scene.fog = null;
+      renderer.setRenderTarget(normal);
+      for (const [mesh] of inked) mesh.material = normalMat;
+      for (const [mesh] of inked) ready.push(renderer.compileAsync(mesh, camera, scene));
+      for (const [mesh, material] of inked) mesh.material = material;
+      scene.fog = fog;
+      renderer.setRenderTarget(null);
+      ready.push(renderer.compileAsync(quad, ortho));
+      await Promise.all(ready);
+    },
     render(renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene, camera: THREE_NS.Camera) {
       renderer.setRenderTarget(color);
       renderer.render(scene, camera);

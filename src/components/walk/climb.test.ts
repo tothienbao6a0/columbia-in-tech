@@ -65,7 +65,7 @@ describe('climbing body', () => {
 });
 
 describe('climbing in the real world', () => {
-  it('walks up to Low Library and climbs it', async () => {
+  it('walks up to the Flatiron and climbs it', async () => {
     const THREE = await import('three');
     const { buildWorld } = await import('./layout');
     const { buildTerrain } = await import('./terrain');
@@ -73,7 +73,7 @@ describe('climbing in the real world', () => {
     const { onLoop } = await import('./world');
     const { stepInWorld, wallAt } = await import('./climb');
     const terrain = buildTerrain(THREE, buildWorld());
-    const start = onLoop(0, 0); // mid College Walk, on Low's axis, facing it
+    const start = onLoop(0, 0); // mid-walk in the square, on the Flatiron's axis, facing it
     const game = createGame(start.dir, start.right, 0);
     game.idleFor = 0;
     const b = createBody();
@@ -83,6 +83,6 @@ describe('climbing in the real world', () => {
       stepInWorld(b, terrain, game.pos, game.heading, true, true, false, dt);
       peak = Math.max(peak, b.alt);
     }
-    expect(peak).toBeGreaterThan(6); // up the steps and onto (or up) the library
+    expect(peak).toBeGreaterThan(6); // up its prow
   }, 60_000);
 });

@@ -39,10 +39,10 @@ describe('heldPose', () => {
     expect(toLook).toBeLessThan(len(pose.look.map((v, i) => v - pose.pos[i])));
   });
 
-  it('keeps the footer on Low’s axis, south of it and above the lawn', () => {
+  it('keeps the footer on the Flatiron’s axis, across the square from it and above its rooftops’ feet', () => {
     expect(FOOTER_VIEW.eye.s).toBe(FOOTER_VIEW.look.s);
-    expect(FOOTER_VIEW.eye.offset).toBeLessThan(0); // South Lawn
-    expect(FOOTER_VIEW.look.offset).toBeGreaterThan(0); // Low, north of College Walk
+    expect(FOOTER_VIEW.eye.offset).toBeLessThan(0); // the arch's side
+    expect(FOOTER_VIEW.look.offset).toBeGreaterThan(0); // the Flatiron, across the walk
     expect(FOOTER_VIEW.eye.alt).toBeGreaterThan(FOOTER_VIEW.look.alt);
   });
 });

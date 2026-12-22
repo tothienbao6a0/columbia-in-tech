@@ -1,5 +1,5 @@
 /**
- * Life on Morningside, pure: how the people, pigeons, squirrels and traffic
+ * Street life, pure: how the people, pigeons, squirrels and traffic
  * of the hero world move. No three.js here; life.ts turns these numbers into
  * instanced, toon-shaded bodies.
  *
@@ -11,8 +11,9 @@
  * instead of returning a new one.
  */
 import type { Part } from './kit';
+import type { Who } from './person';
 import type { PlacedPart } from './render';
-import { LOOP, R, zoneAt } from './world';
+import { CROSSWALKS, LOOP, R, latitudeAt, latitudeSlope, offsetAt, zoneAt } from './world';
 
 export const TAU = Math.PI * 2;
 
@@ -50,7 +51,7 @@ export type StreetPoint = { s: number; o: number };
 export function streetOf(x: number, y: number, z: number, out: StreetPoint): StreetPoint {
   const l = Math.hypot(x, y, z) || 1;
   out.s = (Math.atan2(x, z) * R + LOOP) % LOOP;
-  out.o = -Math.asin(clamp(y / l, -1, 1)) * R;
+  out.o = offsetAt(out.s, -Math.asin(clamp(y / l, -1, 1)) * R);
   return out;
 }
 
@@ -61,12 +62,14 @@ export function streetOf(x: number, y: number, z: number, out: StreetPoint): Str
  * right-handed, ready for Matrix4.makeBasis.
  */
 export function streetFrame(s: number, o: number, heading: number, out: { [i: number]: number }) {
-  const a = s / R, b = o / R;
+  const a = s / R, b = latitudeAt(s, o) / R, rise = latitudeSlope(s, o);
   const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
   const ux = sa * cb, uy = -sb, uz = ca * cb; // world.onLoop's dir
-  const rx = -sa * sb, ry = -cb, rz = -ca * sb; // toward +o
+  // The road's forward (x of it along the parallel, y toward +o) and its right, turned by the heading.
+  const e = Math.hypot(cb, rise) || 1, x = cb / e, y = rise / e;
   const ch = Math.cos(heading), sh = Math.sin(heading);
-  const fx = ca * ch + rx * sh, fy = ry * sh, fz = -sa * ch + rz * sh; // along +s is (cos a, 0, −sin a)
+  const p = x * ch - y * sh, q = y * ch + x * sh;
+  const fx = ca * p - sa * sb * q, fy = -cb * q, fz = -sa * p - ca * sb * q;
   out[0] = ux; out[1] = uy; out[2] = uz;
   out[3] = fx; out[4] = fy; out[5] = fz;
   out[6] = uy * fz - uz * fy; out[7] = uz * fx - ux * fz; out[8] = ux * fy - uy * fx;
@@ -232,21 +235,6 @@ export function follow(m: Mover, ts: number, to: number, dt: number, rate: numbe
   m.distance += step;
   if (step / dt > 0.2) m.heading = Math.atan2(dO, ds);
   return step / dt;
-}
-
-/* ── Stairs ──────────────────────────────────────────────────────── */
-
-/** A flight of steps rising toward +z, then a landing (props/low-library.ts flight()). */
-export type Flight = { z0: number; n: number; rise: number; run: number; landingTo: number };
-
-/** Low Library's first flight and landing, in its own unscaled frame (props/low-library.ts: zF1 = −33, zF2 = −23, then shifted +4.5 to centre the building). */
-export const LOW_FLIGHT: Flight = { z0: -28.5, n: 6, rise: 0.21, run: 0.5, landingTo: -18.5 };
-
-/** Height of the tread underfoot at z (0 in front of the flight). */
-export function stairTop(z: number, f: Flight) {
-  if (z < f.z0 || z > f.landingTo) return 0;
-  const i = Math.floor((z - f.z0) / f.run);
-  return Math.min(i + 1, f.n) * f.rise;
 }
 
 /* ── Pigeons ─────────────────────────────────────────────────────── */
@@ -583,10 +571,11 @@ export function keepOutOf(points: readonly StreetPoint[], roadHalf = 6): KeepOut
   return { s0, s1, inner: side * Math.max(inner, 1e-3) };
 }
 
-/** Metres from s to the nearest painted crosswalk (ground.ts paints one where s ≡ 20 mod 40). */
+/** Metres from s to the nearest painted crosswalk (world.ts CROSSWALKS). */
 export function crosswalkDistance(s: number) {
-  const d = (((s - 20) % 40) + 40) % 40;
-  return Math.min(d, 40 - d);
+  let d = Infinity;
+  for (const c of CROSSWALKS) d = Math.min(d, Math.abs(wrapDelta(s - c)));
+  return d;
 }
 
 /** The speed a vehicle wants at u: cruise, easing off for crosswalks and the U-turns. */
@@ -811,7 +800,34 @@ export function streetHeading(pos: readonly number[], tangent: readonly number[]
   const sa = Math.sin(s), ca = Math.cos(s), sb = Math.sin(b), cb = Math.cos(b);
   const along = tangent[0] * ca - tangent[2] * sa;
   const across = -tangent[0] * sa * sb - tangent[1] * cb - tangent[2] * ca * sb;
-  return Math.atan2(across, along);
+  return Math.atan2(across, along) - Math.atan2(latitudeSlope(s * R, offsetAt(s * R, b * R)), cb);
+}
+
+/* ── Café seats ──────────────────────────────────────────────────── */
+
+/** A chair at a café table, in the prop's own frame: the seat's centre and top, and the way it faces (a unit vector to its table's centre). */
+export type Seat = { table: number; x: number; y: number; z: number; fx: number; fz: number };
+
+/**
+ * The chairs of a café (props/extra.ts cafeTables), read off its parts so a
+ * sitter is always on the seat that is drawn, facing its own table. In
+ * table order, two to a table.
+ */
+export function cafeSeats(parts: readonly Part[]): Seat[] {
+  const round = (p: Part, d: number) => p.shape === 'cylinder' && Math.abs(p.size[0] - d) < 0.01 && p.size[1] < 0.06;
+  const tops = parts.filter((p) => round(p, 0.62) && p.at[1] > 0.6);
+  const out: Seat[] = [];
+  for (const p of parts) {
+    if (!round(p, 0.42) || p.at[1] < 0.3) continue;
+    let table = -1, best = 1;
+    for (let i = 0; i < tops.length; i++) {
+      const d = Math.hypot(tops[i].at[0] - p.at[0], tops[i].at[2] - p.at[2]);
+      if (d < best) (best = d), (table = i);
+    }
+    if (table < 0) continue;
+    out.push({ table, x: p.at[0], y: p.at[1] + p.size[1], z: p.at[2], fx: (tops[table].at[0] - p.at[0]) / best, fz: (tops[table].at[2] - p.at[2]) / best });
+  }
+  return out.sort((a, b) => a.table - b.table);
 }
 
 /* ── Who is where ────────────────────────────────────────────────── */
@@ -819,68 +835,92 @@ export function streetHeading(pos: readonly number[], tangent: readonly number[]
 /**
  * The cast, as street-plan data (s, o in metres; layout.ts is the map they
  * avoid, and life-motion.test.ts checks every beat against it). `small`
- * marks the members kept on phones.
+ * marks the members kept on phones, `who` one of person.ts's regulars
+ * (anyone else is dealt a seeded look).
  *
- * Lanes: College Walk's paving is clear for |o| ≤ ~4.3 (its lamp posts stand
- * at ±4.95, benches at ±6.15; the sundial sits at s ≈ −9, o −4.6). West of
- * Broadway, 116th's north sidewalk is walkable under the awnings at +8.6
- * (lamps at +7.6, shopfronts from ~+9; the subway stairs at s ≈ 121 and 139
- * and the bus shelter at s ≈ 193–199 sit between beats); its south side only
- * by the kerb, −6.3 (hydrant, bins and news box at −7 to −7.6).
- * Morningside's stoops reach +7.5 and −7 and the river wall runs on to
- * s ≈ 513, so its walkers keep to +6.5 / −6.4. Narrow sidewalks get one
- * walker per stretch, so nobody walks through anybody.
+ * Lanes. The square's walk is clear for |o| ≤ ~4.3 (its lamp posts stand at
+ * ±4.95, benches at ±6.15). Broadway's right sidewalk is walkable under the
+ * awnings at +8.6 (lamps at +7.6; the subway stairs at s ≈ 121 and 139 and the
+ * bus shelter at s ≈ 193–199 sit between beats), its left only by the kerb,
+ * −6.3 (hydrant, bins and news box at −7 to −7.6). On the Embarcadero
+ * a hedge runs down the middle and soul.ts has a jogger at ±2.6 and a big dog
+ * out to −3.5, so walkers take the strip by the water, +4 to +5. On San Francisco's street the ladies'
+ * sidewalk is open to +9.6 as far as the hydrant (s ≈ 587); past the cable car
+ * (s ≈ 611–619) it is clear at +6.6, and the left kerb at −6.4 all the way.
+ * Every beat keeps to its own block, out of the side streets' mouths (world.ts SIDE_STREETS).
+ * Narrow sidewalks get one walker per stretch, so nobody walks through anybody.
  */
-export type Walker = { route: Route; lo: number; hi: number; small?: boolean; dog?: boolean };
+export type Walker = {
+  route: Route;
+  lo: number;
+  hi: number;
+  small?: boolean;
+  who?: Who;
+  /** Walking a dog, pushing a stroller, or on a call the whole way. */
+  dog?: boolean;
+  stroller?: boolean;
+  call?: boolean;
+  /** Someone walking with them, this far to +o, the two of them talking. */
+  beside?: { o: number; who?: Who };
+};
 export const WALKERS: Walker[] = [
-  // College Walk
-  { route: { s0: -6, s1: 60, o: -4.0, speed: 1.25, pause: 3, phase: 0 }, lo: -4.3, hi: -3.5 },
-  { route: { s0: -88, s1: -28, o: -4.0, speed: 1.15, pause: 3.5, phase: 18 }, lo: -4.3, hi: -3.5 },
-  { route: { s0: -50, s1: 70, o: -1.9, speed: 1.0, pause: 4, phase: 40 }, lo: -2.2, hi: -1.5, small: true, dog: true },
-  { route: { s0: -88, s1: 10, o: 1.6, speed: 1.35, pause: 2, phase: 25 }, lo: 1.2, hi: 1.95, small: true },
-  { route: { s0: -70, s1: 85, o: 2.7, speed: 1.15, pause: 3.5, phase: 70 }, lo: 2.45, hi: 3.0, small: true },
-  { route: { s0: -40, s1: 88, o: 3.8, speed: 1.4, pause: 2.5, phase: 12 }, lo: 3.5, hi: 4.2 },
-  // Broadway
-  { route: { s0: 142, s1: 172, o: 8.6, speed: 1.3, pause: 3, phase: 30 }, lo: 8.45, hi: 8.75 },
-  { route: { s0: 300, s1: 231, o: 8.6, speed: 1.2, pause: 2.5, phase: 60 }, lo: 8.45, hi: 8.75, small: true },
-  { route: { s0: 154, s1: 114, o: -6.3, speed: 1.1, pause: 4, phase: 9 }, lo: -6.45, hi: -6.2 },
-  { route: { s0: 164, s1: 300, o: -6.3, speed: 1.35, pause: 3, phase: 95 }, lo: -6.45, hi: -6.2, small: true },
-  // Morningside
-  { route: { s0: 516, s1: 600, o: 6.5, speed: 1.2, pause: 3, phase: 20 }, lo: 6.3, hi: 6.7, small: true },
-  { route: { s0: 688, s1: 606, o: 6.5, speed: 1.05, pause: 4, phase: 50 }, lo: 6.3, hi: 6.7 },
-  { route: { s0: 588, s1: 492, o: -6.4, speed: 1.3, pause: 2, phase: 33 }, lo: -6.6, hi: -6.25 },
-  { route: { s0: 600, s1: 688, o: -6.4, speed: 1.15, pause: 3, phase: 77 }, lo: -6.6, hi: -6.25, small: true },
+  // New York: the square
+  { route: { s0: -6, s1: 60, o: -4.0, speed: 1.25, pause: 3, phase: 0 }, lo: -4.3, hi: -3.5, who: 'oliveCoat' },
+  { route: { s0: -88, s1: -28, o: -4.0, speed: 1.15, pause: 3.5, phase: 18 }, lo: -4.3, hi: -3.5, who: 'navyBlazer', call: true },
+  { route: { s0: -50, s1: 70, o: -1.9, speed: 1.0, pause: 4, phase: 40 }, lo: -2.2, hi: -1.5, small: true, who: 'greenCoat', dog: true },
+  { route: { s0: -88, s1: 10, o: 1.4, speed: 1.35, pause: 2, phase: 25 }, lo: 1.1, hi: 1.7, small: true, who: 'camelCoat' },
+  { route: { s0: -40, s1: 85, o: 2.7, speed: 1.1, pause: 3.5, phase: 70 }, lo: 2.45, hi: 3.0, small: true, who: 'greyCoat', beside: { o: 0.85, who: 'sageBlazer' } },
+  // New York: Broadway
+  { route: { s0: 142, s1: 172, o: 8.6, speed: 1.3, pause: 3, phase: 30 }, lo: 8.45, hi: 8.75, who: 'rustDress' },
+  { route: { s0: 278, s1: 231, o: 8.6, speed: 1.2, pause: 2.5, phase: 60 }, lo: 8.45, hi: 8.75, small: true, who: 'rolledShirt' },
+  { route: { s0: 196, s1: 142, o: -6.3, speed: 1.1, pause: 4, phase: 9 }, lo: -6.45, hi: -6.2, who: 'plumKnit' },
+  { route: { s0: 218, s1: 278, o: -6.3, speed: 1.35, pause: 3, phase: 95 }, lo: -6.45, hi: -6.2, small: true },
+  // San Francisco: the Embarcadero
+  { route: { s0: 312, s1: 484, o: 3.85, speed: 1.1, pause: 4, phase: 15 }, lo: 3.7, hi: 4.1, small: true, who: 'navyDress', beside: { o: 0.85, who: 'tealShirt' } },
+  // San Francisco: the painted ladies' street
+  { route: { s0: 516, s1: 574, o: 6.9, speed: 1.1, pause: 3, phase: 20 }, lo: 6.7, hi: 7.1, small: true, who: 'newParent', stroller: true },
+  { route: { s0: 662, s1: 620, o: 6.6, speed: 1.05, pause: 4, phase: 50 }, lo: 6.45, hi: 6.75, who: 'creamKnit' },
+  { route: { s0: 580, s1: 492, o: -6.4, speed: 1.3, pause: 2, phase: 33 }, lo: -6.6, hi: -6.25 },
+  { route: { s0: 601, s1: 662, o: -6.4, speed: 1.15, pause: 3, phase: 77 }, lo: -6.6, hi: -6.25, small: true, who: 'charcoalBlazer', call: true },
 ];
 
-/** People standing about: two pairs talking on College Walk, two at the halal cart. */
-export type Stander = { s: number; o: number; heading: number; seed: number; small?: boolean };
+/** Someone standing in a group (or alone, on the phone): everyone in one shares its number. */
+export type Stander = { s: number; o: number; heading: number; seed: number; group: number; who?: Who; small?: boolean; glass?: boolean; call?: boolean };
+/** People standing round (s, o) at `r` metres, facing in, taking turns to talk; `turn` spins the ring. */
+export function gather(group: number, s: number, o: number, r: number, turn: number, people: readonly Pick<Stander, 'who' | 'small' | 'glass'>[]): Stander[] {
+  return people.map((p, i) => {
+    const a = turn + (i * TAU) / people.length;
+    return { ...p, group, s: s + r * Math.cos(a), o: o + r * Math.sin(a), heading: a + Math.PI, seed: group * 1.3 + (i * TAU) / people.length };
+  });
+}
 export const STANDERS: Stander[] = [
-  { s: -60.45, o: 3.6, heading: 0, seed: 0, small: true },
-  { s: -59.55, o: 3.6, heading: Math.PI, seed: Math.PI, small: true },
-  { s: 31, o: -0.95, heading: Math.PI / 2, seed: 1.3 },
-  { s: 31, o: 0.0, heading: -Math.PI / 2, seed: 1.3 + Math.PI },
-  { s: 175.0, o: 7.3, heading: 0.15, seed: 2.2 },
-  { s: 174.1, o: 7.9, heading: -0.3, seed: 4.0 },
+  // In the square, two catching up and four with drinks; two waiting on lunch at the halal cart; three by the Ferry Building; three outside the ladies.
+  ...gather(0, -60, 3.6, 0.58, 0, [{ who: 'navyDress', small: true }, { who: 'tealShirt', small: true }]),
+  ...gather(1, 31, -0.2, 0.86, 0.5, [{ who: 'creamKnit', glass: true, small: true }, { who: 'charcoalBlazer', glass: true, small: true }, { who: 'rustDress', glass: true, small: true }, { who: 'stoneBlazer', glass: true }]),
+  ...gather(2, 174.5, 7.5, 0.58, 0.2, [{ who: 'oliveCoat' }, { who: 'sageBlazer' }]),
+  ...gather(3, 355, 10.2, 0.72, 0.9, [{ who: 'wineCoat', glass: true, small: true }, { who: 'greyCoat', glass: true, small: true }, { who: 'creamKnit', glass: true }]),
+  // Two on a brownstone street, two on one of the victorians'.
+  ...gather(5, 208 + 5, -44, 0.55, 0.4, [{ who: 'creamKnit' }, { who: 'greenCoat' }]),
+  ...gather(6, 590.3 - 5.2, 34, 0.55, 1.2, [{ who: 'tealShirt', small: true }, { who: 'plumKnit', small: true }]),
+  ...gather(4, 545, 8.9, 0.7, 0.3, [{ who: 'rolledShirt' }, { who: 'navyBlazer' }, { who: 'camelCoat' }]),
 ];
 
-/** Students reading on Low Library's first flight: x across the steps and the tread they sit on (Low's own unscaled frame). */
-export type Sitter = { x: number; step: number; seed: number; small?: boolean };
-export const SITTERS: Sitter[] = [
-  { x: -19, step: 4, seed: 0.4 },
-  { x: -12, step: 3, seed: 1.9, small: true },
-  { x: -7.5, step: 5, seed: 3.1 },
-  { x: 10, step: 4, seed: 4.4, small: true },
-  { x: 17, step: 3, seed: 5.6, small: true },
+/** Two people at a table of the nth café along the plan (life.ts finds the chairs in the built world; a café that is not there seats nobody). */
+export type Table = { cafe: number; table: number; who: readonly [Who, Who]; seed: number; small?: boolean };
+export const TABLES: Table[] = [
+  { cafe: 0, table: 1, who: ['plumKnit', 'slateKnit'], seed: 0.4, small: true },
+  { cafe: 1, table: 0, who: ['navyBlazer', 'rolledShirt'], seed: 1.9, small: true },
+  { cafe: 1, table: 2, who: ['stoneBlazer', 'slateKnit'], seed: 3.1 },
 ];
 
-/** Pigeons: a flock mid-College Walk, a few by the halal cart. Home spread and the ground they keep to. */
+/** Pigeons: a flock in the square, a few by the halal cart. Home spread and the ground they keep to. */
 export type Flock = { s: number; o: number; spreadS: number; spreadO: number; oMin: number; oMax: number; n: number; nSmall: number };
 export const FLOCKS: Flock[] = [
   { s: 20, o: 0, spreadS: 6, spreadO: 0.9, oMin: -4.4, oMax: 4.4, n: 10, nSmall: 7 },
   { s: 170.5, o: 6.7, spreadS: 1.5, spreadO: 0.3, oMin: 6.3, oMax: 7.1, n: 3, nSmall: 2 },
 ];
 
-/** Squirrels' lawns beside College Walk (clear of the hedges at ±8.5 and the halls beyond). */
+/** Squirrels' lawns beside the square's walk, clear of the hedges at ±8.5. */
 export const LAWNS: (Lawn & { small?: boolean })[] = [
   { s0: -46, s1: -14, o0: -17, o1: -9.6, small: true },
   { s0: 20, s1: 50, o0: 9.6, o1: 13.5, small: true },
@@ -900,7 +940,7 @@ export const TRAFFIC: { track: Track; cars: Vehicle[] }[] = [
     ],
   },
   {
-    // Morningside: 489.4 → 691.3
+    // San Francisco's street: 489.4 → 691.3
     track: { a: 493.8, b: 687, lane: 3 },
     cars: [
       { kind: 'sedan', length: 4.3, cruise: 7, color: 2, small: true },

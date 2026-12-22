@@ -1,14 +1,14 @@
 /**
- * Motion for the horizon and sky life of "Morning on Morningside", pure.
+ * Motion for the horizon and sky life of the two cities, pure.
  *
  * The planet is tiny (the ground curves away ~25 m from the eye), so the
  * distant city cannot stand on the real ground. It is a backdrop that rides
  * with the camera in its own frame: x east, y the camera's local up, z
  * south. East is the planet's pole (the loop's axis, +y) laid flat onto the
  * ground plane, so the skyline stays put as the camera turns and as you
- * walk the loop: forward along the loop is always south (Midtown ahead),
- * its right is west (the Hudson, where Riverside's water lies), its left
- * east. Bearings are compass radians: 0 north, π/2 east, clockwise.
+ * walk the loop: forward along the loop is always south
+ * (Midtown ahead, or Twin Peaks), its right is west (the bay, along the
+ * Embarcadero), its left east. Bearings are compass radians: 0 north, π/2 east, clockwise.
  *
  * Everything here writes into `out` objects or arrays and allocates
  * nothing, so it can run every frame.
@@ -103,15 +103,12 @@ export function loopPosition(p: V3, radius: number): number {
 }
 
 /**
- * The street layer's two variants (horizon.ts STREET): inland the river
- * side (west) has Riverside Park and Claremont's roofs in front of the
- * Hudson; on the promenade the river opens to the Palisades and the land
- * side (east) becomes Riverside Park's slope and Riverside Drive's wall.
- * This is how much of the promenade variant shows at loop position s: 1
- * inside [from, to], 0 well outside, easing over `blend` metres centred on
- * each end so the shapes sink and rise as you walk, never pop.
+ * How much of a stretch of the loop [from, to] you are in at s: the horizon's
+ * skylines and neighbourhoods (horizon.ts) rise and sink by it. 1 inside, 0
+ * well outside, easing over `blend` metres centred on each end, so the shapes
+ * sink and rise as you walk, never pop.
  */
-export function promenadeWeight(s: number, from: number, to: number, loop: number, blend: number): number {
+export function stretchWeight(s: number, from: number, to: number, loop: number, blend: number): number {
   const w = (x: number) => ((x % loop) + loop) % loop;
   const into = Math.min(w(s - from), w(to - s)); // metres inside, if inside
   const out = Math.min(w(from - s), w(s - to)); // metres outside, if outside
@@ -233,7 +230,7 @@ export const GULLS = {
     { period: 27, duration: 19, offset: 7, salt: 211 },
     { period: 41, duration: 23, offset: 16, salt: 223 },
   ],
-  /** Over the Hudson: west, give or take. */
+  /** Over the water: west, give or take. */
   bearing: 270 * DEG,
   spread: 36 * DEG,
   span: 1.8,
@@ -241,8 +238,8 @@ export const GULLS = {
 } as const;
 
 /**
- * Lone gull k: wheels in a slow, wide circle over the river side, drifting
- * along the river, 0.5–4.5° above eye level, 42–62 m out.
+ * Lone gull k: wheels in a slow, wide circle over the water side, drifting
+ * along the shore, 0.5–4.5° above eye level, 42–62 m out.
  */
 export function gullAt(k: number, cycle: number, u: number, pos: V3, heading: V3): void {
   const s = 300 + k * 17;

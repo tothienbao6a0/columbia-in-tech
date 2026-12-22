@@ -1,6 +1,5 @@
 /**
- * The soul of Morningside, pure: how the busker, the students on South Lawn,
- * the cyclists, the jogger, the big dog, the leaves, the steam, the flags,
+ * The soul of the two cities, pure: how the busker, the cyclists, the jogger, the big dog, the leaves, the steam, the flags,
  * the banners and the rooftop birds move, and how people react to the lion.
  * No three.js here; soul.ts turns these numbers into instanced, toon-shaded
  * shapes.
@@ -71,7 +70,7 @@ export function bannerAngles(t: number, n: number, seed: number, out: { [i: numb
 
 /**
  * The swaying banner's trim, after the painted one on the other arm (signs.ts paintBanner): a cream
- * hem at the top and bottom and a three-pointed crown. Each piece is a box riding one strip (`k`, from
+ * hem at the top and bottom and the community's ∈. Each piece is a box riding one strip (`k`, from
  * the top) of a banner `w` × `h` cut into `strips`: `dx` across and `dy` up from that strip's centre,
  * `sw` × `sh` in size, so it swings with its strip and never straddles a seam. The second banner used
  * to carry one cream square on bare blue: next to the painted banner it read as a placeholder.
@@ -89,10 +88,10 @@ export function bannerTrim(w: number, h: number, strips: number): TrimPiece[] {
   return [
     at(0.07, 0, w, 0.03 * h), // top hem
     at(0.86, 0, w, 0.05 * h), // bottom hem
-    at(0.56, 0, 0.46 * w, 0.06 * h), // the crown's band
-    at(0.48, -0.17 * w, 0.08 * w, 0.1 * h), // its three points, the middle one taller
-    at(0.465, 0, 0.08 * w, 0.13 * h),
-    at(0.48, 0.17 * w, 0.08 * w, 0.1 * h),
+    at(0.5, -0.2 * w, 0.09 * w, 0.28 * h), // the ∈: its spine
+    at(0.5 - 0.12, 0.04 * w, 0.41 * w, 0.04 * h), // and three bars, the middle one shorter
+    at(0.5, 0.01 * w, 0.35 * w, 0.04 * h),
+    at(0.5 + 0.12, 0.04 * w, 0.41 * w, 0.04 * h),
   ];
 }
 
@@ -203,61 +202,6 @@ export function toss(t: number, offset: number, out: Toss): Toss {
     out.phase = TOSS_LANDED;
     out.u = 1;
   }
-  return out;
-}
-
-/* ── Frisbee ────────────────────────────────────────────────────────── */
-
-/** Seconds in the air, seconds held before the throw back, the lift of the arc and its sideways curve (metres). */
-export const FRISBEE = { flight: 2.5, hold: 1.7, lift: 1.15, curve: 1.3, hand: 0.4, from: 1.0, to: 1.3 } as const;
-export type Frisbee = {
-  /** Who threw it (0 or 1); who holds it when it is not flying. */
-  from: number;
-  flying: boolean;
-  /** 0..1 through the flight. */
-  u: number;
-  /** 0 at player 0, 1 at player 1. */
-  along: number;
-  /** Metres to the left of the line from player 0 to player 1. */
-  side: number;
-  h: number;
-  bank: number;
-  /** Throwing arm per player: −1 wound up, 0 at rest, +1 follow-through. */
-  arm: [number, number];
-  /** How far each player reaches for the catch (0..1); they lean into it. */
-  reach: [number, number];
-};
-export const newFrisbee = (): Frisbee => ({ from: 0, flying: false, u: 0, along: 0, side: 0, h: 0, bank: 0, arm: [0, 0], reach: [0, 0] });
-
-/**
- * Two people throwing a frisbee back and forth. Each throw leaves the
- * thrower's right hand, floats up in a slow arc that curves left, and comes
- * down into the catcher's right hand; the catcher reaches and leans for it,
- * holds it a moment, winds up and sends it back. Deterministic in t.
- */
-export function frisbee(t: number, out: Frisbee): Frisbee {
-  const F = FRISBEE.flight, H = FRISBEE.hold, P = F + H;
-  const c = ((t % (2 * P)) + 2 * P) % (2 * P);
-  const from = c < P ? 0 : 1, to = 1 - from;
-  const tau = c - from * P;
-  out.from = from;
-  out.flying = tau < F;
-  out.u = out.flying ? tau / F : 1;
-  const u = out.u;
-  // In the thrower's frame (left positive): from their right hand to the catcher's right hand, bulging left.
-  const lat = -FRISBEE.hand + 2 * FRISBEE.hand * u + FRISBEE.curve * Math.sin(Math.PI * u);
-  out.side = from === 0 ? lat : -lat;
-  out.along = from === 0 ? u : 1 - u;
-  out.h = FRISBEE.from + (FRISBEE.to - FRISBEE.from) * u + FRISBEE.lift * Math.sin(Math.PI * u);
-  out.bank = 0.35 * Math.cos(Math.PI * u);
-  // The thrower follows through, then rests; the catcher reaches over the last 0.7 s, then lowers it.
-  const follow = out.flying ? smoothstep(0, 0.12, tau) * (1 - smoothstep(0.25, 0.9, tau)) : 0;
-  const held = out.flying ? 0 : tau - F;
-  const windup = out.flying ? 0 : smoothstep(H - 0.55, H - 0.2, held) * (1 - smoothstep(H - 0.12, H, held));
-  out.arm[from] = follow;
-  out.arm[to] = -windup;
-  out.reach[from] = 0;
-  out.reach[to] = out.flying ? smoothstep(F - 0.75, F - 0.1, tau) : 1 - smoothstep(0, 0.45, held);
   return out;
 }
 
@@ -558,7 +502,7 @@ export function clampToLead(hs: number, ho: number, ts: number, to: number, len:
 
 /* ── Finding things in the built world ──────────────────────────────── */
 
-/** A lamp post's Columbia-blue banner (College Walk's and the street lamps'), not a flag panel or an awning. */
+/** A lamp post's Columbia-blue banner (the square's and the street lamps'), not a flag panel or an awning. */
 export function isBanner(part: Part) {
   const [w, h, d] = part.size;
   return part.shape === 'box' && part.tone === 'columbia' && w >= 0.3 && w <= 0.8 && h >= 0.8 && h <= 1.4 && d <= 0.05;

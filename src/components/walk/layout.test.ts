@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { crossings } from './ground';
-import { HALLS, HUB, LANDMARK_SPOTS, LAUNDRY, TOUR, PARKED, PLAN, isBlocked, placedProps } from './layout';
+import { HUB, LANDMARKS, LAUNDRY, TOUR, PARKED, PLAN, isBlocked, outline, overlapping, placedProps, type Rect } from './layout';
 import { TRAFFIC } from './life-motion';
-import * as LANDMARKS from './props/landmarks';
-import { K, LOOP, groundAt, onLoop, zoneAt } from './world';
+import { streetUnder } from './network';
+import { K, LOOP, SIDE, SIDE_STREETS, cityAt, groundAt, latitudeAt, onLoop, onSideStreet, sideStreetAt, zoneAt } from './world';
 
-describe('Morningside layout', () => {
+describe('the street plan', () => {
   it('blocks inside a building, but not the far side of the planet from it', () => {
     const truck = PLAN.find((p) => p.prop === 'foodTruck')!;
     expect(isBlocked(onLoop(truck.s, truck.offset).dir)).toBe(true);
-    // The antipode projects onto the truck's footprint; it is open road on Morningside.
+    // The antipode projects onto the truck's footprint; it is open ground.
     expect(isBlocked(onLoop(truck.s + LOOP / 2, -truck.offset).dir)).toBe(false);
-    const low = PLAN.find((p) => p.prop === 'lowLibrary')!;
-    expect(isBlocked(onLoop(low.s + LOOP / 2, -low.offset).dir)).toBe(false);
+    const flat = PLAN.find((p) => p.prop === 'flatiron')!;
+    expect(isBlocked(onLoop(flat.s, flat.offset).dir)).toBe(true);
+    expect(isBlocked(onLoop(flat.s + LOOP / 2, 0).dir)).toBe(false);
   });
 
   it('keeps every letter and the delivery spot on open ground', () => {
@@ -21,114 +22,90 @@ describe('Morningside layout', () => {
   });
 });
 
-/** Raw plan s (before the K stretch) of the first placement of a prop. */
-const rawS = (prop: string) => PLAN.find((p) => p.prop === prop)!.s / K;
-const centred = (s: number) => (s > LOOP / K / 2 ? s - LOOP / K : s);
+const SCENERY = new Set(['planeTree', 'palmTree', 'lampPost', 'puddle', 'hedge', 'laundryLine', 'bench', 'trafficCone', 'sawhorse', 'streetSign', 'trafficLight']);
+const lots = placedProps()
+  .filter((p) => !p.pl.along && !SCENERY.has(p.pl.prop))
+  .map(({ pl, prop, frame }) => ({ pl, lot: { frame, hx: prop.footprint[0] * (frame.scale ?? 1), hz: prop.footprint[1] * (frame.scale ?? 1) } satisfies Rect }));
+const buildings = lots.filter(({ lot }) => lot.hx * lot.hz > 12 && lot.hx > 2.5);
+const name = (p: { pl: { prop: string; s: number; offset: number } }) => `${p.pl.prop} at ${(p.pl.s / K).toFixed(1)}, ${p.pl.offset.toFixed(1)}`;
 
-describe('the campus as an alum knows it', () => {
-  // s grows west (toward Broadway); offset + is north (Low's side), − south (Butler's).
-  const H = HALLS;
-  const gates = PLAN.filter((p) => p.prop === 'collegeGate').map((p) => centred(p.s / K));
-  const broadwayGate = Math.max(...gates), amsterdamGate = Math.min(...gates);
-
-  it('puts Low north and Butler south on one axis, College Walk between the gates', () => {
-    const low = PLAN.find((p) => p.prop === 'lowLibrary')!, butler = PLAN.find((p) => p.prop === 'butlerLibrary')!;
-    expect(low.s).toBe(butler.s);
-    expect(low.offset).toBeGreaterThan(0);
-    expect(butler.offset).toBeLessThan(0);
-    expect(amsterdamGate).toBeLessThan(0);
-    expect(broadwayGate).toBeGreaterThan(0);
+describe('two cities, no campus', () => {
+  it('stands each city’s landmarks in that city, the skyline’s on the right, on the rim', () => {
+    const NY = ['flatiron', 'chryslerBuilding', 'empireState', 'washingtonArch', 'tomsRestaurant'] as const;
+    const SF = ['ferryBuilding', 'goldenGate', 'salesforceTower', 'transamerica'] as const;
+    for (const n of NY) expect({ n, city: cityAt(LANDMARKS[n].s * K) }).toEqual({ n, city: 'new-york' });
+    for (const n of SF) expect({ n, city: cityAt(LANDMARKS[n].s * K) }).toEqual({ n, city: 'san-francisco' });
+    for (const n of ['flatiron', 'chryslerBuilding', 'empireState', 'ferryBuilding', 'goldenGate', 'transamerica'] as const) expect(LANDMARKS[n].offset).toBeGreaterThan(0);
+    // Every one of them is placed, where it says.
+    for (const [prop, at] of Object.entries(LANDMARKS)) expect(PLAN).toContainEqual(expect.objectContaining({ prop, s: at.s * K, offset: at.offset }));
+    // The bridge towers and the ferry's pier stand in the bay; everything else on dry ground.
+    for (const n of ['brooklynTower', 'goldenGate'] as const) expect(groundAt(LANDMARKS[n].s * K, LANDMARKS[n].offset)).toBe('water');
+    for (const n of [...NY, 'salesforceTower', 'transamerica'] as const) expect({ n, wet: groundAt(LANDMARKS[n].s * K, LANDMARKS[n].offset) === 'water' }).toEqual({ n, wet: false });
   });
 
-  it('stands every hall on its side of the walk and its end of campus', () => {
-    for (const h of [H.philosophy, H.kent, H.earl, H.dodge]) expect(h.offset).toBeGreaterThan(0);
-    for (const h of [H.hamilton, H.johnJay, H.hartleyWallach, H.journalism]) expect(h.offset).toBeLessThan(0);
-    // East (Amsterdam) halls at s < 0, west (Broadway) halls at s > 0, all between the gates.
-    for (const h of [H.philosophy, H.kent, H.hamilton, H.johnJay, H.hartleyWallach]) expect(h.s).toBeLessThan(0);
-    for (const h of [H.earl, H.dodge, H.journalism]) expect(h.s).toBeGreaterThan(0);
-    for (const h of [H.philosophy, H.kent, H.earl, H.dodge, H.hamilton, H.johnJay, H.hartleyWallach, H.journalism]) {
-      expect(h.s).toBeGreaterThan(amsterdamGate);
-      expect(h.s).toBeLessThan(broadwayGate);
-      expect(PLAN).toContainEqual(expect.objectContaining({ prop: 'campusHall', seed: h.seed, s: h.s * K, offset: h.offset }));
+  it('leaves nothing of the campus standing', () => {
+    const gone = /^(low|butler|campusHall|college|thinker|sundial|stPauls|riversideChurch|grants|morningside|stJohn)/;
+    expect(PLAN.filter((p) => gone.test(p.prop))).toEqual([]);
+  });
+
+  it('fills both streets with their own houses: brownstones only in New York, victorians only in San Francisco', () => {
+    for (const p of PLAN) {
+      if (p.prop === 'brownstoneRow') expect(cityAt(p.s)).toBe('new-york');
+      if (p.prop === 'victorianRow' || p.prop === 'paintedLadies') expect(cityAt(p.s)).toBe('san-francisco');
     }
-    expect(H.philosophy.s).toBeLessThan(H.kent.s); // Philosophy by Amsterdam, Kent nearer Low
-    expect(H.earl.offset).toBeGreaterThan(H.dodge.offset); // Earl up at Low Plaza's corner, Dodge on the walk
-    expect(H.earl.s).toBeLessThan(H.dodge.s);
-    expect(H.johnJay.offset).toBeLessThan(H.hamilton.offset); // John Jay south of Hamilton
-  });
-
-  it('keeps the sundial in the walk by the axis and The Thinker by Philosophy Hall', () => {
-    const sundial = PLAN.find((p) => p.prop === 'sundial')!;
-    expect(zoneAt(sundial.s)).toBe('college-walk');
-    expect(Math.abs(sundial.offset)).toBeLessThan(7);
-    expect(Math.abs(centred(sundial.s / K)) * K).toBeLessThan(12);
-    const thinker = PLAN.find((p) => p.prop === 'thinker')!;
-    expect(thinker.offset).toBeGreaterThan(0);
-    expect(Math.abs(thinker.s / K - H.philosophy.s) * K).toBeLessThan(25);
-  });
-
-  it('puts the neighbourhood round the right corners: Barnard north past Broadway, the Hudson beyond Riverside', () => {
-    expect(zoneAt(H.barnard.s * K)).toBe('broadway');
-    expect(H.barnard.offset).toBeGreaterThan(0);
-    expect(rawS('subwayEntrance')).toBeGreaterThan(broadwayGate);
-    expect(zoneAt(H.presidentsHouse.s * K)).toBe('morningside');
-    expect(H.presidentsHouse.offset).toBeGreaterThan(0);
   });
 });
 
-describe('landmark spots', () => {
-  const names = Object.keys(LANDMARK_SPOTS);
-
-  it('stands each landmark on dry ground, its scaled footprint inside its box', () => {
-    for (const [name, { s, offset, scale, box }] of Object.entries(LANDMARK_SPOTS)) {
-      expect({ name, inside: s >= box.s0 && s <= box.s1 && offset >= box.o0 && offset <= box.o1 }).toEqual({ name, inside: true });
-      const placed = PLAN.find((p) => p.prop === name);
-      expect({ name, placed: placed && [+(placed.s / K).toFixed(6), placed.offset, placed.scale] }).toEqual({ name, placed: [s, offset, scale] });
-      // The prop's own footprint (x along the road, z away from it), scaled, with a metre of slack.
-      const parts = LANDMARKS[name as keyof typeof LANDMARKS]().parts;
-      const half = (i: 0 | 2) => Math.max(...parts.map((q) => Math.abs(q.at[i]) + q.size[i] / 2)) * scale;
-      const alongRaw = (half(0) - 1) / K, across = half(2) - 1;
-      expect({ name, fits: s - alongRaw >= box.s0 && s + alongRaw <= box.s1 && offset - across >= box.o0 && offset + across <= box.o1 }).toEqual({ name, fits: true });
-      const wet: string[] = [];
-      for (let rs = box.s0; rs <= box.s1; rs += 1)
-        for (let o = box.o0; o <= box.o1; o += 1) if (groundAt(rs * K, o) === 'water') wet.push(`${name} ${rs}, ${o}`);
-      expect(wet).toEqual([]);
-    }
+describe('buildings on bent streets', () => {
+  it('stands no building in another, on the inside of a bend or round a corner', () => {
+    const into: string[] = [];
+    for (const [i, a] of buildings.entries()) for (const b of buildings.slice(i + 1)) if (overlapping(a.lot, b.lot)) into.push(`${name(a)} / ${name(b)}`);
+    expect(buildings.length).toBeGreaterThan(80);
+    expect(into).toEqual([]);
   });
 
-  it('keeps the letters and the hub clear of the landmarks', () => {
-    for (const l of [...TOUR, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
+  it('keeps every building off the roads: the loop, the side streets and the avenues', () => {
+    const over: string[] = [];
+    for (const b of buildings) {
+      if (['foodTruck', 'cableCar', 'parkedCar', 'halalCart', 'busShelter', 'subwayEntrance', 'cafeTables', 'bikeDock', 'brooklynTower', 'goldenGate', 'ferryBuilding', 'sloop', 'tugboat', 'sidewalkShed'].includes(b.pl.prop)) continue;
+      for (const p of outline(b.lot)) {
+        const side = sideStreetAt(p.s, p.offset);
+        // Room to walk on the side street's sidewalk (its kerb is at 3.8).
+        if (side && Math.abs(side.across) < SIDE.half - 0.4) over.push(`${name(b)} in a side street`);
+        if (groundAt(p.s, p.offset) === 'asphalt') over.push(`${name(b)} on the road`);
+      }
+    }
+    expect(over).toEqual([]);
   });
 
-  it('places nothing else in a spot, soft props and trees included', () => {
-    for (const p of PLAN) {
-      if (names.includes(p.prop) || p.along) continue;
-      const rs = p.s / K;
-      for (const [name, { box }] of Object.entries(LANDMARK_SPOTS))
-        expect({ name, prop: p.prop, inside: rs >= box.s0 && rs <= box.s1 && p.offset >= box.o0 && p.offset <= box.o1 }).toEqual({ name, prop: p.prop, inside: false });
-    }
+  it('leaves both sidewalks and the crown of every side street open to walk, from end to end', () => {
+    const shut: string[] = [];
+    for (const x of SIDE_STREETS)
+      for (let o = x.from + 1; o < 88; o += 0.5) {
+        const at = (m: number) => onLoop(x.s + m / Math.cos(latitudeAt(x.s, x.side * o) / 130), x.side * o).dir;
+        if (isBlocked(at(0))) shut.push(`${(x.s / K).toFixed(0)}, ${x.side * o}`);
+        for (const m of [1, -1]) if (![4, 5.9].some((w) => !isBlocked(at(m * w)))) shut.push(`${(x.s / K).toFixed(0)}, ${x.side * o} sidewalk`);
+      }
+    expect(shut).toEqual([]);
   });
 
-  it('puts each landmark on its real side of 116th', () => {
-    const L = LANDMARK_SPOTS;
-    expect(L.stPaulsChapel.offset).toBeGreaterThan(0);
-    expect(L.stPaulsChapel.s).toBeLessThan(0); // north-east of Low
-    expect(L.tomsRestaurant.offset).toBeLessThan(0);
-    expect(zoneAt(L.tomsRestaurant.s * K)).toBe('broadway');
-    for (const l of [L.riversideChurch, L.grantsTomb]) {
-      expect(l.offset).toBeGreaterThan(0);
-      expect(zoneAt(l.s * K)).toBe('broadway'); // up the drive from the corner where the loop turns south
-    }
-    expect(L.grantsTomb.offset).toBeGreaterThan(L.riversideChurch.offset); // 122nd, north of the church
-    expect(zoneAt(L.morningsideStairs.s * K)).toBe('morningside');
-    expect(zoneAt(L.stJohnTheDivine.s * K)).toBe('morningside');
-    expect(L.stJohnTheDivine.offset).toBeLessThan(0);
+  it('puts letters round corners: on the loop, down side streets and on the avenues', () => {
+    const kinds = TOUR.map((l) => { const u = streetUnder(l)!; expect({ l, on: !!u }).toEqual({ l, on: true }); return Math.abs(l.offset) < 12 ? 'loop' : onSideStreet(l.s, l.offset) ? 'side' : 'avenue'; });
+    for (const k of ['loop', 'side', 'avenue']) expect(kinds.filter((x) => x === k).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('makes the bay solid but for the pier, and no one can walk out over the water', () => {
+    expect(isBlocked(onLoop(280 * K, 20).dir)).toBe(true);
+    expect(isBlocked(onLoop(280 * K, 5).dir)).toBe(false);
+    expect(isBlocked(onLoop(216 * K, 12).dir)).toBe(false);
   });
 });
 
 describe('warm details on the street', () => {
   const placed = placedProps();
-  const cars = placed.filter((p) => p.pl.prop === 'parkedCar');
+  const all = placed.filter((p) => p.pl.prop === 'parkedCar');
+  /** Those on the loop's own kerbs; the rest stand along the side streets. */
+  const cars = all.filter((c) => Math.abs(c.pl.offset) < 6), side = all.filter((c) => Math.abs(c.pl.offset) >= 6);
   const raw = (s: number) => s / K;
   /** World point of a prop-frame point. */
   const world = (f: (typeof placed)[number]['frame'], p: number[]) => [0, 1, 2].map((i) => f.origin[i]! + (f.x[i]! * p[0]! + f.y[i]! * p[1]! + f.z[i]! * p[2]!) * (f.scale ?? 1));
@@ -138,12 +115,12 @@ describe('warm details on the street', () => {
     return [f.x, f.y, f.z].map((a) => (a[0]! * d[0]! + a[1]! * d[1]! + a[2]! * d[2]!) / k);
   };
 
-  it('parks five cars, one a yellow cab, along the kerbs of Broadway’s and Amsterdam’s blocks', () => {
+  it('parks five cars, one a yellow cab, along the kerbs of the two streets', () => {
     expect(cars.length).toBe(5);
     expect(cars.filter((c) => c.pl.opts?.cab).length).toBe(1);
     expect(PARKED.length).toBe(5);
     for (const c of cars) {
-      expect(['broadway', 'morningside']).toContain(zoneAt(c.pl.s));
+      expect(['broadway', 'hillside']).toContain(zoneAt(c.pl.s));
       // Nose along the road, the kerb side 0.25 m off the kerb at |offset| 6, on asphalt.
       const along = onLoop(c.pl.s, c.pl.offset).forward;
       expect(Math.abs(c.frame.x.reduce((a, v, i) => a + v * along[i]!, 0))).toBeGreaterThan(0.99);
@@ -151,6 +128,18 @@ describe('warm details on the street', () => {
       expect(outer).toBeGreaterThan(5.6);
       expect(outer).toBeLessThan(6);
       for (const ds of [-2.3, 0, 2.3]) expect(groundAt(c.pl.s + ds, c.pl.offset)).toBe('asphalt');
+    }
+  });
+
+  it('parks along the side streets too, at the kerb on asphalt, leaving the crown of the road clear', () => {
+    expect(side.length).toBeGreaterThanOrEqual(SIDE_STREETS.length);
+    for (const c of side) {
+      const st = sideStreetAt(c.pl.s, c.pl.offset)!;
+      const out = onLoop(st.street.s, c.pl.offset);
+      expect(Math.abs(c.frame.x.reduce((a, v, i) => a + v * out.right[i]!, 0))).toBeGreaterThan(0.99); // nose along the street
+      expect(Math.abs(st.across) + c.prop.footprint[1] - 0.1).toBeLessThan(SIDE.road + 0.05);
+      expect(Math.abs(st.across) - c.prop.footprint[1]).toBeGreaterThan(1);
+      for (const p of outline({ frame: c.frame, hx: c.prop.footprint[0] - 0.3, hz: c.prop.footprint[1] - 0.15 })) expect(groundAt(p.s, p.offset)).toBe('asphalt');
     }
   });
 
@@ -186,10 +175,11 @@ describe('warm details on the street', () => {
   it('strings the laundry line from one apartment’s fire escape to the next one’s party wall', () => {
     const line = placed.find((p) => p.pl.prop === 'laundryLine')!;
     expect(raw(line.pl.s)).toBeCloseTo(LAUNDRY.s);
+    const { length, height } = LAUNDRY.opts;
     const apt = (s: number) => placed.find((p) => p.pl.prop === 'prewarApartment' && Math.abs(raw(p.pl.s) - s) < 1e-6)!;
-    const east = apt(138), west = apt(157);
-    const ends = [-LAUNDRY.length / 2, LAUNDRY.length / 2].map((x) => world(line.frame, [x, LAUNDRY.height, 0]));
-    // One end at the outer rail of 138's fire escapes (x = −15.3 − 1.15 in its frame), within a landing's length; the other on 157's party wall (x = 15).
+    const east = apt(149), west = apt(166.5);
+    const ends = [-length / 2, length / 2].map((x) => world(line.frame, [x, height, 0]));
+    // One end at the outer rail of the first one's fire escapes (x = −15.3 − 1.15 in its frame), within a landing's length; the other on the second one's party wall (x = 15).
     const [a, b] = [local(east.frame, ends[1]!), local(west.frame, ends[0]!)];
     expect(Math.abs(a[0]! + 16.45)).toBeLessThan(0.2);
     expect(Math.abs(Math.abs(a[2]!) - 4.05)).toBeLessThan(2.4);

@@ -1,240 +1,218 @@
 /**
- * The margin: the belt between the street plan and the city. Every prop of
- * the plan (layout.ts) stands within ~73 m of the loop and the city's caps
- * (fabric.ts) begin at CAP.from = 80 m, but most of the plan stays inside
- * 35 m. That left a bare band 40 m wide all round the planet: plaza paving on
- * campus, a sidewalk 70 m wide on the streets. From the orb it was the
- * largest single shape on the globe (a tan moat round a ringed town), the
- * dive fell over it, and from a roof it was the view.
+ * The margin: what stands behind and between the street plan's own buildings, out to the perimeter avenue.
+ * The hand-made fronts (layout.ts) line the main street and part of every side street; behind them the ground
+ * was bare: a tan moat round a ringed town, the largest single shape on the globe, and from any corner you saw
+ * that the street was one building deep.
  *
- * Here it is built up the way the real neighbourhood is behind its fronts:
- * two strips of lots each side, in blocks with cross streets between, every
- * lot kept clear of the plan's own buildings. What stands there follows the
+ * Here every block is closed the way real ones are. Along each of its edges a row of lots stands shoulder to
+ * shoulder: on the avenue, down both sides of every side street, and in the gaps the plan leaves in its own
+ * main-street fronts. Every lot keeps clear of the plan's buildings and of the streets. Inside is what is
+ * left: rear yards (world.ts inYard, painted by ground.ts) with garden trees. What stands there follows the
  * stretch of loop it backs onto:
  *
- *   campus      the rest of McKim, Mead & White's campus: brick halls with
- *               limestone trim under hipped copper roofs.
- *   streets     rowhouses and pre-war slabs, fabric.ts's own lots, kept low
- *               (they sink below the street's horizon; from a roof or orbit
- *               they close the gap to the city).
- *   riverside   Riverside Park inland (trees); nothing on the Hudson side.
- *   park        Morningside Park's woods, both sides.
+ *   city   rowhouses and slabs, fabric.ts's own lots in the dress of the city they stand in.
+ *   park   the hilltop park's trees, across from the painted ladies.
+ *   bay    nothing: open water.
  *
  * Pure and computed once, like fabric.ts: the parts go to buildParts with the
  * rest (no new draws: the same shapes), and marginBlocked answers collision.
  */
-import { box, mulberry32, pyramid, type Part, type Tone } from './kit';
-import { CAP, capFrame, fitRect, lotParts, lotWidths, rectOutline, sDiff, treeParts, type Lot, type Side } from './fabric';
-import { placedProps } from './layout';
+import { mulberry32 } from './kit';
+import { CAP, capFrame, lotHeight, lotMass, lotParts, treeParts, type Lot, type Side } from './fabric';
+import { buildWorld, outline, overlapping, standing, type Rect } from './layout';
+import { coverOf, massesNear, massesOf, pointIn } from './masses';
 import type { PlacedPart, PropFrame } from './render';
-import { K, LOOP, R, toStreet, wrap, zoneAt, type Vec3 } from './world';
+import { DOWNTOWN, K, LOOP, R, SIDE, SIDE_STREETS, SQUARE, groundAt, inYard, loopGap, norm, onLoop, onSideStreet, toStreet, wrap, zoneAt, type Vec3 } from './world';
 
 export const MARGIN = {
-  /** The two strips of lots each side, |offset| bands (metres): back to back, a rear gap between. */
-  strips: [
-    [45, 60.5],
-    [62, CAP.from - 1.5],
-  ] as const,
-  /** A block's length along its strip's outer edge, and the cross street between blocks (metres). */
-  block: 42,
-  cross: 7,
-  /** How far every lot keeps from the plan's own buildings (metres). */
-  clear: 2.5,
-  /** Morningside Park's woods, raw plan s (layout.ts RAW units): ground.ts G.park lays its lawn. */
-  park: [318, 382] as const,
-  /** Park trees: grid spacing (metres). */
+  /** The avenue's row: its fronts stand here, |offset| metres, behind the avenue's sidewalk. */
+  avenue: CAP.from - 1.5,
+  /** Lots: the widths a rowhouse and a slab may take and how deep they stand, metres; the narrowest gap worth filling. */
+  rowhouse: [5.4, 7.2],
+  slab: [11, 16],
+  depth: [9.5, 13],
+  least: 4.6,
+  /** Between neighbours, and between a lot and the plan's own buildings (metres). */
+  party: 0.12,
+  clear: 0.3,
+  /** The view from the square's walk out to the arch and the Flatiron stays open this far either side of the axis (metres). */
+  axis: 15,
+  /** The hilltop park, raw plan s (layout.ts RAW units), left of the road only: ground.ts G.park lays its lawn. */
+  park: [320, 382],
+  /** Trees: grid spacing in the park and in the yards, and how far a garden tree keeps from any wall, its crown's radius (metres). */
   grove: 7.5,
-  /** Storeys: campus halls and street lots. */
-  hall: [3, 5] as const,
+  garden: 6.5,
+  gardenClear: 3,
+  /** The most storeys a lot stands. */
   city: 5,
 } as const;
 
-export type MarginKind = 'campus' | 'city' | 'park' | 'river';
+export type MarginKind = 'city' | 'park' | 'bay';
 
 /** What the margin holds behind the loop at s (metres) on `side` (1 right of travel, −1 left). */
 export function marginKind(s: number, side: Side): MarginKind {
   const raw = wrap(s) / K;
-  if (raw >= MARGIN.park[0] && raw <= MARGIN.park[1]) return 'park';
-  switch (zoneAt(s)) {
-    case 'college-walk':
-    case 'campus-east':
-      return 'campus';
-    case 'riverside':
-      return side > 0 ? 'river' : 'park';
-    default:
-      return 'city';
-  }
+  if (side < 0 && raw >= MARGIN.park[0] && raw <= MARGIN.park[1]) return 'park';
+  return side > 0 && zoneAt(s) === 'embarcadero' ? 'bay' : 'city';
 }
 
-/** A box in plan space: s range (metres, as signed distance from `s`) and signed offset range. */
-type PlanBox = { s: number; ds0: number; ds1: number; o0: number; o1: number };
+/** Where the main street's fronts stand at s, |offset| metres. */
+export function frontAt(s: number, side: Side): number {
+  const z = zoneAt(s);
+  if (z === 'square' || z === 'square-east') return SQUARE.depth + SQUARE.avenue + 2.2;
+  return z === 'embarcadero' && side < 0 ? -DOWNTOWN + 2 : 11.5;
+}
 
-/** The ground box every rigid prop of the plan covers, grown by MARGIN.clear. */
-export function planBoxes(): PlanBox[] {
-  const out: PlanBox[] = [];
-  for (const { pl, prop, frame } of placedProps()) {
-    if (frame.bent) continue; // laid along the road: the walk, the river wall, the gates (all within 10 m)
-    const k = frame.scale ?? 1;
-    const [fx, fz] = prop.footprint;
-    let ds0 = Infinity, ds1 = -Infinity, o0 = Infinity, o1 = -Infinity;
-    for (const [ux, uz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
-      const p = [0, 1, 2].map((i) => frame.origin[i] + frame.x[i] * ux * fx * k + frame.z[i] * uz * fz * k) as Vec3;
-      const st = toStreet(p);
-      const d = sDiff(st.s, pl.s);
-      ds0 = Math.min(ds0, d);
-      ds1 = Math.max(ds1, d);
-      o0 = Math.min(o0, st.offset);
-      o1 = Math.max(o1, st.offset);
-    }
-    const c = MARGIN.clear;
-    out.push({ s: pl.s, ds0: ds0 - c, ds1: ds1 + c, o0: o0 - c, o1: o1 + c });
+/** Does a rectangle standing in `frame` (w × d) come within `gap` of any of them? */
+export const touchesPlan = (rects: readonly Rect[], frame: PropFrame, w: number, d: number, gap: number = MARGIN.clear): boolean => rects.some((r) => overlapping(r, { frame, hx: w / 2, hz: d / 2 }, gap));
+
+export type MarginPlan = { lots: Lot[]; placed: PlacedPart[]; solids: { frame: PropFrame; hx: number; hz: number; s: number; side: Side }[]; trees: number; gardens: number };
+
+/** One edge of a block: `length` metres to line with lots; where a w × d lot stands with its front's middle at `u` along it, and which way (frame z) that front faces. */
+type Edge = { side: Side; length: number; at: (u: number, d: number) => PropFrame; front: 1 | -1; detail: Lot['detail']; ok: (p: { s: number; offset: number }) => boolean };
+
+/** The frame of a lot on a side street: x runs along the street, z along the loop. */
+function sideFrame(s: number, offset: number): PropFrame {
+  const a = onLoop(s, offset - 0.05).dir, b = onLoop(s, offset + 0.05).dir;
+  const y = onLoop(s, offset).dir, m = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+  // right (the meridian) = forward × up on the loop; here z is the loop's forward and x = y × z is minus the meridian.
+  const z: Vec3 = [y[1] * m[2] - y[2] * m[1], y[2] * m[0] - y[0] * m[2], y[0] * m[1] - y[1] * m[0]];
+  const x: Vec3 = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
+  return { origin: y.map((v) => v * R) as Vec3, x, y, z };
+}
+
+/** Every block edge to line, in the order they get their pick of the ground: the main street's gaps, the avenue, the side streets. */
+function edges(): Edge[] {
+  const out: Edge[] = [];
+  for (const side of [1, -1] as const) {
+    const streets = SIDE_STREETS.filter((x) => x.side === side).sort((a, b) => a.s - b.s);
+    streets.forEach((x, i) => {
+      const next = i + 1 < streets.length ? streets[i + 1]!.s : streets[0]!.s + LOOP, from = x.s;
+      // Main street: metres along the road's own line at its fronts.
+      out.push({
+        side, length: next - from, front: -side as 1 | -1, detail: 'near',
+        at: (u, d) => capFrame(wrap(from + u), side * (frontAt(wrap(from + u), side) + d / 2)),
+        ok: (p) => Math.abs(p.offset) >= frontAt(p.s, side) - 0.45 && !(zoneAt(p.s).startsWith('square') && Math.abs(loopGap(p.s, 0)) < MARGIN.axis),
+      });
+      const cos = Math.cos(MARGIN.avenue / R);
+      out.push({
+        side, length: (next - from) * cos, front: side, detail: 'near',
+        at: (u, d) => capFrame(wrap(from + u / cos), side * (MARGIN.avenue - d / 2)),
+        ok: () => true,
+      });
+    });
+    for (const x of streets)
+      for (const way of [1, -1] as const) {
+        const lo = x.from + 4, stand = SIDE.half + 0.15;
+        out.push({
+          side, length: MARGIN.avenue - lo, front: -way as 1 | -1, detail: 'near',
+          at: (u, d) => {
+            const o = side * (lo + u);
+            return sideFrame(wrap(x.s + (way * (stand + d / 2)) / Math.cos(o / R)), o);
+          },
+          ok: () => true,
+        });
+      }
   }
   return out;
 }
 
-/** Does a rectangle standing in `frame` (w × d, on `side`) touch any of the boxes? */
-export function touchesPlan(boxes: readonly PlanBox[], frame: PropFrame, side: Side, w: number, d: number): boolean {
-  const pts = rectOutline(frame, side, w, d).map((p) => ({ s: p.s, o: side * p.a }));
-  const o0 = Math.min(...pts.map((p) => p.o)), o1 = Math.max(...pts.map((p) => p.o));
-  for (const b of boxes) {
-    if (o1 < b.o0 || o0 > b.o1) continue;
-    const ds = pts.map((p) => sDiff(p.s, b.s));
-    if (Math.max(...ds) < b.ds0 || Math.min(...ds) > b.ds1) continue;
-    return true;
-  }
-  return false;
-}
-
-const HALL_BODY: readonly Tone[] = ['brick', 'brick', 'brick', 'limestone'];
-
-/**
- * A campus hall on its lot, in the lot's frame: a brick (or limestone) body sunk 1 m, a granite base, a
- * limestone cornice, a window band per storey on both long faces, a hipped copper (or slate) roof and a
- * chimney at each end.
- */
-export function hallParts(lot: Lot): Part[] {
-  const r = mulberry32(lot.seed);
-  const { w, d, storeys } = lot;
-  const h = storeys * 3.4 + 0.6;
-  const body = HALL_BODY[Math.floor(r() * HALL_BODY.length) % HALL_BODY.length];
-  const trim: Tone = body === 'brick' ? 'limestone' : 'granite';
-  const parts: Part[] = [
-    box(0, -1, 0, w, h + 1, d, body),
-    box(0, -1, 0, w + 0.16, 2.4, d + 0.16, 'granite'),
-    box(0, h - 0.45, 0, w + 0.5, 0.45, d + 0.5, trim),
-    pyramid(0, h, 0, w - 0.3, Math.min(4.5, d * 0.38), d - 0.3, r() < 0.6 ? 'copper' : 'slate'),
-  ];
-  // Chimneys at both ends of the ridge.
-  for (const sx of [-1, 1]) parts.push(box(sx * (w / 2 - 2.2), h, 0, 1, 3.2, 1.2, body));
-  for (let k = 0; k < storeys; k++) parts.push(box(0, 1.9 + k * 3.4, 0, w - 1.6, 1.5, d + 0.1, 'glass'));
-  return parts;
-}
-
-export type MarginPlan = { lots: (Lot & { hall: boolean })[]; placed: PlacedPart[]; solids: { frame: PropFrame; hx: number; hz: number; s: number; side: Side }[]; trees: number };
-
-/** Plan the whole margin. Pure and deterministic. */
+/** Plan the margin: pure, deterministic. `small` thins the trees and roofs; the buildings stay, so collision is the same everywhere. */
 export function planMargin(opts: { small: boolean }): MarginPlan {
   const { small } = opts;
-  const boxes = planBoxes();
-  const lots: MarginPlan['lots'] = [];
-  const placed: PlacedPart[] = [];
-  const solids: MarginPlan['solids'] = [];
-  let trees = 0;
+  const plan = standing();
+  const taken: Rect[] = [...plan];
+  const lots: MarginPlan['lots'] = [], placed: PlacedPart[] = [], solids: MarginPlan['solids'] = [];
   let seq = 0;
 
-  for (const side of [1, -1] as const) {
-    MARGIN.strips.forEach(([aLo, aHi], strip) => {
-      const cosHi = Math.cos(aHi / R);
-      // Blocks round the planet at this strip, ~MARGIN.block long at its outer edge, cross streets between.
-      const n = Math.round((LOOP * cosHi) / (MARGIN.block + MARGIN.cross));
-      const pitch = LOOP / n;
-      const gap = MARGIN.cross / cosHi;
-      const phase = pitch * (side > 0 ? 0.31 : 0.77) + strip * pitch * 0.5;
-      for (let col = 0; col < n; col++) {
-        const sA = phase + col * pitch + gap / 2, sB = sA + pitch - gap;
-        const r = mulberry32((side > 0 ? 1 : 2) * 100003 + strip * 7919 + col * 104729);
-        const kind = marginKind((sA + sB) / 2, side);
-        if (kind === 'river') continue;
-        if (kind === 'park') {
-          // Woods: trees on a jittered grid, clear of anything the plan stands there.
-          const rows = Math.max(1, Math.floor((aHi - aLo) / MARGIN.grove));
-          for (let i = 0; i < rows; i++) {
-            const a = aLo + ((aHi - aLo) * (i + 0.5)) / rows;
-            const len = (sB - sA) * Math.cos(a / R);
-            const m = Math.max(1, Math.floor(len / MARGIN.grove));
-            for (let j = 0; j < m; j++) {
-              const jit = r(), jit2 = r(), keep = r();
-              if (keep > (small ? 0.5 : 0.8)) continue;
-              const s = sA + ((sB - sA) * (j + 0.3 + 0.4 * jit)) / m;
-              const aj = a + (jit2 - 0.5) * MARGIN.grove * 0.4;
-              const frame = capFrame(s, side * aj);
-              if (marginKind(s, side) !== 'park' || touchesPlan(boxes, frame, side, 3, 3)) continue;
-              for (const part of treeParts(7001 + seq++, small)) placed.push({ frame, part });
-              solids.push({ frame, hx: 0.35, hz: 0.35, s: wrap(s), side });
-              trees++;
-            }
-          }
-          continue;
-        }
-        const hall = kind === 'campus';
-        const widths = hall ? hallWidths(r, (sB - sA) * cosHi) : lotWidths(r, (sB - sA) * cosHi);
-        let s0 = sA;
-        widths.forEach(({ kind: lotKind, w }, i) => {
-          const slot = { sA: s0, sB: s0 + w / cosHi, aLo, aHi };
-          s0 = slot.sB;
-          const depth = (aHi - aLo) * (hall ? 0.7 + r() * 0.25 : lotKind === 'rowhouse' ? 0.6 + r() * 0.18 : 0.78 + r() * 0.2);
-          // Strip 0 fronts the loop (its low edge), strip 1 the city's perimeter avenue (its high edge).
-          const aC = strip === 0 ? aLo + depth / 2 : aHi - depth / 2;
-          const inset = 0.06 / cosHi;
-          const fit = fitRect(side, (slot.sA + slot.sB) / 2, aC, w - 0.12, depth, { ...slot, sA: slot.sA + inset, sB: slot.sB - inset }, strip === 0 ? 'lo' : 'hi');
-          const roll = r();
-          // A lot past the end of its block's stretch (campus into street, street into park) is left out: a cross street.
-          if (!fit || marginKind(fit.s, side) !== kind || touchesPlan(boxes, fit.frame, side, fit.w, fit.d)) return;
-          const storeys = hall
-            ? MARGIN.hall[0] + Math.floor(roll * (MARGIN.hall[1] - MARGIN.hall[0] + 1))
-            : lotKind === 'rowhouse'
-              ? roll < 0.15 ? 2 : roll < 0.7 ? 3 : 4
-              : Math.min(MARGIN.city, 4 + Math.floor(roll * 2));
-          const lot: Lot & { hall: boolean } = {
-            side,
-            row: -1 - strip,
-            col,
-            strip: strip as 0 | 1,
-            kind: lotKind,
-            s: wrap(fit.s),
-            offset: side * fit.a,
-            w: fit.w,
-            d: fit.d,
-            storeys,
-            front: (strip === 0 ? -side : side) as 1 | -1,
-            corner: i === 0 ? -1 : i === widths.length - 1 ? 1 : 0,
-            slot,
-            frame: fit.frame,
-            seed: (90001 + seq++ * 7919) >>> 0,
-            hall,
-          };
-          lots.push(lot);
-          for (const part of hall ? hallParts(lot) : lotParts(lot, small)) placed.push({ frame: lot.frame, part });
-          solids.push({ frame: lot.frame, hx: lot.w / 2, hz: lot.d / 2, s: lot.s, side });
-        });
+  edges().forEach((e, n) => {
+    const r = mulberry32(100003 + n * 7919);
+    // What stands near `u`, found once for all the widths tried there. (Lots are pushed to `taken` only between tries.)
+    let nearU = NaN, close: { q: Rect; gap: number }[] = [];
+    const closeTo = (u: number) => {
+      if (u === nearU) return close;
+      const [x, y, z] = e.at(u, 8).origin;
+      nearU = u;
+      close = [];
+      taken.forEach((q, i) => {
+        const o = q.frame.origin;
+        if (Math.abs(o[0] - x) < 60 && Math.abs(o[1] - y) < 60 && Math.abs(o[2] - z) < 60) close.push({ q, gap: i < plan.length ? MARGIN.clear : MARGIN.party });
+      });
+      return close;
+    };
+    const fits = (u: number, w: number, d: number): { rect: Rect; s: number; offset: number } | null => {
+      const frame = e.at(u + w / 2, d), rect: Rect = { frame, hx: w / 2, hz: d / 2 };
+      if (closeTo(u).some(({ q, gap }) => overlapping(q, rect, gap))) return null; // the cheapest test first
+      const c = toStreet(frame.origin);
+      if (marginKind(c.s, e.side) !== 'city') return null;
+      for (const p of outline(rect)) {
+        const a = Math.abs(p.offset);
+        if (p.offset * e.side <= 0 || a > MARGIN.avenue + 0.6 || a < frontAt(p.s, e.side) - 0.45 || !e.ok(p)) return null;
+        if (marginKind(p.s, e.side) !== 'city' || groundAt(p.s, p.offset) === 'water' || onSideStreet(p.s, p.offset)) return null;
       }
-    });
-  }
-  return { lots, placed, solids, trees };
-}
+      return { rect, s: c.s, offset: c.offset };
+    };
+        for (let u = 0; u < e.length - MARGIN.least; ) {
+      const slab = r() < 0.4, [wLo, wHi] = slab ? MARGIN.slab : MARGIN.rowhouse, want = wLo + r() * (wHi - wLo), deep = MARGIN.depth[0] + r() * (MARGIN.depth[1] - MARGIN.depth[0]), roll = r();
+      let got: ReturnType<typeof fits> = null, w = want;
+      // As wide as it would like, or as wide as there is room for; shallower where something stands behind.
+      for (const d of [deep, 7.5]) {
+        for (w = want; !got && w >= MARGIN.least; w -= w > 9 ? 1.5 : 0.6) got = fits(u, w, d);
+        if (got) break;
+      }
+      if (!got) { u += 0.5; continue; }
+      w = got.rect.hx * 2;
+      const kind = w > 9 ? 'slab' : 'rowhouse';
+      const lot: Lot = {
+        side: e.side, row: -1, col: n, strip: 0, kind, s: got.s, offset: got.offset, w, d: got.rect.hz * 2,
+        storeys: kind === 'rowhouse' ? (roll < 0.15 ? 2 : roll < 0.7 ? 3 : 4) : Math.min(MARGIN.city, 4 + Math.floor(roll * 2)),
+        front: e.front, corner: 0, detail: e.detail,
+        slot: { sA: got.s, sB: got.s, aLo: Math.abs(got.offset), aHi: Math.abs(got.offset) },
+        frame: got.rect.frame, seed: (90001 + seq++ * 7919) >>> 0,
+      };
+      lots.push(lot);
+      taken.push(got.rect);
+      u += w + MARGIN.party;
+    }
+  });
 
-/** Hall widths along a strip `length` m long: 14–24 m each, stretched to fill it. */
-function hallWidths(r: () => number, length: number): { kind: Lot['kind']; w: number }[] {
-  const out: { kind: Lot['kind']; w: number }[] = [];
-  let sum = 0;
-  while (sum < length) {
-    const w = 14 + r() * 10;
-    out.push({ kind: 'slab', w });
-    sum += w;
-  }
-  const last = out[out.length - 1];
-  if (out.length > 1 && sum - length > last.w / 2) (out.pop(), (sum -= last.w));
-  return out.map((l) => ({ ...l, w: (l.w * length) / sum }));
+  // The walls, now that everything that could hide one stands: the plan's buildings and every other lot, whichever
+  // row it is in. An end on a side street gets the shops and the cornice round its corner.
+  const built = massesOf(buildWorld()), boxes = lots.map(lotMass);
+  lots.forEach((l, i) => {
+    const reach = Math.hypot(l.w, l.d) / 2 + 2, mid = pointIn(l.frame, 0, 1, 0);
+    const near = massesNear(built, mid, reach + 4).concat(massesNear(boxes, mid, reach).filter((m) => m !== boxes[i]));
+    const corner = ([-1, 1] as const).find((way) => {
+      const at = toStreet([0, 1, 2].map((k) => l.frame.origin[k]! + l.frame.x[k]! * way * (l.w / 2 + 2)) as Vec3);
+      return !!onSideStreet(at.s, at.offset);
+    });
+    const lot: Lot = (lots[i] = { ...l, corner: corner ?? 0, cover: [coverOf(l, lotHeight(l), -1, near), coverOf(l, lotHeight(l), 1, near)] });
+    for (const part of lotParts(lot, small)) placed.push({ frame: lot.frame, part });
+    solids.push({ frame: lot.frame, hx: lot.w / 2, hz: lot.d / 2, s: lot.s, side: lot.side });
+  });
+
+  // Trees: the park's woods, and a few in the yards, on a jittered grid, clear of whatever stands there.
+  const r = mulberry32(7001);
+  const count = { park: 0, city: 0, bay: 0 };
+  for (const side of [1, -1] as const)
+    for (const kind of ['park', 'city'] as const) {
+      const step = kind === 'park' ? MARGIN.grove : MARGIN.garden;
+      for (let a = kind === 'park' ? 45 : 18; a < 77; a += step) {
+        const m = Math.round((LOOP * Math.cos(a / R)) / step);
+        for (let j = 0; j < m; j++) {
+          const jit = r(), jit2 = r(), keep = r();
+          if (keep > (kind === 'park' ? (small ? 0.5 : 0.8) : small ? 0.35 : 0.7)) continue;
+          const s = ((j + 0.3 + 0.4 * jit) / m) * LOOP, offset = side * (a + (jit2 - 0.5) * step * 0.4);
+          if (marginKind(s, side) !== kind || (kind === 'city' && !inYard(s, offset)) || onSideStreet(s, offset)) continue;
+          const frame = { ...capFrame(s, offset), tree: true };
+          if (touchesPlan(taken, frame, 0.7, 0.7, kind === 'park' ? 2 : MARGIN.gardenClear)) continue;
+          for (const part of treeParts(7001 + seq++, small || kind === 'city')) placed.push({ frame, part });
+          solids.push({ frame, hx: 0.35, hz: 0.35, s: wrap(s), side });
+          count[kind]++;
+        }
+      }
+    }
+  return { lots, placed, solids, trees: count.park, gardens: count.city };
 }
 
 const plans = new Map<boolean, MarginPlan>();
@@ -250,19 +228,19 @@ export const marginParts = (opts: { small: boolean }): readonly PlacedPart[] => 
 /** Counts, for budgets and tests. */
 export function marginInfo(opts: { small: boolean }) {
   const p = planned(opts.small);
-  return { lots: p.lots.length, halls: p.lots.filter((l) => l.hall).length, trees: p.trees, instances: p.placed.length, shapes: [...new Set(p.placed.map((x) => x.part.shape))].sort() };
+  return { lots: p.lots.length, trees: p.trees, gardens: p.gardens, instances: p.placed.length, shapes: [...new Set(p.placed.map((x) => x.part.shape))].sort() };
 }
 
 /** Is this point of the planet (a direction) inside a margin building or a park tree's trunk? For collision, like fabricBlocked. */
 export function marginBlocked(p: Vec3): boolean {
   const st = toStreet(p);
   const a = Math.abs(st.offset);
-  if (a < MARGIN.strips[0][0] - 1 || a > MARGIN.strips[1][1] + 1) return false;
+  if (a < 10 || a > CAP.from) return false;
   const side: Side = st.offset > 0 ? 1 : -1;
   const l = Math.hypot(...p) || 1;
   const at = p.map((v) => (v / l) * R) as Vec3;
   for (const s of planned(false).solids) {
-    if (s.side !== side || Math.abs(sDiff(s.s, st.s)) > 20) continue;
+    if (s.side !== side || Math.abs(loopGap(s.s, st.s)) > 20) continue;
     const v = [0, 1, 2].map((i) => at[i] - s.frame.origin[i]);
     const lx = v[0] * s.frame.x[0] + v[1] * s.frame.x[1] + v[2] * s.frame.x[2];
     const lz = v[0] * s.frame.z[0] + v[1] * s.frame.z[1] + v[2] * s.frame.z[2];

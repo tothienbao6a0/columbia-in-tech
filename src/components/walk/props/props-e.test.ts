@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateProp, type Part, type Prop, type Shape } from '../kit';
-import { bikeDock, busShelter, cafeTables, flagpole, foodTruck, mailbox, planter, sidewalkShed, steamStack, streetSign, sundial, thinker, trafficLight } from './extra';
+import { bikeDock, busShelter, cafeTables, flagpole, foodTruck, mailbox, planter, sidewalkShed, steamStack, streetSign, trafficLight } from './extra';
 
 /** Each shape's local y extent in its unit frame (a dome is half height; a flat torus is centred). */
 const LOCAL_Y: Record<Shape, [number, number]> = { box: [0, 1], cylinder: [0, 1], cone: [0, 1], sphere: [0, 1], dome: [0, 0.5], pyramid: [0, 1], wedge: [0, 1], torus: [-0.1, 0.1] };
@@ -9,7 +9,7 @@ const LOCAL_Y: Record<Shape, [number, number]> = { box: [0, 1], cylinder: [0, 1]
 function bounds(p: Part) {
   const [sx, sy, sz] = p.size;
   const [rx, ry, rz] = p.rot ?? [0, 0, 0];
-  const [y0, y1] = LOCAL_Y[p.shape];
+  const [y0, y1] = LOCAL_Y[p.shape] ?? [0, 1];
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const cx of [-0.5, 0.5]) for (const cy of [y0, y1]) for (const cz of [-0.5, 0.5]) {
     let x = cx * sx, y = cy * sy, z = cz * sz;
@@ -34,8 +34,6 @@ function outsideFootprint(p: Prop, slack = 0.5) {
 type Case = { label: string; make: () => Prop; height: [number, number] };
 
 const cases: Case[] = [
-  { label: 'thinker', make: thinker, height: [3.2, 3.8] },
-  { label: 'sundial', make: sundial, height: [3.4, 4.2] },
   { label: 'flagpole', make: flagpole, height: [11.5, 13.5] },
   { label: 'mailbox', make: mailbox, height: [1.0, 1.4] },
   { label: 'busShelter', make: busShelter, height: [2.5, 3.4] },
@@ -104,12 +102,6 @@ describe('extra props', () => {
   it('lights the signal red, amber (cream) and green on both heads', () => {
     const lenses = trafficLight().parts.filter((q) => q.shape === 'cylinder' && q.rot !== undefined && Math.abs(q.size[0] - 0.22) < 1e-9);
     expect(lenses.map((q) => q.tone).sort()).toEqual(['cream', 'cream', 'leaf', 'leaf', 'red', 'red']);
-  });
-
-  it('seats the Thinker on top of his plinth', () => {
-    const bronze = thinker().parts.filter((q) => q.tone === 'bronze' && q.at[1] > 1);
-    expect(bronze.length).toBeGreaterThanOrEqual(20);
-    for (const q of bronze) expect(bounds(q).lo[1]!).toBeGreaterThanOrEqual(1.6 - 1e-9);
   });
 });
 

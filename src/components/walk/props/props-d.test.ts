@@ -186,6 +186,13 @@ describe('broadway props', () => {
     }
   });
 
+  it('keeps the promenade’s paving for walking: nothing taller than a kerb between the hedge’s fence and the benches', () => {
+    for (const q of riversideEdge(40).parts) {
+      const { lo, hi } = bounds(q);
+      if (hi[1]! > 0.2 && lo[1]! < 3) expect(hi[0]! < -6.2 || lo[0]! > -2.2, `${q.shape} ${q.tone} at x ${q.at[0]}`).toBe(true);
+    }
+  });
+
   it('keeps the river surface between y = -1 and 0', () => {
     const water = riversideEdge(40).parts.filter((q) => q.tone === 'water');
     expect(water.length).toBeGreaterThan(0);

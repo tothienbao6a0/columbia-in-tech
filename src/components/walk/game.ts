@@ -1,7 +1,6 @@
 /**
- * "Letters to Morningside": the hero game's rules, pure and tested. A lion
- * courier walks the planet; a letter from each alumni city waits somewhere
- * on the loop; carry it to Low Library's steps. With no one playing,
+ * The hero game's rules, pure and tested. A lion
+ * courier walks the planet; letters wait on the loop and round its corners; carry it to the crossing by the Flatiron. With no one playing,
  * an autopilot makes the rounds so the hero is never still: it follows the
  * road (navigation.ts), eases in and out of its walk, and pauses a beat at
  * each pickup and delivery.
@@ -12,7 +11,6 @@
 import {
   NAV,
   arc,
-  chooseWay,
   clamp,
   clearerSide,
   nearestLetter,
@@ -22,7 +20,7 @@ import {
   rejoinGoal,
   rotate,
   roadDirection,
-  routeLength,
+  walkingDistance,
   signedAngle,
   slideStep,
   smoothstep,
@@ -35,6 +33,7 @@ import {
   type Street,
   type Way,
 } from './navigation';
+import { streetUnder } from './network';
 import { R, onLoop, toStreet, type Vec3 } from './world';
 
 export { arc, normalize, tangent };
@@ -189,9 +188,9 @@ export type Decision = Input & {
 };
 
 /**
- * Which way to walk this step. On the road it follows the road (the carrot);
+ * Which way to walk this step. On the streets it follows them (network.ts);
  * off it, or after stalling, it plans a path round whatever is in the way
- * (A*) and follows that until it is back on the road or at the target.
+ * (A*) and follows that until it is back on a street or at the target.
  */
 function chooseDirection(s: GameState, nav: NavMemory, target: Vec3 | null, key: number, way: Way, blocked?: Blocked) {
   const at = toStreet(s.pos);
@@ -199,11 +198,11 @@ function chooseDirection(s: GameState, nav: NavMemory, target: Vec3 | null, key:
   let pathAt = path ? nav.pathAt : 0;
   let failed = false;
   if (blocked && target) {
-    const offRoad = Math.abs(at.offset) > NAV.band;
+    const offRoad = !streetUnder(at);
     let follow = path ? pursue(at, path, pathAt) : null;
     if (follow && (follow.done || follow.stray > NAV.stray)) path = follow = null;
     if (!path && (offRoad || nav.planFor > 0) && nav.retry <= 0) {
-      // A tight window first (cheap); a wide one if the way round is longer (behind Butler, say).
+      // A tight window first (cheap); a wide one if the way round is longer (behind a whole block, say).
       const goal = rejoinGoal(at, toStreet(target), way);
       path = planPath(at, goal, blocked) ?? planPath(at, goal, blocked, 64, 40000);
       failed = !path;
@@ -213,11 +212,11 @@ function chooseDirection(s: GameState, nav: NavMemory, target: Vec3 | null, key:
       pathAt = follow.index;
       const aim = onLoop(follow.aim.s, follow.aim.offset).dir;
       const want = arc(s.pos, aim) < 1e-9 ? s.heading : tangent(s.pos, aim);
-      return { want, reach: Math.min(NAV.feel, streetDistance(at, follow.aim) + 0.7), path, pathAt, failed };
+      return { want, way, reach: Math.min(NAV.feel, streetDistance(at, follow.aim) + 0.7), path, pathAt, failed };
     }
   }
-  const want = target ? roadDirection(s.pos, s.heading, target, way) : strollDirection(s.pos, s.heading, way);
-  return { want, reach: NAV.feel as number, path: null, pathAt: 0, failed };
+  const road = target ? roadDirection(s.pos, s.heading, target, way) : { dir: strollDirection(s.pos, s.heading, way), way };
+  return { want: road.dir, way: road.way, reach: NAV.feel as number, path: null, pathAt: 0, failed };
 }
 
 /**
@@ -229,10 +228,8 @@ function chooseDirection(s: GameState, nav: NavMemory, target: Vec3 | null, key:
 export function autopilot(s: GameState, letters: readonly Vec3[], hub: Vec3, blocked?: Blocked): Decision {
   const nav = s.nav ?? createNav();
   const { target, letter } = nextTarget(s, letters, hub);
-  const at = toStreet(s.pos);
-  const way = target ? chooseWay(at.s, toStreet(target).s, nav.way) : nav.way;
   const key = target ? letter : NONE;
-  const route = chooseDirection(s, nav, target, key, way, blocked);
+  const route = chooseDirection(s, nav, target, key, nav.way, blocked);
   const want = nav.unstick > 0 ? turned(s.pos, s.heading, nav.side * 1.4) : route.want;
   const { dir, clear } = steer(s.pos, want, blocked, nav.aim, nav.unstick > 0 ? NAV.feel : route.reach);
 
@@ -244,7 +241,7 @@ export function autopilot(s: GameState, letters: readonly Vec3[], hub: Vec3, blo
   const arrive = target ? 0.45 + 0.55 * smoothstep((arc(s.pos, target) * R - reachM) / 8) : 0.45;
   const pace = nav.unstick > 0 ? 0.55 : FEEL.cruise;
   const forward = nav.pause > 0 ? 0 : pace * sharp * room * arrive;
-  return { forward, turn, target, letter, way, aim: dir, path: route.path, pathAt: route.pathAt, failed: route.failed };
+  return { forward, turn, target, letter, way: route.way, aim: dir, path: route.path, pathAt: route.pathAt, failed: route.failed };
 }
 
 /** Move `v` toward `to` by at most `up` (when growing in size) or `down` (when shrinking). */
@@ -352,7 +349,7 @@ function watchProgress(s: GameState, nav: NavMemory, intended: number, moved: nu
   }
   if (!s.target || nav.pause > 0) return;
   // Distance left: along the path when following one, else by road.
-  const left = nav.path ? nav.path.length - nav.pathAt : routeLength(toStreet(s.pos), toStreet(s.target), nav.way);
+  const left = nav.path ? nav.path.length - nav.pathAt : walkingDistance(toStreet(s.pos), toStreet(s.target));
   if (left < nav.best - 1) {
     nav.best = left;
     nav.stalled = 0;

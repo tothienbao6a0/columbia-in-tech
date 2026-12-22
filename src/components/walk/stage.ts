@@ -18,13 +18,15 @@ export type Stage = 'orb' | 'dive' | 'play' | 'rise';
 export const STAGE = {
   diveSeconds: 2.1,
   riseSeconds: 1.5,
+  /** Seconds the lion stands on its landing, taking in the view, before it goes back to its rounds (any key takes over sooner). */
+  restSeconds: 1.8,
   /** Seconds the orb takes to open from nothing when the intro lands. */
   appearSeconds: 0.9,
   /**
    * In orbit the camera looks along the loop's axis, from the sunny side, raised this far (radians)
-   * toward the lion. The loop then wraps the top of the globe as a band (College Walk's lawns, Low on
+   * toward the lion. The loop then wraps the top of the globe as a band (its streets, the landmarks on
    * the rim in profile) and the planet turns like a globe as the courier walks. At 0.32 the band sank
-   * into the rim and the face of the orb was only the polar city: a generic town, not Morningside.
+   * into the rim and the face of the orb was only the polar city: a generic town, not these two.
    */
   tilt: 0.62,
   /** The planet fills this fraction of the orb's radius. */
@@ -138,23 +140,30 @@ export const HORIZON_ALT = 30;
  * Where a dive lands: composed shots, one per stretch of the loop, the lion placed and turned so the
  * follow camera frames the place (s and offset in raw plan units like layout.ts RAW, `face` in degrees
  * right of the loop's forward). The dive used to land wherever the courier happened to be: mid-walk
- * facing west, a lamp post filling a third of the frame, Low out of shot. Now the globe turns the short
+ * facing nowhere, a lamp post filling a third of the frame, the landmark out of shot. Now the globe turns the short
  * way to the nearest of these as the camera falls (swingAt), and the lion stands there a beat before
  * it goes back to its rounds. On a street, the lion and the camera behind it keep out of the traffic's
  * lanes (life-motion.ts TRAFFIC): a car once drove through the landing frame.
  */
 export const LANDINGS = [
-  /** Low Library across College Walk, its steps and Alma Mater square on, a plane tree framing the left. */
-  { name: 'low', s: 10, offset: -4, face: 115 },
-  /** Under the Broadway gate's arch, Broadway and Tom's Restaurant framed in it (short of the traffic's turn). */
-  { name: 'broadway', s: 69, offset: 0, face: -30 },
-  /** Riverside Church and Grant's Tomb back up the drive, from the top of the promenade (past the traffic's turn). */
-  { name: 'riverside', s: 203, offset: -2, face: 105 },
-  /** The 116th St stairs up Morningside Park's cliff, from the crown of the road, between the lanes. */
-  { name: 'stairs', s: 350, offset: 1, face: 30 },
-  /** Down Amsterdam to St. John the Divine's rose window, between the lanes. */
-  { name: 'amsterdam', s: 404, offset: -1.2, face: -16 },
+  /** New York: the Flatiron's prow across the walk and the avenue, square on. */
+  { name: 'flatiron', s: 10, offset: -4, face: 115 },
+  /** Up Broadway: the diner on the corner, the lofts, the Empire State Building over them (short of the traffic's turn). */
+  { name: 'broadway', s: 69, offset: 0, face: 20 },
+  /** San Francisco: the Ferry Building's clock tower at the end of the promenade, the bridges over the water. */
+  { name: 'embarcadero', s: 211.5, offset: 3.6, face: 40 },
+  /** The painted ladies in a row and the Pyramid behind them, from the crown of the road, between the lanes. */
+  { name: 'ladies', s: 352, offset: 0.7, face: 30 },
+  /** Downtown: the victorian rows and the cable car, between the lanes. */
+  { name: 'pyramid', s: 412, offset: -1.2, face: 160 },
 ] as const;
+/**
+ * Where the lion waits when the page opens, on the seam between the two cities: from orbit the Empire State
+ * Building and the Brooklyn Bridge stand on the rim to the right of it, the Ferry Building and the Golden Gate to
+ * the left, so the globe says New York and San Francisco before it has turned.
+ */
+export const OPENING = { s: 211.5, offset: 3.6, face: 0 } as const;
+
 export type Landing = (typeof LANDINGS)[number];
 
 /** Signed shortest way round the loop from a to b, metres. */
@@ -174,7 +183,7 @@ export function landingFor(s: number): Landing {
 }
 
 /** Where the lion stands and which way it faces at a landing: unit position and tangent heading on the planet. */
-export function landingPose(l: Landing): { pos: Vec3; heading: Vec3 } {
+export function landingPose(l: { s: number; offset: number; face: number }): { pos: Vec3; heading: Vec3 } {
   const f = onLoop(l.s * K, l.offset);
   const a = (l.face * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
   return { pos: f.dir, heading: [0, 1, 2].map((i) => f.forward[i] * c + f.right[i] * sn) as Vec3 };

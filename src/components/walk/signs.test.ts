@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { K, onLoop, type Vec3 } from './world';
+import { JUNCTIONS, K, R, cityAt, loopGap, onLoop, onSideStreet, type Vec3 } from './world';
 import { placedProps } from './layout';
 import { framePoint } from './render';
-import { BANNER } from './props/college-walk';
+import { BANNER } from './props/promenade';
 import {
   ATLAS_PAD,
   ATLAS_SIZE,
@@ -21,7 +21,7 @@ import {
   type Facing,
   type Pt,
 } from './signs-atlas';
-import { CROSSINGS, avenueAt, backing, createSigns, quadFor, signGeometry, signQuads, spotsFor } from './signs';
+import { CROSSINGS, backing, createSigns, crossingAt, quadFor, roadAt, signGeometry, signQuads, spotsFor } from './signs';
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const len = (a: Vec3) => Math.hypot(...a);
@@ -103,15 +103,16 @@ describe('hand-drawn strokes', () => {
   });
 });
 
-describe('the signs on Morningside', () => {
+describe('the signs on the streets', () => {
   const placed = placedProps();
   const all = placed.flatMap(({ pl, prop, frame }) => spotsFor(pl, prop).map((spot) => ({ pl, prop, frame, spot })));
   const cells = new Set(all.map((a) => a.spot.cell));
 
-  it('names the avenue at each crossing', () => {
+  it('names the street at each crossing, one for every junction', () => {
+    expect(CROSSINGS.map((c) => c.s * K)).toEqual([...JUNCTIONS]);
     for (const c of CROSSINGS) {
-      expect(avenueAt(c.s * K)).toBe(c.street);
-      expect(avenueAt((c.s + 8) * K)).toBe(c.street);
+      expect(crossingAt(c.s * K)).toBe(c.street);
+      expect(crossingAt((c.s + 8) * K)).toBe(c.street);
     }
   });
 
@@ -121,38 +122,40 @@ describe('the signs on Morningside', () => {
     expect(all.length).toBeGreaterThan(120);
   });
 
-  it('hangs a Columbia banner on both faces of every lamp post, facing along the street', () => {
+  it('hangs the community’s banner on both faces of every lamp post, facing along the street', () => {
     for (const { pl, prop, frame } of placed.filter((p) => p.pl.prop === 'lampPost')) {
       const banners = spotsFor(pl, prop).filter((s) => s.cell === 'banner');
       expect(banners.length).toBe(2);
-      const along = onLoop(pl.s, pl.offset).forward;
-      for (const b of banners) expect(Math.abs(dot(quadFor(frame, b).normal, along))).toBeGreaterThan(0.99);
+      // Along the loop, or along the side street it stands on.
+      const out = onLoop(pl.s, pl.offset + 0.05).dir.map((v, i) => (v - onLoop(pl.s, pl.offset - 0.05).dir[i]!) * (R / 0.1)) as Vec3;
+      const along = onSideStreet(pl.s, pl.offset) ? out : onLoop(pl.s, pl.offset).forward;
+      for (const b of banners) expect(Math.abs(dot(quadFor(frame, b).normal, along)) / len(along)).toBeGreaterThan(0.99);
     }
   });
 
-  it('puts the station name on both sides of both 116 St subway stairs', () => {
+  it('puts the station name on both sides of both subway stairs', () => {
     expect(all.filter((a) => a.spot.cell === 'subway').length).toBe(4);
   });
 
   it('signs every real street on its blades, each across-blade naming its own crossing', () => {
     for (const s of STREETS) expect(cells.has(bladeCell(s))).toBe(true);
     for (const { pl, prop } of placed.filter((p) => p.pl.prop === 'streetSign')) {
+      // It stands at the corner it names, in the city that street is in.
+      expect(Math.min(...JUNCTIONS.map((j) => Math.abs(loopGap(pl.s, j))))).toBeLessThan(8);
+      expect(roadAt(pl.s)).toBe(cityAt(pl.s) === 'new-york' ? 'Broadway' : 'California St');
       const blades = spotsFor(pl, prop).filter((s) => s.cell.startsWith('blade:'));
       expect(blades.length).toBe(4); // two blades, both faces
-      expect(blades.filter((b) => b.cell === bladeCell('W 116 St')).length).toBe(2);
-      expect(blades.filter((b) => b.cell === bladeCell(avenueAt(pl.s))).length).toBe(2);
+      expect(blades.filter((b) => b.cell === bladeCell(roadAt(pl.s))).length).toBe(2);
+      expect(blades.filter((b) => b.cell === bladeCell(crossingAt(pl.s))).length).toBe(2);
     }
   });
 
-  it('shows the one known house number, Wien Hall’s 411, and only there', () => {
-    const numbered = all.filter((a) => a.spot.cell.startsWith('number:'));
-    expect(numbered.map((a) => a.spot.cell)).toEqual(['number:411']); // no made-up addresses on the others
-    expect(CELL_NAMES.filter((c) => c.startsWith('number:'))).toEqual(['number:411']);
-    expect(numbered[0]!.pl.opts?.houseNumber).toBe(411);
+  it('makes up no addresses: no house number is painted anywhere', () => {
+    expect([...CELL_NAMES, ...cells].filter((c) => c.startsWith('number:'))).toEqual([]);
   });
 
-  it('uses the pictures it paints: banners, blades, ghosts, shop boards, flyers and the cab', () => {
-    for (const c of ['banner', 'subway', 'ghost:panel', 'ghost:wall', 'cab:side', 'cab:top', 'number:411'] as const) expect(cells.has(c)).toBe(true);
+  it('uses the pictures it paints: banners, blades, ghosts, shop boards and flyers', () => {
+    for (const c of ['banner', 'subway', 'ghost:panel', 'ghost:wall'] as const) expect(cells.has(c)).toBe(true);
     expect([...cells].filter((c) => c.startsWith('shop:')).length).toBeGreaterThanOrEqual(4);
     expect([...cells].filter((c) => c.startsWith('flyer:')).length).toBeGreaterThanOrEqual(4);
   });
@@ -175,8 +178,8 @@ describe('the signs on Morningside', () => {
     }
   });
 
-  it("hangs the painted banner on College Walk's lamps, on the bent strip where the boards are drawn", () => {
-    const walk = all.filter((a) => a.pl.prop === 'collegeWalk');
+  it("hangs the painted banner on the square's lamps, on the bent strip where the boards are drawn", () => {
+    const walk = all.filter((a) => a.pl.prop === 'promenade');
     // The walk is laid as a bent strip; its banner boards were blank slabs before (signs skipped bent strips).
     expect(walk.length).toBeGreaterThan(0);
     expect(walk.every((a) => a.frame.bent && a.spot.cell === 'banner')).toBe(true);

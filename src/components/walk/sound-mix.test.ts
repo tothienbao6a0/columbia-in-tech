@@ -84,34 +84,34 @@ describe('mix by place', () => {
     }
   });
 
-  it('puts traffic on the avenues and the river on Riverside', () => {
+  it('puts traffic on the streets and the water on the Embarcadero', () => {
     const at = (name: string) => mixAt({ zone: name, offset: 0, s: mid(ZONES.find((z) => z.name === name)!) });
-    expect(at('broadway').traffic).toBeGreaterThan(at('college-walk').traffic * 4);
-    expect(at('morningside').traffic).toBeGreaterThan(0.5);
-    expect(at('riverside').river).toBeGreaterThan(0.3);
+    expect(at('broadway').traffic).toBeGreaterThan(at('square').traffic * 4);
+    expect(at('hillside').traffic).toBeGreaterThan(0.5);
+    expect(at('embarcadero').river).toBeGreaterThan(0.3);
     expect(at('broadway').river).toBe(0);
-    expect(at('college-walk').voices).toBeGreaterThan(at('riverside').voices);
+    expect(at('square').voices).toBeGreaterThan(at('embarcadero').voices);
   });
 
-  it('falls back to the named zone without s, and to College Walk for an unknown one', () => {
+  it('falls back to the named zone without s, and to the square for an unknown one', () => {
     expect(mixAt({ zone: 'broadway', offset: 0 }).traffic).toBe(ZONE_MIX.broadway.traffic);
-    expect(mixAt({ zone: 'nowhere', offset: 0 }).voices).toBe(ZONE_MIX['college-walk'].voices);
+    expect(mixAt({ zone: 'nowhere', offset: 0 }).voices).toBe(ZONE_MIX.square.voices);
   });
 
   it('louder river at the wall, quieter voices out on the lawns', () => {
     const s = mid(ZONES[2]);
-    expect(mixAt({ zone: 'riverside', offset: 14, s }).river).toBeGreaterThan(mixAt({ zone: 'riverside', offset: -10, s }).river);
+    expect(mixAt({ zone: 'embarcadero', offset: 14, s }).river).toBeGreaterThan(mixAt({ zone: 'embarcadero', offset: -10, s }).river);
     const c = mid(ZONES[0]);
-    expect(mixAt({ zone: 'college-walk', offset: 30, s: c }).voices).toBeLessThan(mixAt({ zone: 'college-walk', offset: 0, s: c }).voices);
+    expect(mixAt({ zone: 'square', offset: 30, s: c }).voices).toBeLessThan(mixAt({ zone: 'square', offset: 0, s: c }).voices);
   });
 
-  it('plays the sax only near Low’s steps', () => {
+  it('plays the sax only near the Flatiron crossing', () => {
     expect(saxNear(HUB.s, HUB.offset)).toBe(1);
     expect(saxNear(HUB.s + 40, HUB.offset)).toBeGreaterThan(0);
     expect(saxNear(HUB.s + 40, HUB.offset)).toBeLessThan(1);
     expect(saxNear(HUB.s + 100, 0)).toBe(0);
-    expect(mixAt({ zone: 'riverside', offset: 0, s: mid(ZONES[2]) }).sax).toBe(0);
-    // Low is at s = 0, so a lion just behind the wrap point still hears it.
+    expect(mixAt({ zone: 'embarcadero', offset: 0, s: mid(ZONES[2]) }).sax).toBe(0);
+    // The crossing is at s = 0, so a lion just behind the wrap point still hears it.
     expect(saxNear(LOOP - 5, HUB.offset)).toBe(1);
   });
 

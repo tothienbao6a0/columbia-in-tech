@@ -1,5 +1,5 @@
 /*
- * The footer's view of Low, alive: the hero's world (scene.ts) from a held
+ * The footer's view of the Flatiron, alive: the hero's world (scene.ts) from a held
  * pose (still.ts FOOTER_VIEW), with the people, traffic, birds and the lion
  * on its rounds going on in it. Loaded only when the footer comes near
  * (FooterWorld.tsx); draws only while it is on screen and the tab is shown.
@@ -26,7 +26,7 @@ export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
 
-  const world = createWorld(THREE, renderer, { small });
+  const world = await createWorld(THREE, renderer, { small });
   const camera = new THREE.PerspectiveCamera(FOOTER_VIEW.fov, 1, 0.1, 700);
   const up = new THREE.Vector3();
   const hold = (v: HeldView) => {
@@ -47,7 +47,7 @@ export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
   hold(FOOTER_VIEW);
   world.inkPass.setSkyAlpha(1);
 
-  // The lion starts where the hero opens, at Low's steps, already on its rounds.
+  // The lion starts where the hero opens, by the square, already on its rounds.
   const start = landingPose(LANDINGS[0]);
   const tourDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
   const hubDir = onLoop(HUB.s, HUB.offset).dir;

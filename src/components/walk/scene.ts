@@ -1,10 +1,14 @@
 /*
  * The world as three.js: renderer, palette, light, ground, sky, props, life,
  * the lion and the ink pass, built once. The home hero (Walk.tsx) and the
- * footer's view of Low (FooterWorld.tsx) each build one and drive it their
+ * footer's view of the Flatiron (FooterWorld.tsx) each build one and drive it their
  * own way: the hero with a follow camera and its stages, the footer from a
  * held pose (still.ts). What moves is the same in both: the people, the
  * traffic, the birds, the lion on its rounds.
+ *
+ * It is built in steps with the main thread given back between them, and its
+ * shaders compile off it, so the page's own intro keeps moving. What the two
+ * worlds can share (where every part stands) is worked out once.
  */
 import type * as THREE_NS from 'three';
 import { INK_LAYER, createInk } from './ink';
@@ -12,15 +16,17 @@ import { TONES, type Tone } from './kit';
 import { buildWorld, isBlocked } from './layout';
 import { createLife } from './life';
 import { marginBlocked, marginParts } from './margin';
+import { clearCrowns } from './masses';
 import { fabricBlocked, fabricParts } from './fabric';
 import { createLion } from './lion';
+import { joinTerrains, slices, turn } from './loading';
 import { createSoul } from './soul';
-import { SHADOW_INTENSITY, buildParts, toonRamp } from './render';
+import { SHADOW_INTENSITY, buildParts, sortParts, toonRamp, type PlacedPart, type ShapeData } from './render';
 import { createGround } from './ground';
 import { createHorizon } from './horizon';
 import { createSigns } from './signs';
 import { createSky } from './sky';
-import { buildTerrain } from './terrain';
+import { buildTerrain, type Terrain } from './terrain';
 import type { Vec3 } from './world';
 
 type Three = typeof THREE_NS;
@@ -46,14 +52,42 @@ export function createRenderer(THREE: Three, pixel: number): THREE_NS.WebGLRende
   renderer.setPixelRatio(pixel);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV === 'development'; // reading the logs waits for the compiler
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // crisp cel shadow shapes
   return renderer;
 }
 
-export type World = ReturnType<typeof createWorld>;
+/** Every part of the world and its instance data, by screen size: the hero and the footer draw the same ones. */
+const partsCache = new Map<boolean, { placed: PlacedPart[]; sorted: ShapeData[] }>();
 
-export function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { small }: { small: boolean }) {
+async function worldParts(THREE: Three, tones: Record<Tone, THREE_NS.Color>, small: boolean) {
+  const cached = partsCache.get(small);
+  if (cached) return cached;
+  // The streets of the loop, the blocks behind them (margin.ts) and the city over the rest of the planet (fabric.ts), in the same draws.
+  const streets = buildWorld();
+  await turn();
+  // Three plans plant trees and build houses without knowing each other's: the crowns are pruned over all of them.
+  const placed = clearCrowns([...streets, ...marginParts({ small }), ...fabricParts({ small })]);
+  await turn();
+  const sorted: ShapeData[] = [];
+  for (const shape of sortParts(THREE, placed, tones)) {
+    sorted.push(shape);
+    await turn();
+  }
+  const made = { placed, sorted };
+  partsCache.set(small, made);
+  return made;
+}
+
+/** Parts to a slice of the climbing heights: ~30 ms each on a laptop. */
+const TERRAIN_SLICE = 8000;
+/** Longest to wait for the shaders before drawing anyway, ms. */
+const COMPILE_WAIT = 3000;
+
+export type World = Awaited<ReturnType<typeof createWorld>>;
+
+export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { small }: { small: boolean }) {
   // ── Palette: muted, warm stone and cool sky, one Columbia-blue accent ──
   const hex = (h: string) => new THREE.Color(h);
   const tones: Record<Tone, THREE_NS.Color> = {
@@ -112,23 +146,30 @@ export function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { sm
   });
   ground.mesh.layers.enable(INK_LAYER);
   scene.add(ground.mesh);
+  await turn();
   const horizon = createHorizon(THREE, { small });
   scene.add(horizon.group);
-  // The streets of the loop, the blocks behind them (margin.ts) and the city over the rest of the planet (fabric.ts), in the same draws.
-  const placed = [...buildWorld(), ...marginParts({ small }), ...fabricParts({ small })];
-  const parts = buildParts(THREE, placed, tones, ramp);
+  await turn();
+  const { placed, sorted } = await worldParts(THREE, tones, small);
+  const parts = buildParts(THREE, placed, tones, ramp, sorted);
   parts.group.traverse((o) => o.layers.enable(INK_LAYER));
   scene.add(parts.group);
-  // Heights of everything solid, for climbing (terrain.ts): the same parts the renderer draws.
-  const terrain = buildTerrain(THREE, placed);
+  await turn();
+  // Heights of everything solid, for climbing (terrain.ts): the same parts the renderer draws. See loadTerrain.
+  const heights: Terrain[] = [];
+  const terrain = joinTerrains(heights);
+  let terrainReady = false, disposed = false;
   const life = createLife(THREE, ramp, { small });
   scene.add(life.group);
+  await turn();
   const soul = createSoul(THREE, ramp, { small });
   scene.add(soul.group);
+  await turn();
   // Hand-painted signs (banners, street blades, the subway plate, ghost signs): one atlas, one draw.
   const signs = createSigns(THREE, ramp, { anisotropy: renderer.capabilities.getMaxAnisotropy() });
   signs.group.traverse((o) => o.layers.enable(INK_LAYER));
   scene.add(signs.group);
+  await turn();
 
   // ── The lion ───────────────────────────────────────────────
   const lion = createLion(THREE, ramp, { coat: hex('#d9b07a'), mane: hex('#a8592c'), paper: tones.cream });
@@ -144,6 +185,13 @@ export function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { sm
   const LION = 1.6;
   const lionScale = new THREE.Vector3(LION, LION, LION);
   const sunV = new THREE.Vector3();
+  const lens = new THREE.Frustum(), lensM = new THREE.Matrix4();
+  const view = { planes: new Float32Array(24), sun: new Float32Array(24), focal: 1 };
+  const planesOf = (f: THREE_NS.Frustum, out: Float32Array) => f.planes.forEach((p, i) => (p.normal.toArray(out, i * 4), (out[i * 4 + 3] = p.constant)));
+  let pixelsHigh = 1;
+
+  await turn();
+  await Promise.race([inkPass.compile(renderer, scene), new Promise((r) => setTimeout(r, COMPILE_WAIT))]);
 
   return {
     scene,
@@ -155,6 +203,17 @@ export function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { sm
     ground,
     parts,
     terrain,
+    /** Are the heights all in? Until then `terrain` answers for only some of what stands. */
+    terrainReady: () => terrainReady,
+    /** Work out the heights, a slice at a time. Only a view whose lion climbs needs them. */
+    async loadTerrain() {
+      for (const slice of slices(placed, TERRAIN_SLICE)) {
+        await turn();
+        if (disposed) return;
+        heights.push(buildTerrain(THREE, slice));
+      }
+      terrainReady = true;
+    },
     life,
     soul,
     lion,
@@ -164,6 +223,7 @@ export function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { sm
     setSize(w: number, h: number, pixel: number) {
       renderer.setSize(w, h, false);
       inkPass.setSize(w, h, pixel);
+      pixelsHigh = h * pixel;
     },
     /** Stand the lion at `pos` (world space), facing `fwd` on `up`; `climbing` (0–1) tips it nose up a wall. */
     placeLion(pos: THREE_NS.Vector3, fwd: THREE_NS.Vector3, up: THREE_NS.Vector3, climbing: number) {
@@ -188,12 +248,23 @@ export function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { sm
       sky.uniforms.uUp.value.copy(up);
       sky.uniforms.uTime.value = clock;
     },
-    /** Draw a frame; props behind the planet's limb seen from `cullFrom` are left out (cull.ts). */
-    render(camera: THREE_NS.PerspectiveCamera, cullFrom: THREE_NS.Vector3 = camera.position) {
-      parts.cull(cullFrom);
+    /** Draw a frame, leaving out the props it cannot show (cull.ts); `all` draws every one, to compare. */
+    render(camera: THREE_NS.PerspectiveCamera, all = false) {
+      if (all) parts.cull(sunV.set(0, 0, 0)); // from the planet's centre every prop shows
+      else {
+        camera.updateMatrixWorld();
+        planesOf(lens.setFromProjectionMatrix(lensM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), view.planes);
+        sun.updateMatrixWorld();
+        sun.target.updateMatrixWorld();
+        sun.shadow.updateMatrices(sun);
+        planesOf(sun.shadow.getFrustum(), view.sun);
+        view.focal = (camera.projectionMatrix.elements[5] * pixelsHigh) / 2;
+        parts.cull(camera.position, view);
+      }
       inkPass.render(renderer, scene, camera);
     },
     dispose() {
+      disposed = true;
       ramp.dispose();
       sky.dispose();
       horizon.dispose();

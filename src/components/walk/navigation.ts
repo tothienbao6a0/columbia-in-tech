@@ -1,9 +1,10 @@
 /**
  * How the courier finds its way, pure. The autopilot does not beeline at its
- * target (a great circle runs straight through buildings); it walks the loop
- * road like a person would, keeping to the right, takes the shorter way
- * round, and only leaves the road over the last few metres to reach a spot
- * beside it (Low Library's steps). Off the road (where a player left it,
+ * target (a great circle runs straight through buildings); it walks the
+ * streets like a person would, keeping to the right: the loop, the side
+ * streets and the avenues behind them, whichever way is shortest
+ * (network.ts), and only leaves them over the last few metres to reach a spot
+ * beside one (the crossing by the Flatiron). Off the streets (where a player left it,
  * say behind a building) it plans a path back with A* over a one-metre grid
  * of the street plan. Look-ahead feelers steer it round anything solid on
  * the way, and a step that would end inside something slides along it
@@ -13,17 +14,18 @@
  * Distances here are metres on the planet (radius R); one metre of walking
  * is 1 / R radians of arc.
  */
-import { LOOP, R, ZONES, onLoop, toStreet, wrap, type Vec3 } from './world';
+import { AVENUE_MID, fieldFrom, legLength, legPoint, lengthTo, routeBetween, setsOff, streetUnder, type Route, type Street, type Way } from './network';
+import { LOOP, R, SIDE_STREETS, ZONES, onLoop, toStreet, wrap, type Vec3 } from './world';
 
 export const NAV = {
   /** Metres right of the centre line the courier keeps to while travelling (it keeps right). */
   lane: 1.2,
   /**
-   * Along Riverside it walks the promenade instead, either way: between the
+   * Along the Embarcadero it walks the promenade instead, either way: between the
    * park's hedge and fence (offset −0.5 to −3) and the river wall (≈ 8).
    */
   promenade: 4,
-  /** Metres over which it drifts between the road lane and the promenade at Riverside's ends. */
+  /** Metres over which it drifts between the road lane and the promenade at the Embarcadero's ends. */
   drift: 10,
   /** How far ahead along the road the steering aims, metres. */
   look: 6,
@@ -34,17 +36,13 @@ export const NAV = {
   /** Feeler reach, metres, and the spacing of its samples (under a tree trunk's 1.4 m width). */
   feel: 4.9,
   feelStep: 0.7,
-  /** Beyond this many metres from the centre line the courier is off the road and plans a path back. */
-  band: 7,
   /** How far along a planned path it aims, metres (pure pursuit). */
   pursue: 4,
   /** Off its path by more than this, metres, and it plans again. */
   stray: 4,
 } as const;
 
-/** A point of the street plan: metres along the loop, metres right of it. */
-export type Street = { s: number; offset: number };
-export type Way = 1 | -1;
+export type { Street, Way };
 export type Blocked = (p: Vec3) => boolean;
 
 // ── Vectors ───────────────────────────────────────────────────────────
@@ -94,44 +92,33 @@ export function walkArc(p: Vec3, dir: Vec3, angle: number, carry: Vec3 = dir): {
 
 // ── The road ──────────────────────────────────────────────────────────
 
-const RIVERSIDE = ZONES.find((z) => z.name === 'riverside')!;
+const EMBARCADERO = ZONES.find((z) => z.name === 'embarcadero')!;
 
 /**
  * The offset the courier keeps to at s, travelling `way`: its right-hand
- * lane, except on Riverside's promenade (eased in and out over NAV.drift
+ * lane, except on the Embarcadero's promenade (eased in and out over NAV.drift
  * metres at the zone's ends, so it never jinks sideways).
  */
 export function laneAt(s: number, way: Way): number {
   const w = wrap(s);
-  const into = Math.min(w - RIVERSIDE.from, RIVERSIDE.to - w); // metres inside the zone (negative = outside)
+  const into = Math.min(w - EMBARCADERO.from, EMBARCADERO.to - w); // metres inside the zone (negative = outside)
   const k = smoothstep(into / NAV.drift + 0.5);
   return way * NAV.lane + (NAV.promenade - way * NAV.lane) * k;
 }
 
 /**
- * Where to walk to reach a spot: the spot itself, except along Riverside,
+ * Where to walk to reach a spot: the spot itself, except along the Embarcadero,
  * where the courier stays on the promenade side of the park's hedge and
  * fence (offset > −0.5) and reaches across for anything beyond it.
  */
 export function approachable(to: Street): Street {
   const w = wrap(to.s);
-  if (w < RIVERSIDE.from || w > RIVERSIDE.to) return to;
+  if (w < EMBARCADERO.from || w > EMBARCADERO.to) return to;
   return { s: to.s, offset: clamp(to.offset, -0.3, 7) };
 }
 
 /** Metres from s `from` to s `to` travelling `way` round the loop (always ≥ 0). */
 export const wayGap = (from: number, to: number, way: Way) => wrap((to - from) * way);
-
-/** The shorter way round from `from` to `to`, sticking with `prev` unless the other way is clearly shorter. */
-export function chooseWay(from: number, to: number, prev: Way | 0 = 0): Way {
-  const ahead = wayGap(from, to, 1), back = wayGap(from, to, -1);
-  const way: Way = ahead <= back ? 1 : -1;
-  if (prev && prev !== way && Math.abs(ahead - back) < NAV.stick) return prev;
-  return way;
-}
-
-/** Walking distance by road from one street point to another, metres. */
-export const routeLength = (from: Street, to: Street, way: Way) => wayGap(from.s, to.s, way) + Math.abs(to.offset - from.offset);
 
 /**
  * The point the courier aims at: a few metres further along the road the
@@ -150,20 +137,54 @@ export function carrot(from: Street, goal: Street, way: Way): Street {
   return { s, offset: lane + (to.offset - lane) * w };
 }
 
-/** The direction to walk from p to follow the road toward `target` the given way. */
-export function roadDirection(p: Vec3, heading: Vec3, target: Vec3, way: Way): Vec3 {
-  const c = carrot(toStreet(p), toStreet(target), way);
-  const aim = onLoop(c.s, c.offset).dir;
-  return arc(p, aim) < 1e-9 ? heading : tangent(p, aim);
+/**
+ * The point to aim at along a route: NAV.look metres on, in lane, round the corner onto the next street if
+ * that is nearer than that; on the last stretch, over toward the target as carrot() does.
+ */
+export function aimAlong(from: Street, route: Route, goal: Street): Street {
+  let d: number = NAV.look;
+  for (let i = 0; i < route.legs.length; i++) {
+    const leg = route.legs[i], len = legLength(leg), last = i === route.legs.length - 1;
+    if (last && leg.line.kind === 'loop') {
+      if (!i) return carrot(from, goal, leg.way);
+      return carrot({ s: leg.from - leg.way * (NAV.look - d), offset: 0 }, goal, leg.way); // from as far back as it still is from the corner
+    }
+    if (last) {
+      if (d >= len) return goal;
+      const p = legPoint(leg, d, NAV.lane), span = Math.max(NAV.join, NAV.look);
+      const w = smoothstep(1 - (len - d) / span);
+      return { s: p.s + (wrap(goal.s - p.s + LOOP / 2) - LOOP / 2) * (leg.line.kind === 'side' ? w : 0), offset: p.offset + (goal.offset - p.offset) * (leg.line.kind === 'avenue' ? w : 0) };
+    }
+    if (d < len) {
+      if (leg.line.kind !== 'loop') return legPoint(leg, d, NAV.lane);
+      const s = wrap(leg.from + leg.way * d);
+      return { s, offset: laneAt(s, leg.way) };
+    }
+    d -= len;
+  }
+  return goal;
 }
 
-/** A stroll with nowhere to be: along the road, in lane. */
+/** The direction to walk from p to follow the streets to `target`, and the way that takes it round the loop (`prev`, the way it was going, off it). */
+export function roadDirection(p: Vec3, heading: Vec3, target: Vec3, prev: Way): { dir: Vec3; way: Way } {
+  const at = toStreet(p), goal = toStreet(target);
+  const route = routeBetween(at, goal, prev, NAV.stick);
+  const c = aimAlong(at, route, goal);
+  const aim = onLoop(c.s, c.offset).dir;
+  return { dir: arc(p, aim) < 1e-9 ? heading : tangent(p, aim), way: setsOff(route) || prev };
+}
+
+/** A stroll with nowhere to be: along the loop, in lane, or back to it by the streets. */
 export function strollDirection(p: Vec3, heading: Vec3, way: Way): Vec3 {
   const at = toStreet(p);
+  if (streetUnder(at)?.kind !== 'loop') return roadDirection(p, heading, onLoop(at.s, 0).dir, way).dir;
   const s = at.s + way * NAV.look;
   const aim = onLoop(s, laneAt(s, way)).dir;
   return arc(p, aim) < 1e-9 ? heading : tangent(p, aim);
 }
+
+/** Walking distance by the streets from one spot to another, metres. */
+export const walkingDistance = (from: Street, to: Street) => lengthTo(fieldFrom(from), to);
 
 /**
  * The nearest letter not yet delivered, by walking distance, as an index
@@ -171,12 +192,11 @@ export function strollDirection(p: Vec3, heading: Vec3, way: Way): Vec3 {
  * so ties don't make the courier dither.
  */
 export function nearestLetter(p: Vec3, letters: readonly Vec3[], skip: readonly boolean[], current = -1): number {
-  const at = toStreet(p);
+  const field = fieldFrom(toStreet(p));
   let best = -1, bestLen = Infinity, currentLen = Infinity;
   letters.forEach((l, i) => {
     if (skip[i]) return;
-    const to = toStreet(l);
-    const len = routeLength(at, to, chooseWay(at.s, to.s));
+    const len = lengthTo(field, toStreet(l));
     if (i === current) currentLen = len;
     if (len < bestLen) { bestLen = len; best = i; }
   });
@@ -190,17 +210,23 @@ export function streetDistance(a: Street, b: Street): number {
 }
 
 /**
- * Where to rejoin the road when off it, heading for `to` the given way: a
- * road point ahead (further ahead the further out it is, so it cuts a
- * diagonal rather than a right angle), or the target itself when that is
- * close by road.
+ * Where to rejoin the streets when off them, heading for `to`: of the loop a little way on, the side streets
+ * either side and the avenue behind (from deep in a block), the one that makes the whole walk shortest; or the target itself when
+ * that is close.
  */
 export function rejoinGoal(from: Street, to: Street, way: Way): Street {
-  if (routeLength(from, to, way) < 30) return to;
-  const gap = wayGap(from.s, to.s, way);
-  const ahead = Math.min(gap, clamp(Math.abs(from.offset) * 0.7, 10, 30));
-  const s = wrap(from.s + way * ahead);
-  return { s, offset: laneAt(s, way) };
+  if (streetDistance(from, to) < 25) return to;
+  const a = Math.abs(from.offset), side = from.offset < 0 ? -1 : 1;
+  const ahead = Math.min(wayGap(from.s, to.s, way), clamp(a * 0.7, 10, 30)), s = wrap(from.s + way * ahead);
+  const spots: Street[] = [{ s, offset: laneAt(s, way) }];
+  if (a > 40) spots.push({ s: from.s, offset: side * AVENUE_MID });
+  for (const x of SIDE_STREETS) if (x.side === side && Math.abs(wrap(from.s - x.s + LOOP / 2) - LOOP / 2) < 60) spots.push({ s: x.s, offset: side * clamp(a, x.from + 2, AVENUE_MID - 6) });
+  let best = spots[0], len = Infinity;
+  for (const q of spots) {
+    const l = streetDistance(from, q) * 1.6 + walkingDistance(q, to); // off the streets is slower going
+    if (l < len) (len = l), (best = q);
+  }
+  return best;
 }
 
 // ── Path planning ─────────────────────────────────────────────────────

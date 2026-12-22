@@ -3,27 +3,28 @@ import { describe, expect, it, vi } from 'vitest';
 // layout.ts imports '@/data/site'; vitest has no '@' alias configured, so point it at the real file.
 vi.mock('@/data/site', () => import('../../data/site'));
 
-import { buildWorld, isBlocked } from './layout';
+import { buildWorld, isBlocked, placedProps } from './layout';
 import {
   FLOCKS,
   LAWNS,
   LION_BODY,
-  LOW_FLIGHT,
   PIGEON,
   PIGEON_FLY,
   PIGEON_IDLE,
-  SITTERS,
   STANDERS,
+  TABLES,
   TAU,
   TRAFFIC,
   VEHICLE_WIDTH,
   YIELD,
   WALKERS,
+  cafeSeats,
   createPigeon,
   createSquirrel,
   crosswalkDistance,
   follow,
   gait,
+  gather,
   idle,
   keepOutOf,
   laneAt,
@@ -37,7 +38,6 @@ import {
   rng,
   roadKeepOuts,
   sidestep,
-  stairTop,
   stepPigeon,
   stepSquirrel,
   stepTraffic,
@@ -56,8 +56,9 @@ import {
   type Stroll,
   type Track,
 } from './life-motion';
-import { lowLibrary } from './props/low-library';
-import { LOOP, R, groundAt, onLoop, toStreet, zoneAt } from './world';
+import { cafeTables } from './props/extra';
+import { crossings } from './ground';
+import { CROSSWALKS, LOOP, R, groundAt, onLoop, toStreet, zoneAt } from './world';
 
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>, i = 0, j = 0) => a[i] * b[j] + a[i + 1] * b[j + 1] + a[i + 2] * b[j + 2];
 
@@ -219,28 +220,50 @@ describe('walkers', () => {
   });
 });
 
-describe("Low Library's steps", () => {
-  // Treads of the first flight and the landing, from the prop itself (x = −10 is clear of Alma Mater).
-  const treadTop = (z: number) => {
-    let top = 0;
-    for (const p of lowLibrary().parts) {
-      if (p.shape !== 'box' || p.rot?.some((v) => v !== 0)) continue;
-      const [x, y, pz] = p.at, [w, h, d] = p.size;
-      if (Math.abs(-10 - x) <= w / 2 && Math.abs(z - pz) <= d / 2 && y + h < 2) top = Math.max(top, y + h);
+describe('groups and tables', () => {
+  it('stands a group in a ring facing in, taking turns to talk', () => {
+    const ring = gather(3, 50, 1, 0.8, 0.4, [{}, {}, {}, {}]);
+    for (const p of ring) {
+      expect(Math.hypot(p.s - 50, p.o - 1)).toBeCloseTo(0.8);
+      expect(p.s + 0.8 * Math.cos(p.heading)).toBeCloseTo(50);
+      expect(p.o + 0.8 * Math.sin(p.heading)).toBeCloseTo(1);
     }
-    return top;
-  };
-
-  it('knows the tread height under any point of the first flight and landing', () => {
-    for (let z = -30; z < -19; z += 0.13) expect(stairTop(z, LOW_FLIGHT)).toBeCloseTo(treadTop(z), 6);
+    const mood = { sway: 0, nod: 0, talk: 0, glance: 0 };
+    for (let t = 0; t < 40; t += 0.5) expect(ring.filter((p) => idle(t, p.seed, mood).talk > 0.5).length).toBeLessThanOrEqual(2);
   });
 
-  it('seats every student on a tread of the first flight, clear of Alma Mater and the cheek walls', () => {
-    for (const st of SITTERS) {
-      expect(st.step).toBeGreaterThanOrEqual(2);
-      expect(st.step).toBeLessThan(LOW_FLIGHT.n);
-      expect(Math.abs(st.x)).toBeGreaterThan(6);
-      expect(Math.abs(st.x)).toBeLessThan(23);
+  it('finds two chairs at every café table, on the seats, facing the table', () => {
+    const seats = cafeSeats(cafeTables(3).parts);
+    expect(seats.map((s) => s.table)).toEqual([0, 0, 1, 1, 2, 2]);
+    for (const s of seats) {
+      expect(s.y).toBeGreaterThan(0.45);
+      expect(s.y).toBeLessThan(0.6);
+      expect(Math.hypot(s.fx, s.fz)).toBeCloseTo(1);
+    }
+    expect(seats[0].fx * seats[1].fx + seats[0].fz * seats[1].fz).toBeLessThan(-0.6); // across from each other
+  });
+
+  it('has a café with that table for everyone sitting down', () => {
+    const cafes = placedProps().filter((p) => p.pl.prop === 'cafeTables');
+    for (const t of TABLES) {
+      expect(cafes[t.cafe]).toBeDefined();
+      expect(cafeSeats(cafes[t.cafe].prop.parts).filter((c) => c.table === t.table)).toHaveLength(2);
+    }
+  });
+
+  it('seats nobody inside a building', () => {
+    const placed = placedProps(), cafes = placed.filter((p) => p.pl.prop === 'cafeTables');
+    for (const t of TABLES) {
+      const { frame, prop } = cafes[t.cafe];
+      for (const c of cafeSeats(prop.parts).filter((q) => q.table === t.table)) {
+        const at = [0, 1, 2].map((i) => frame.origin[i] + frame.x[i] * c.x + frame.z[i] * c.z);
+        const inside = placed.filter((p) => {
+          if (p === cafes[t.cafe] || p.frame.bent) return false;
+          const d = [0, 1, 2].map((i) => at[i] - p.frame.origin[i]), k = p.frame.scale ?? 1;
+          return Math.abs(dot(d, p.frame.y)) < 12 && Math.abs(dot(d, p.frame.x)) < p.prop.footprint[0] * k && Math.abs(dot(d, p.frame.z)) < p.prop.footprint[1] * k;
+        });
+        expect(inside.map((p) => p.pl.prop)).toEqual([]);
+      }
     }
   });
 });
@@ -360,6 +383,8 @@ describe('traffic', () => {
   /** Largest change in acceleration a car makes in one 60 Hz frame. */
   const JERK_STEP = 1.1;
   const track: Track = { a: 114.5, b: 301.5, lane: 3 };
+  /** The crosswalk before the junction at raw 136, and the middle of the block before it. */
+  const cross = CROSSWALKS[2]!, mid = 169;
   const tp = { s: 0, o: 0, heading: 0 };
 
   it('closes its lane loop smoothly, U-turning inside the zone', () => {
@@ -386,7 +411,6 @@ describe('traffic', () => {
   it('keeps every fleet inside its own street zone, on asphalt', () => {
     for (const { track: t } of TRAFFIC) {
       const z = zoneAt(t.a);
-      expect(['broadway', 'morningside']).toContain(z);
       for (let u = 0; u < trackLength(t); u += 1) {
         trackPoint(t, u, tp);
         expect(zoneAt(tp.s)).toBe(z);
@@ -396,12 +420,11 @@ describe('traffic', () => {
   });
 
   it('knows where the crosswalks are and slows for them', () => {
-    expect(crosswalkDistance(140)).toBe(0);
-    expect(crosswalkDistance(160)).toBe(20);
-    expect(crosswalkDistance(150)).toBe(10);
-    expect(crosswalkDistance(-20)).toBe(0);
-    const atCrossing = targetSpeed(track, 140 - track.a, 7);
-    const midBlock = targetSpeed(track, 160 - track.a, 7);
+    for (const c of CROSSWALKS) expect([crosswalkDistance(c), crosswalkDistance(c + 5), crosswalkDistance(c - 5)].map((d) => +d.toFixed(6))).toEqual([0, 5, 5]);
+    expect(CROSSWALKS).toEqual(crossings()); // where ground.ts paints them
+    expect(crosswalkDistance(mid)).toBeGreaterThan(20);
+    const atCrossing = targetSpeed(track, cross - track.a, 7);
+    const midBlock = targetSpeed(track, mid - track.a, 7);
     expect(midBlock).toBeCloseTo(7);
     expect(atCrossing).toBeLessThan(0.5 * 7);
     expect(targetSpeed(track, track.b - track.a + 2, 7)).toBeLessThan(0.4 * 7); // in the U-turn
@@ -535,10 +558,10 @@ describe('traffic', () => {
   });
 
   it('slows for the lion standing in its lane, stops short of it without a jolt, and pulls away when it leaves', () => {
-    const cars = [car(10, 7, 7, 4.3)];
-    const lion = lionAt(160, 3, 0.4);
-    let leftAt = 20, minClear = Infinity, prevA = 0, prevV = cars[0].v;
-    drive(track, cars, 30, (time) => (time < leftAt ? lion : lionAt(160, 9, 0)), ([c], l, time) => {
+    const cars = [car(19, 7, 7, 4.3)];
+    const lion = lionAt(mid, 3, 0.4);
+    let leftAt = 20, away = 0, minClear = Infinity, prevA = 0, prevV = cars[0].v;
+    drive(track, cars, 30, (time) => (time < leftAt ? lion : lionAt(mid, 9, 0)), ([c], l, time) => {
       if (time < leftAt) minClear = Math.min(minClear, clearance(track, c, lion));
       expect(Math.abs(c.a - prevA)).toBeLessThan(JERK_STEP); // acceleration eases, never jumps
       expect(c.v - prevV).toBeLessThanOrEqual(2.2 / 60 + 1e-9);
@@ -548,12 +571,13 @@ describe('traffic', () => {
         expect(clearance(track, c, lion)).toBeGreaterThan(1);
         expect(clearance(track, c, lion)).toBeLessThan(YIELD.stop + 1);
       }
+      if (time > leftAt) away = Math.max(away, c.v);
       prevA = c.a;
       prevV = c.v;
       void l;
     });
     expect(minClear).toBeGreaterThan(1);
-    expect(cars[0].v).toBeGreaterThan(5); // ten seconds after it left: away again
+    expect(away).toBeGreaterThan(5); // within ten seconds of its leaving: away again (easing off for the next crosswalk)
     leftAt = 0;
   });
 
@@ -608,7 +632,7 @@ describe('traffic', () => {
 
 /** Every part of the world that stands between ankle and head height, as a box in its prop's frame. */
 function bodyHeightSolids() {
-  const out: { toLocal: (s: number, o: number) => [number, number]; lo: number[]; hi: number[] }[] = [];
+  const out: { toLocal: (s: number, o: number) => [number, number]; lo: number[]; hi: number[]; origin: readonly number[]; reach: number }[] = [];
   for (const { frame, part } of buildWorld()) {
     const [lo, hi] = partBounds(part, frame.bent ? 1 : (frame.scale ?? 1));
     if (hi[1] < 0.2 || lo[1] > 1.85) continue; // kerbs and paving underfoot, branches overhead
@@ -625,7 +649,7 @@ function bodyHeightSolids() {
           if (Math.hypot(d[0], d[1], d[2]) > 80) return [Infinity, Infinity];
           return [dot(d, fx), dot(d, fz)];
         };
-    out.push({ toLocal, lo, hi });
+    out.push({ toLocal, lo, hi, origin, reach: Math.hypot(Math.max(-lo[0], hi[0]), Math.max(-lo[2], hi[2])) + 3 });
   }
   return out;
 }
@@ -633,11 +657,14 @@ function bodyHeightSolids() {
 describe('the cast', () => {
   const solids = bodyHeightSolids();
   /** Nothing at body height within `r` metres of (s, o)? */
-  const clear = (s: number, o: number, r: number) =>
-    solids.every(({ toLocal, lo, hi }) => {
+  const clear = (s: number, o: number, r: number) => {
+    const at = onLoop(s, o).dir.map((v) => v * R);
+    return solids.every(({ toLocal, lo, hi, origin, reach }) => {
+      if (Math.hypot(at[0] - origin[0], at[1] - origin[1], at[2] - origin[2]) > reach + r) return true; // too far to reach
       const [x, z] = toLocal(s, o);
       return x < lo[0] - r || x > hi[0] + r || z < lo[2] - r || z > hi[2] + r;
     });
+  };
 
   it('walks every beat clear of lamps, bins, stoops and walls', () => {
     const blocked: string[] = [];
@@ -645,29 +672,56 @@ describe('the cast', () => {
       const { s0, s1, o } = w.route;
       const a = Math.min(s0, s1), b = Math.max(s0, s1);
       for (let s = a; s <= b; s += 0.5) if (!clear(s, o, 0.22)) blocked.push(`${s.toFixed(1)}, ${o}`);
+      if (w.beside) for (let s = a; s <= b; s += 0.5) if (!clear(s, o + w.beside.o, 0.22)) blocked.push(`beside ${s.toFixed(1)}`);
+      // A stroller reaches 1.4 m ahead, and swings round with its parent at each end.
+      if (w.stroller) for (const end of [a, b]) for (let q = 0; q < TAU; q += 0.3) if (!clear(end + 1.1 * Math.cos(q), o + 1.1 * Math.sin(q), 0.25)) blocked.push(`stroller ${end}`);
       if (w.dog) for (let s = a; s <= b; s += 0.5) if (!clear(s, o - 0.75, 0.15)) blocked.push(`dog ${s.toFixed(1)}`);
     }
     for (const st of STANDERS) if (!clear(st.s, st.o, 0.22)) blocked.push(`stander ${st.s}, ${st.o}`);
     expect(blocked).toEqual([]);
-  }, 30_000); // samples every beat against the whole world: ~5 s locally, slower in CI
+  }, 30_000);
 
   it('keeps walkers on paving and sidewalks, out of the road, and inside their sidestep bounds', () => {
     for (const w of WALKERS) {
       expect(w.route.o).toBeGreaterThanOrEqual(w.lo);
       expect(w.route.o).toBeLessThanOrEqual(w.hi);
       for (const s of [w.route.s0, (w.route.s0 + w.route.s1) / 2, w.route.s1])
-        for (const o of [w.lo, w.hi]) expect(['paving', 'sidewalk']).toContain(groundAt(s, o));
+        for (const o of [w.lo, w.hi, ...(w.beside ? [w.lo + w.beside.o, w.hi + w.beside.o] : [])]) expect(['paving', 'sidewalk']).toContain(groundAt(s, o));
     }
   });
 
   it('never sends two walkers down the same strip of pavement toward each other', () => {
     const span = (w: (typeof WALKERS)[number]) => [Math.min(w.route.s0, w.route.s1), Math.max(w.route.s0, w.route.s1)];
-    const bands = (w: (typeof WALKERS)[number]) => (w.dog ? [[w.lo, w.hi], [w.route.o - 0.9, w.route.o - 0.6]] : [[w.lo, w.hi]]);
+    const bands = (w: (typeof WALKERS)[number]) => [[w.lo, w.hi], ...(w.dog ? [[w.route.o - 0.9, w.route.o - 0.6]] : []), ...(w.beside ? [[w.lo + w.beside.o, w.hi + w.beside.o]] : [])];
     for (const [i, a] of WALKERS.entries())
       for (const b of WALKERS.slice(i + 1)) {
         const [a0, a1] = span(a), [b0, b1] = span(b);
         if (a1 < b0 || b1 < a0) continue;
         for (const [l0, h0] of bands(a)) for (const [l1, h1] of bands(b)) expect(h0 + 0.3 < l1 || h1 + 0.3 < l0).toBe(true);
+      }
+  });
+
+  it('never shows the same regular twice at once: everyone who shares a face is over the horizon', () => {
+    const cafes = placedProps().filter((p) => p.pl.prop === 'cafeTables');
+    const seen: { who: string; a: number; b: number }[] = [];
+    const add = (who: string | undefined, a: number, b: number) => who && seen.push({ who, a: Math.min(a, b), b: Math.max(a, b) });
+    for (const w of WALKERS) add(w.who, w.route.s0, w.route.s1), add(w.beside?.who, w.route.s0, w.route.s1);
+    for (const st of STANDERS) add(st.who, st.s, st.s);
+    for (const t of TABLES) for (const who of t.who) add(who, cafes[t.cafe].pl.s, cafes[t.cafe].pl.s);
+    for (const [i, p] of seen.entries())
+      for (const q of seen.slice(i + 1)) {
+        if (p.who !== q.who) continue;
+        const between = Math.abs(wrapDelta((p.a + p.b) / 2 - (q.a + q.b) / 2)) - (p.b - p.a + q.b - q.a) / 2;
+        expect(between, `${p.who} at ${p.a.toFixed(0)} and ${q.a.toFixed(0)}`).toBeGreaterThan(60);
+      }
+  });
+
+  it('keeps every standing group out of the walkers\u2019 way', () => {
+    for (const st of STANDERS)
+      for (const w of WALKERS) {
+        const a = Math.min(w.route.s0, w.route.s1), b = Math.max(w.route.s0, w.route.s1);
+        if (st.s < a - 0.3 || st.s > b + 0.3) continue;
+        for (const [l, h] of [[w.lo, w.hi], ...(w.beside ? [[w.lo + w.beside.o, w.hi + w.beside.o]] : [])]) expect(st.o < l - 0.4 || st.o > h + 0.4, `stander ${st.s.toFixed(1)}, ${st.o.toFixed(2)} in the lane at ${w.route.o}`).toBe(true);
       }
   });
 

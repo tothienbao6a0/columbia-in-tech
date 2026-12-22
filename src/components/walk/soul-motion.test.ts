@@ -11,7 +11,6 @@ import {
   FLUSH_LAND,
   FLUSH_LEAVE,
   FLUSH_PERCH,
-  FRISBEE,
   LEAF,
   PUFF,
   TOSS,
@@ -27,7 +26,6 @@ import {
   flagAngles,
   flightPoint,
   flushPoint,
-  frisbee,
   glance,
   isBanner,
   BANNER_TRIM,
@@ -39,7 +37,6 @@ import {
   lungeCurve,
   newBird,
   newFlush,
-  newFrisbee,
   nodBeat,
   pedalFoot,
   perchBird,
@@ -127,7 +124,7 @@ describe('flags and banners', () => {
     expect(bottom).toBeLessThan(0.2);
   });
 
-  it("dresses the swaying banner like the painted one: hems and a crown, each on one strip", () => {
+  it("dresses the swaying banner like the painted one: hems and the ∈, each on one strip", () => {
     for (const [w, h] of [[0.62, 1.32], [0.46, 0.92]] as const) {
       const strips = 3, seg = h / strips;
       const trim = bannerTrim(w, h, strips);
@@ -143,12 +140,15 @@ describe('flags and banners', () => {
       const hems = trim.filter((t) => t.sw === w);
       expect(hems.map(top).sort((a, b) => a - b)[0]).toBeLessThan(0.15 * h);
       expect(hems.map(top).sort((a, b) => b - a)[0]).toBeGreaterThan(0.8 * h);
-      // A crown: three points over a band, centred across the banner.
-      const points = trim.filter((t) => t.sw < 0.1 * w);
-      expect(points.length).toBe(3);
-      expect(points.reduce((a, t) => a + t.dx, 0)).toBeCloseTo(0, 9);
-      const band = trim.find((t) => t.sw > 0.3 * w && t.sw < w)!;
-      for (const pt of points) expect(top(pt)).toBeLessThan(top(band));
+      // The ∈: a spine at the left, three bars reaching right of it, evenly spaced and centred down the banner.
+      const spine = trim.filter((t) => t.sw < 0.1 * w);
+      expect(spine.length).toBe(1);
+      const bars = trim.filter((t) => t.sw > 0.3 * w && t.sw < w).sort((a, b) => top(a) - top(b));
+      expect(bars.length).toBe(3);
+      expect(top(bars[0]!) + top(bars[2]!)).toBeCloseTo(2 * top(bars[1]!), 9);
+      expect(top(bars[1]!)).toBeCloseTo(top(spine[0]!), 9);
+      for (const b of bars) expect(b.dx - b.sw / 2).toBeLessThan(spine[0]!.dx + spine[0]!.sw / 2); // each one joins the spine
+      expect(bars[1]!.sw).toBeLessThan(bars[0]!.sw);
     }
   });
 });
@@ -261,57 +261,6 @@ describe('the busker', () => {
     expect(toss(TOSS.period - 0.01, 0, z).phase).toBe(TOSS_LANDED);
     expect(toss(TOSS.period + 0.1, 0, z).phase).toBe(TOSS_HAND);
     expect(toss(3, 3, z).phase).toBe(toss(6, 0, z).phase);
-  });
-});
-
-describe('frisbee', () => {
-  const f = newFrisbee();
-  const P = FRISBEE.flight + FRISBEE.hold;
-
-  it('flies from one player to the other and back', () => {
-    frisbee(0, f);
-    expect(f.flying).toBe(true);
-    expect(f.from).toBe(0);
-    expect(f.along).toBeCloseTo(0);
-    frisbee(FRISBEE.flight * 0.999, f);
-    expect(f.along).toBeCloseTo(1, 2);
-    frisbee(P + 0.01, f);
-    expect(f.from).toBe(1);
-    expect(f.along).toBeGreaterThan(0.99);
-    frisbee(P + FRISBEE.flight * 0.999, f);
-    expect(f.along).toBeCloseTo(0, 2);
-    frisbee(2 * P + 0.01, f);
-    expect(f.from).toBe(0);
-  });
-
-  it('floats in a slow arc that curves to the side, from hand to hand', () => {
-    frisbee(0, f);
-    expect(f.h).toBeCloseTo(FRISBEE.from);
-    expect(f.side).toBeCloseTo(-FRISBEE.hand); // the thrower's right hand
-    frisbee(FRISBEE.flight / 2, f);
-    expect(f.h).toBeGreaterThan(FRISBEE.from + FRISBEE.lift * 0.9);
-    expect(f.side).toBeGreaterThan(FRISBEE.curve * 0.9);
-    frisbee(FRISBEE.flight * 0.9999, f);
-    expect(f.h).toBeCloseTo(FRISBEE.to, 2);
-    expect(f.side).toBeCloseTo(FRISBEE.hand, 2); // the catcher's right hand, facing back
-  });
-
-  it('the way back mirrors the way out', () => {
-    const out = { ...frisbee(0.7, f) };
-    frisbee(P + 0.7, f);
-    expect(f.side).toBeCloseTo(-out.side);
-    expect(f.along).toBeCloseTo(1 - out.along);
-    expect(f.h).toBeCloseTo(out.h);
-  });
-
-  it('the catcher reaches before it arrives, holds, winds up and throws back', () => {
-    expect(frisbee(0.2, f).reach[1]).toBe(0);
-    expect(frisbee(FRISBEE.flight - 0.05, f).reach[1]).toBeGreaterThan(0.9);
-    expect(frisbee(FRISBEE.flight + 0.05, f).flying).toBe(false);
-    expect(f.reach[1]).toBeGreaterThan(0.9); // still has it up as it lands
-    expect(frisbee(P - 0.25, f).arm[1]).toBeLessThan(-0.5); // wound up
-    expect(frisbee(P + 0.1, f).arm[1]).toBeGreaterThan(0.5); // follow-through
-    expect(f.reach[0]).toBe(0);
   });
 });
 
@@ -551,7 +500,7 @@ describe('finding lamps in the built world', () => {
   const p = (shape: Part['shape'], tone: Part['tone'], size: Part['size']): Part => ({ shape, tone, size, at: [0, 0, 0] });
 
   it("knows a lamp's banner from a flag panel or an awning", () => {
-    expect(isBanner(p('box', 'columbia', [0.62, 1.32, 0.03]))).toBe(true); // College Walk
+    expect(isBanner(p('box', 'columbia', [0.62, 1.32, 0.03]))).toBe(true); // the square's walk
     expect(isBanner(p('box', 'columbia', [0.46, 0.92, 0.02]))).toBe(true); // street lamps
     expect(isBanner(p('box', 'columbia', [0.64, 1.5, 0.03]))).toBe(false); // a flag panel
     expect(isBanner(p('box', 'columbia', [2.6, 0.26, 0.03]))).toBe(false);

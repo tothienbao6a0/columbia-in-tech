@@ -1,5 +1,5 @@
 /**
- * The soundscape of "Morning on Morningside": a quiet, procedural morning
+ * The soundscape of the two cities: a quiet, procedural morning
  * mixed by where the lion is. Everything is synthesised with Web Audio:
  * noise beds for breeze, traffic, river and the murmur of the walk; FM and
  * noise chirps for birds; two detuned reeds for a far horn; a filtered
@@ -416,7 +416,7 @@ function build(ctx: AudioContext, seed: number) {
   };
 
   // ── Mix and schedule ──────────────────────────────────────────
-  let mix: LayerGains = mixAt({ zone: 'college-walk', offset: 0, s: 0 });
+  let mix: LayerGains = mixAt({ zone: 'square', offset: 0, s: 0 });
   const now0 = ctx.currentTime;
   const next = { bird: now0 + 1.5, horn: now0 + 9, lap: now0 + 0.5, murmur: now0 + 0.8, sax: now0 + 7 };
 

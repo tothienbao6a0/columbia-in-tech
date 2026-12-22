@@ -19,7 +19,7 @@ const box = (p: Prop) => {
 type Case = { label: string; make: () => Prop; height: [number, number] };
 const cases: Case[] = [
   { label: 'parkedCar', make: () => parkedCar({ paint: 2 }), height: [1.4, 1.6] },
-  { label: 'yellow cab', make: () => parkedCar({ cab: true }), height: [1.6, 1.75] },
+  { label: 'yellow cab', make: () => parkedCar({ cab: true }), height: [1.4, 1.6] },
   { label: 'trafficCone', make: trafficCone, height: [0.65, 0.8] },
   { label: 'sawhorse', make: sawhorse, height: [0.95, 1.1] },
   { label: 'laundryLine', make: () => laundryLine(7.3, 8.8, 2), height: [8.8, 9.3] },
@@ -58,12 +58,16 @@ describe('warm details', () => {
     expect(parkedCar({ paint: 7 }).parts).toEqual(parkedCar({ paint: 2 }).parts); // wraps round the palette
   });
 
-  it('paints the cab yellow with its livery: sides, ends, hood, trunk and roof, every picture on the body', () => {
-    const cab = parkedCar({ cab: true });
-    expect(cab.signs!.map((s) => s.facing).sort()).toEqual(['+x', '+y', '+y', '+y', '+z', '-x', '-z']);
-    for (const s of cab.signs!) expect({ cell: s.cell, facing: s.facing, backed: !!backing(cab, s) }).toEqual({ cell: s.cell, facing: s.facing, backed: true });
-    expect(parkedCar({ paint: 0 }).signs).toEqual([]);
-    expect(cab.parts.filter((q) => q.tone === 'cream' && q.at[1] > CAR.roof - 0.1).length).toBeGreaterThanOrEqual(1); // the roof light
+  it('parks a car in the same space whatever stands there: by its paint, its place in either city, or as a cab', () => {
+    const places = Array.from({ length: 40 }, (_, spot) => (['new-york', 'san-francisco'] as const).map((city) => parkedCar({ spot, city }))).flat();
+    const shapes = new Set<string>();
+    for (const car of [parkedCar({ cab: true }), ...places]) {
+      expect(validateProp(car)).toEqual([]);
+      expect(car.footprint).toEqual([CAR.L / 2 + 0.1, CAR.W / 2 + 0.1]);
+      shapes.add(car.parts[0]!.shape);
+    }
+    expect(shapes.size).toBe(8);
+    expect(parkedCar({ cab: true, spot: 3, city: 'san-francisco' }).parts).toEqual(parkedCar({ cab: true }).parts);
   });
 
   it('bands a red cone in cream and stripes the sawhorse red and cream', () => {

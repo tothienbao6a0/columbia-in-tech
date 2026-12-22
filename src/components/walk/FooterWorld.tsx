@@ -1,7 +1,7 @@
 'use client';
 
 /*
- * The footer's picture of Low, alive. The still (rendered from the same
+ * The footer's picture of the Flatiron, alive. The still (rendered from the same
  * pose) shows at once and stays for reduced motion or without WebGL; as the
  * footer comes near, the world itself loads (footer-world.ts) and fades in
  * over it, moving.

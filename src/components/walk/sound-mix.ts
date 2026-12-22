@@ -37,17 +37,17 @@ export type Layer = (typeof LAYERS)[number];
 export type LayerGains = Record<Layer, number>;
 
 /**
- * Each stretch of the loop, as a mix (0..1 per layer). Campus is birds and
- * people; the avenues are traffic; Riverside is water and wind. The sax is
- * placed by distance to Low's steps (`saxNear`), not by zone, so it is 1
+ * Each stretch of the loop, as a mix (0..1 per layer). The square is birds and
+ * people; the streets are traffic; the Embarcadero is water and wind. The sax is
+ * placed by distance to the Flatiron crossing (`saxNear`), not by zone, so it is 1
  * wherever it may play and that distance does the rest.
  */
 export const ZONE_MIX: Record<Zone, LayerGains> = {
-  'college-walk': { birds: 0.75, breeze: 0.55, traffic: 0.12, river: 0, voices: 1, sax: 1 },
+  square: { birds: 0.75, breeze: 0.55, traffic: 0.12, river: 0, voices: 1, sax: 1 },
   broadway: { birds: 0.35, breeze: 0.4, traffic: 1, river: 0, voices: 0.3, sax: 0 },
-  riverside: { birds: 0.9, breeze: 1, traffic: 0.2, river: 1, voices: 0, sax: 0 },
-  morningside: { birds: 0.5, breeze: 0.5, traffic: 0.75, river: 0, voices: 0.2, sax: 0 },
-  'campus-east': { birds: 1, breeze: 0.6, traffic: 0.1, river: 0, voices: 0.45, sax: 0.4 },
+  embarcadero: { birds: 0.9, breeze: 1, traffic: 0.2, river: 1, voices: 0, sax: 0 },
+  hillside: { birds: 0.5, breeze: 0.5, traffic: 0.75, river: 0, voices: 0.2, sax: 0 },
+  'square-east': { birds: 1, breeze: 0.6, traffic: 0.1, river: 0, voices: 0.45, sax: 0.4 },
 };
 
 /** Metres over which one zone's mix hands over to the next. */
@@ -67,7 +67,7 @@ const zoneLength = (i: number) => {
 /**
  * How much of each zone is heard at s: 1 deep inside a zone, handing over
  * along a smoothstep centred on each boundary. The handover is FADE metres,
- * or narrower where a zone is shorter than that (campus-east is ~19 m), so
+ * or narrower where a zone is shorter than that (square-east is ~19 m), so
  * every zone is still heard alone at its middle. Always sums to 1.
  */
 export function zoneWeights(s: number, fade = FADE): Record<Zone, number> {
@@ -86,13 +86,13 @@ export function zoneWeights(s: number, fade = FADE): Record<Zone, number> {
   return out;
 }
 
-/** The sax carries from Low's steps: full within 15 m, gone past 85 m. */
+/** The sax carries from the Flatiron crossing: full within 15 m, gone past 85 m. */
 export function saxNear(s: number, offset: number): number {
   const d = Math.hypot(loopDiff(s, HUB.s), offset - HUB.offset);
   return 1 - smooth(clamp01((d - 15) / 70));
 }
 
-/** The river is loudest at the wall (offset > 0 is toward the Hudson). */
+/** The river is loudest at the wall (offset > 0 is toward the bay). */
 export const riverNear = (offset: number) => 0.35 + 0.65 * clamp01((offset + 6) / 22);
 /** Voices belong to the walk itself and thin out across the lawns. */
 export const voicesNear = (offset: number) => 1 - 0.7 * clamp01((Math.abs(offset) - 6) / 30);
@@ -107,7 +107,7 @@ const isZone = (z: string): z is Zone => z in ZONE_MIX;
  */
 export function mixAt({ zone, offset, s }: Where): LayerGains {
   const spatial = s !== undefined && Number.isFinite(s);
-  const weights: Partial<Record<Zone, number>> = spatial ? zoneWeights(s) : isZone(zone) ? { [zone]: 1 } : { 'college-walk': 1 };
+  const weights: Partial<Record<Zone, number>> = spatial ? zoneWeights(s) : isZone(zone) ? { [zone]: 1 } : { square: 1 };
   const out = Object.fromEntries(LAYERS.map((l) => [l, 0])) as LayerGains;
   for (const [z, w] of Object.entries(weights) as [Zone, number][]) {
     for (const l of LAYERS) out[l] += w * ZONE_MIX[z][l];

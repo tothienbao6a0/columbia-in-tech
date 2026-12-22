@@ -53,7 +53,7 @@ describe('letters game', () => {
     expect(s.heading[1]).toBeLessThan(1);
   });
 
-  it('picks up a letter on reaching its city and delivers it at Low Library', () => {
+  it('picks up a letter on reaching its city and delivers it home', () => {
     const s = createGame(letters[1], north, 2);
     stepGame(s, { forward: 0, turn: 0.0001 }, 0.01, letters, hub);
     expect(s.carrying).toBe(1);

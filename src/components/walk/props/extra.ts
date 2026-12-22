@@ -1,6 +1,5 @@
 /**
- * More props for "Morning on Morningside": the Thinker outside Philosophy
- * Hall, the College Walk sundial, a flagpole, and the small NYC street kit
+ * More street props: a flagpole, and the small street kit
  * (mailbox, bus shelter, signs, signal, sidewalk shed, bike dock, café,
  * food truck, planter, steam stack). Plain data in metres, fronts facing −z
  * (see ../kit.ts). Deterministic for their arguments.
@@ -80,7 +79,7 @@ function reach(parts: Part[]): [number, number] {
   let fx = 0, fz = 0;
   for (const p of parts) {
     const [rx, ry, rz] = p.rot ?? [0, 0, 0];
-    const [y0, y1] = LOCAL_Y[p.shape];
+    const [y0, y1] = (LOCAL_Y[p.shape] ?? [0, 1]);
     for (const cx of [-0.5, 0.5])
       for (const cy of [y0, y1])
         for (const cz of [-0.5, 0.5]) {
@@ -111,112 +110,6 @@ function lettering(words: number[], u0: number, span: number, make: (u: number, 
     u += (n + 0.7) * pitch;
   }
   return out;
-}
-
-/* ── The Thinker ─────────────────────────────────────────────────── */
-
-/**
- * Rodin's The Thinker as it sits outside Philosophy Hall: the bronze figure
- * (~1.86 m with its rock) hunched on a rough rock, right elbow on the left
- * knee, chin on the back of the right hand, left forearm on the left thigh
- * with the hand hanging over the knee, on a granite plinth 1.6 m tall.
- */
-export function thinker(): Prop {
-  const parts: Part[] = [];
-
-  // Plinth: base step, moulded foot, die with a bronze plaque, cornice and cap.
-  parts.push(box(0, 0, 0, 1.7, 0.2, 1.9, 'granite'), box(0, 0.2, 0, 1.4, 0.12, 1.6, 'granite'));
-  parts.push(box(0, 0.32, 0, 1.2, 1.08, 1.4, 'granite'), box(0, 1.34, 0, 1.26, 0.06, 1.46, 'granite'));
-  parts.push(box(0, 1.4, 0, 1.36, 0.1, 1.56, 'granite'), box(0, 1.5, 0, 1.26, 0.1, 1.46, 'granite'));
-  parts.push(box(0, 0.72, -0.705, 0.56, 0.32, 0.02, 'bronze'), box(0, 0.74, -0.712, 0.48, 0.24, 0.01, 'bronze'));
-
-  // The bronze, modelled life-size with the rock's foot at y = 0, then scaled.
-  const f: Part[] = [];
-  // Rock: cast base plate, rough block, the ledge the feet stand on, lumps.
-  f.push(box(0, 0, 0, 0.8, 0.05, 0.86, 'bronze'), box(0, 0.05, 0.12, 0.72, 0.39, 0.56, 'bronze'), box(0, 0.05, -0.3, 0.74, 0.07, 0.38, 'bronze'));
-  f.push(ball([0.3, 0.38, 0.28], 0.26, 'bronze', 0.7), ball([-0.31, 0.3, 0.25], 0.22, 'bronze', 0.8), ball([0.32, 0.14, -0.12], 0.2, 'bronze', 0.8));
-  f.push(ball([-0.3, 0.16, -0.2], 0.18, 'bronze', 0.8), ball([0.04, 0.36, 0.34], 0.3, 'bronze', 0.6));
-  // Pelvis and legs: the left knee rides higher, to take the right elbow.
-  f.push(ball([0, 0.53, 0.17], 0.36, 'bronze', 0.65));
-  f.push(seg([0.1, 0.54, 0.16], [0.12, 0.58, -0.22], 0.18, 'bronze'), seg([-0.1, 0.54, 0.16], [-0.12, 0.62, -0.22], 0.18, 'bronze'));
-  f.push(ball([0.12, 0.58, -0.23], 0.15, 'bronze'), ball([-0.12, 0.62, -0.23], 0.15, 'bronze'));
-  f.push(seg([0.12, 0.57, -0.24], [0.15, 0.13, -0.2], 0.13, 'bronze'), seg([-0.12, 0.61, -0.24], [-0.13, 0.13, -0.33], 0.13, 'bronze'));
-  f.push(ball([0.14, 0.38, -0.19], 0.15, 'bronze', 1.3), ball([-0.125, 0.42, -0.26], 0.15, 'bronze', 1.3));
-  f.push(box(0.15, 0.12, -0.27, 0.1, 0.07, 0.24, 'bronze'), box(-0.13, 0.12, -0.38, 0.1, 0.07, 0.24, 'bronze'));
-  // Torso, bent forward: abdomen, broad chest, the hunched upper back, shoulders.
-  f.push(seg([0, 0.52, 0.14], [0, 0.9, -0.02], 0.3, 'bronze'));
-  f.push({ shape: 'sphere', at: [0, 0.76, -0.06], size: [0.42, 0.34, 0.3], tone: 'bronze' });
-  f.push(ball([0, 0.98, 0.04], 0.34, 'bronze', 0.85));
-  f.push(ball([0.19, 0.98, -0.06], 0.16, 'bronze'), ball([-0.19, 0.97, -0.07], 0.16, 'bronze'));
-  // Neck and the bowed head, its chin on the fist.
-  f.push(seg([0, 1.0, -0.08], [0, 1.1, -0.18], 0.12, 'bronze'));
-  f.push(ball([-0.01, 1.16, -0.24], 0.21, 'bronze', 1.12), ball([-0.01, 1.07, -0.29], 0.1, 'bronze'), ball([-0.01, 1.21, -0.21], 0.19, 'bronze', 0.75));
-  // Right arm: across the body, elbow on the left knee, forearm up to the chin.
-  f.push(seg([0.19, 0.97, -0.07], [-0.07, 0.7, -0.22], 0.13, 'bronze'), ball([0.07, 0.85, -0.13], 0.15, 'bronze', 1.1));
-  f.push(ball([-0.07, 0.7, -0.22], 0.12, 'bronze'), seg([-0.07, 0.7, -0.22], [-0.02, 0.98, -0.3], 0.11, 'bronze'));
-  f.push(ball([-0.02, 1.0, -0.31], 0.11, 'bronze', 0.9));
-  // Left arm: down to the thigh, forearm along it, the hand hanging over the knee.
-  f.push(seg([-0.2, 0.96, -0.08], [-0.25, 0.71, -0.08], 0.13, 'bronze'), ball([-0.25, 0.71, -0.08], 0.12, 'bronze'));
-  f.push(seg([-0.25, 0.71, -0.08], [-0.18, 0.7, -0.32], 0.1, 'bronze'), box(-0.17, 0.6, -0.35, 0.07, 0.11, 0.09, 'bronze'));
-
-  const k = 1.45;
-  const y0 = 1.6;
-  for (const p of f) parts.push({ ...p, at: [p.at[0] * k, y0 + p.at[1] * k, p.at[2] * k], size: [p.size[0] * k, p.size[1] * k, p.size[2] * k] });
-
-  return prop('thinker', parts);
-}
-
-/* ── Sundial ─────────────────────────────────────────────────────── */
-
-/**
- * The College Walk sundial: a granite sphere ~2 m across in a cradle on a
- * moulded cylindrical pedestal with its carved motto, two round steps, all
- * in a round paved pad with hour lines and a bronze inscription ring.
- */
-export function sundial(): Prop {
-  const parts: Part[] = [];
-
-  // Pad: paving disc, granite kerb, twelve hour lines radiating out.
-  parts.push(cylinder(0, 0, 0, 7, 0.03, 'paving'), torus(0, 0.03, 0, 7.1, 0.12, 'granite'));
-  for (let i = 0; i < 12; i++) {
-    const a = (i * TAU) / 12;
-    parts.push(box(2.55 * Math.cos(a), 0.03, 2.55 * Math.sin(a), 1.7, 0.006, 0.04, 'granite', -a));
-  }
-
-  // Bronze inscription ring: two rails, the letters between them, hour plates outside.
-  parts.push(torus(0, 0.032, 0, 4.5, 0.06, 'bronze'), torus(0, 0.032, 0, 3.9, 0.04, 'bronze'));
-  const words = [5, 7, 6, 3, 8, 5];
-  let a = 0.05;
-  for (const n of words) {
-    for (let i = 0; i < n; i++) {
-      parts.push(box(2.1 * Math.cos(a), 0.03, 2.1 * Math.sin(a), 0.07, 0.008, 0.11, 'bronze', -a));
-      a += 0.13;
-    }
-    a += 0.22;
-  }
-  for (let i = 0; i < 12; i++) {
-    const t = ((i + 0.5) * TAU) / 12;
-    parts.push(box(2.55 * Math.cos(t), 0.03, 2.55 * Math.sin(t), 0.16, 0.01, 0.16, 'bronze', -t));
-  }
-
-  // Steps and pedestal: base mouldings, shaft with carved motto, top mouldings, cap.
-  parts.push(cylinder(0, 0.03, 0, 3.0, 0.17, 'granite'), cylinder(0, 0.2, 0, 2.5, 0.15, 'granite'));
-  parts.push(cylinder(0, 0.35, 0, 1.75, 0.1, 'granite'), torus(0, 0.48, 0, 1.68, 0.1, 'granite'));
-  parts.push(cylinder(0, 0.45, 0, 1.45, 1.15, 'granite'));
-  for (let i = 0; i < 18; i++) {
-    const t = (i * TAU) / 18 + 0.08;
-    if (i % 6 === 5) continue; // word breaks in HORAM EXPECTA VENIET
-    parts.push(plate(0.728 * Math.cos(t), 1.22, 0.728 * Math.sin(t), 0.12, 0.11, 0.012, 'slate', t));
-  }
-  parts.push(torus(0, 1.08, 0, 1.5, 0.03, 'granite'), torus(0, 1.42, 0, 1.5, 0.03, 'granite'));
-  parts.push(torus(0, 1.58, 0, 1.6, 0.09, 'granite'), cylinder(0, 1.6, 0, 1.78, 0.12, 'granite'));
-  parts.push(cylinder(0, 1.72, 0, 1.1, 0.1, 'granite'), { ...cone(0, 1.93, 0, 1.25, 0.18, 'granite'), rot: [Math.PI, 0, 0] });
-
-  // The sphere, with a faint carved equator and a bronze noon meridian.
-  parts.push(sphere(0, 1.8, 0, 2.0, 'granite'));
-  parts.push(torus(0, 2.8, 0, 2.01, 0.025, 'granite'), ring(0, 2.8, 0, 2.02, 0.03, 'bronze', Math.PI / 2));
-
-  return prop('sundial', parts);
 }
 
 /* ── Flagpole ────────────────────────────────────────────────────── */
@@ -702,13 +595,18 @@ export function foodTruck(): Prop {
   // Wheels, arches, bumpers, lights, rear door.
   for (const x of [-2.2, 2.2]) {
     for (const s of [-1, 1]) {
-      const psi = s > 0 ? Math.PI / 2 : -Math.PI / 2;
-      parts.push(box(x, 0.45, s * (hz - 0.1), 1.05, 0.55, 0.2, 'iron'));
-      parts.push(disc(x, 0.45, s * (hz - 0.25), 0.9, 0.3, 'asphalt', psi), disc(x, 0.45, s * (hz + 0.04), 0.42, 0.03, 'granite', psi));
+      parts.push(box(x, 0.45, s * (hz - 0.1), 1.05, 0.55, 0.22, 'iron'));
+      parts.push({ shape: 'car:wheel', at: [x, 0, s * (hz - 0.09)], size: [0.9, 0.9, 0.29], rot: [0, s > 0 ? 0 : Math.PI, 0], tone: 'asphalt' }); // the cars' own wheel (vehicles.ts)
     }
   }
   parts.push(box(3.2, 0.4, 0, 0.18, 0.22, 2.1, 'iron'), box(-3.25, 0.4, 0, 0.12, 0.2, 2.1, 'iron'));
   parts.push(box(3.12, 0.75, 0, 0.04, 0.3, 0.9, 'iron'));
+  for (const y of [0.82, 0.94]) parts.push(box(3.15, y, 0, 0.02, 0.03, 0.84, 'granite'));
+  // Mirrors on their arms, and wipers.
+  for (const s of [-1, 1]) {
+    parts.push(box(3.0, 1.6, s * (hz + 0.14), 0.1, 0.42, 0.2, 'iron'), box(3.0, 1.95, s * (hz + 0.03), 0.04, 0.04, 0.1, 'iron'));
+    parts.push({ shape: 'box', at: [3.13, 1.5, s * 0.35], size: [0.02, 0.025, 0.5], rot: [s * -0.3, 0, 0], tone: 'iron' });
+  }
   for (const s of [-1, 1]) parts.push(sphere(3.1, 0.82, s * 0.75, 0.16, 'cream'), box(-3.22, 0.75, s * 0.85, 0.04, 0.22, 0.14, 'red'));
   parts.push(box(-3.215, 0.7, 0, 0.02, 2.1, 0.02, 'iron'), box(-3.23, 1.4, 0.12, 0.03, 0.05, 0.12, 'iron'));
   parts.push(box(-0.9, 0.35, -hz - 0.15, 1.0, 0.04, 0.3, 'iron'));

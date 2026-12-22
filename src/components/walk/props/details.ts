@@ -7,64 +7,29 @@
  * fronts facing −z (see ../kit.ts); a car's nose points +x, along the road.
  */
 import { type Part, type Prop, type Tone, box, cone, cylinder, mulberry32, torus, wedge } from '../kit';
-import { PROUD, type SignSpot, type SignedProp } from '../signs-atlas';
+import type { SignedProp } from '../signs-atlas';
+import { ANY_KERB, CAR, fitFor, vehicleParts, type Fit } from '../vehicles';
 
 /** Muted paints for parked cars (never brick or brownstone: those tones draw masonry courses). */
 export const CAR_PAINTS: readonly Tone[] = ['slate', 'copper', 'columbia', 'bronze', 'granite'];
 
-/** A car's dimensions, metres: length, width, wheel diameter, the body's sill and shoulder heights, the roof. */
-export const CAR = { L: 4.5, W: 1.76, wheel: 0.64, sill: 0.28, shoulder: 0.88, roof: 1.46 } as const;
+export { CAR };
 
-/** A wheel: a cylinder lying along z, centred at (x, y, z). */
-const wheel = (x: number, y: number, z: number, dia: number, width: number, tone: Tone): Part => ({ shape: 'cylinder', at: [x, y, z - width / 2], size: [dia, width, dia], rot: [Math.PI / 2, 0, 0], tone });
-
+export type ParkedCarOptions = {
+  paint?: number;
+  cab?: boolean;
+  /** Which kerb it stands at (any whole number): picks the car, with `city` choosing what that city parks (vehicles.ts KERB). */
+  spot?: number;
+  city?: 'new-york' | 'san-francisco';
+};
 /**
- * A parked car, toy-like and cel-shaded: wheels standing a touch proud of
- * the body, a glass band round the cabin with three pillars, bumpers,
- * headlamps, tail lamps and plates, mirrors. `cab` makes a New York yellow
- * cab: the roof light, and the yellow livery with its checker band painted
- * on as signs (signs.ts) over a cream body.
+ * A parked car, nose toward +x and its kerb side +z: one of the models in vehicles.ts, by its place, or by
+ * `paint` where the place is not given. `cab` makes a New York yellow cab. Every one fits the same space.
  */
-export function parkedCar(opts: { paint?: number; cab?: boolean } = {}): SignedProp {
-  const { L, W, wheel: wd, sill, shoulder, roof } = CAR;
-  const cab = !!opts.cab;
-  const paint: Tone = cab ? 'cream' : CAR_PAINTS[(((opts.paint ?? 0) % CAR_PAINTS.length) + CAR_PAINTS.length) % CAR_PAINTS.length]!;
-  const parts: Part[] = [];
-  const ax = 1.38, wz = W / 2 - 0.08, cx = -0.2, cl = 2.3;
-
-  for (const x of [-ax, ax])
-    for (const s of [-1, 1]) {
-      parts.push(wheel(x, wd / 2, s * wz, wd, 0.2, 'asphalt'));
-      parts.push(wheel(x, wd / 2, s * (wz + 0.012), wd * 0.46, 0.2, 'granite'));
-    }
-  parts.push(box(0, sill, 0, L, shoulder - sill, W, paint));
-  // Cabin: the body colour, a glass band standing 2 cm proud all round, three pillars over it, a roof.
-  parts.push(box(cx, shoulder, 0, cl, roof - 0.04 - shoulder, W - 0.16, paint));
-  parts.push(box(cx, shoulder + 0.06, 0, cl + 0.04, 0.4, W - 0.12, 'glass'));
-  for (const px of [cx - cl / 2 + 0.06, cx + 0.05, cx + cl / 2 - 0.06]) parts.push(box(px, shoulder, 0, 0.12, roof - 0.04 - shoulder, W - 0.1, paint));
-  parts.push(box(cx, roof - 0.06, 0, cl - 0.1, 0.08, W - 0.2, paint));
-  // Ends: bumpers, grille, lamps, plates.
-  for (const s of [-1, 1]) parts.push(box(s * (L / 2 - 0.03), 0.26, 0, 0.14, 0.18, W + 0.04, 'granite'));
-  parts.push(box(L / 2 + 0.01, 0.5, 0, 0.03, 0.12, 0.7, 'iron'));
-  for (const s of [-1, 1]) {
-    parts.push(box(L / 2 + 0.01, 0.64, s * 0.6, 0.03, 0.12, 0.3, 'cream'));
-    parts.push(box(-L / 2 - 0.01, 0.64, s * 0.62, 0.03, 0.12, 0.24, 'red'));
-    parts.push(box(0.92, shoulder + 0.1, s * (W / 2 + 0.05), 0.12, 0.1, 0.1, paint)); // mirrors
-  }
-  for (const s of [-1, 1]) parts.push(box(s * (L / 2 + 0.03), 0.3, 0, 0.02, 0.12, 0.34, 'cream'));
-  if (cab) parts.push(box(cx, roof - 0.02, 0, 0.24, 0.2, 0.72, 'cream')); // the roof light
-
-  const signs: SignSpot[] = [];
-  if (cab) {
-    const mid = (sill + shoulder) / 2, h = shoulder - sill - 0.04;
-    for (const f of ['+z', '-z'] as const) signs.push({ cell: 'cab:side', at: [0, mid, (f === '+z' ? 1 : -1) * (W / 2 + PROUD)], size: [L - 0.12, h], facing: f });
-    for (const f of ['+x', '-x'] as const) signs.push({ cell: 'cab:top', at: [(f === '+x' ? 1 : -1) * (L / 2 + PROUD), mid, 0], size: [W - 0.06, h], facing: f });
-    const hoodFrom = cx + cl / 2, trunkTo = cx - cl / 2;
-    signs.push({ cell: 'cab:top', at: [(hoodFrom + L / 2) / 2, shoulder + PROUD, 0], size: [L / 2 - hoodFrom - 0.04, W - 0.06], facing: '+y' });
-    signs.push({ cell: 'cab:top', at: [(trunkTo - L / 2) / 2, shoulder + PROUD, 0], size: [trunkTo + L / 2 - 0.04, W - 0.06], facing: '+y' });
-    signs.push({ cell: 'cab:top', at: [cx, roof + 0.02 + PROUD, 0], size: [cl - 0.16, W - 0.26], facing: '+y' });
-  }
-  return { name: cab ? 'yellow-cab' : 'parked-car', parts, footprint: [L / 2 + 0.1, W / 2 + 0.1], signs };
+export function parkedCar(opts: ParkedCarOptions = {}): SignedProp {
+  const n = CAR_PAINTS.length, paint = (((opts.paint ?? 0) % n) + n) % n;
+  const fit: Fit = opts.cab ? { kind: 'taxi', tone: 'cream' } : opts.spot !== undefined && opts.city ? fitFor(opts.city, opts.spot) : { ...ANY_KERB[paint]!, tone: CAR_PAINTS[paint]! };
+  return { name: opts.cab ? 'yellow-cab' : 'parked-car', parts: vehicleParts(fit.kind, fit.tone, fit.load), footprint: [CAR.L / 2 + 0.1, CAR.W / 2 + 0.1], signs: [] };
 }
 
 /** A traffic cone, ~0.72 m: a black base, an orange-red cone with two reflective cream bands. */

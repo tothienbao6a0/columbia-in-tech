@@ -1,13 +1,13 @@
 /**
- * The soul of Morningside: the little stories that make the hero world feel
- * lived in, after Abeto's Messenger. A saxophonist busking by Low's steps
- * with a few people listening (one tosses a coin now and then); a picnic, a
- * reader and a frisbee game on South Lawn; cyclists on Broadway and
- * Morningside; a jogger on Riverside and a big dog that lunges at the
- * pigeons that keep landing ahead of it; leaves drifting from the plane
- * trees, steam from the stack on Broadway, flags rippling, banners swaying
- * on the lamp posts, birds hopping between lamp tops, cornices and trees;
- * and people glancing at the lion as it passes, a kid on the steps waving.
+ * The soul of the two cities: the little stories that make the hero world
+ * feel lived in, after Abeto's Messenger. A saxophonist busking by the
+ * Flatiron with a few people listening (one tosses a coin now and then); a
+ * mother and her kid, who waves at the lion; cyclists on both streets; a
+ * jogger on the Embarcadero and a big dog that lunges at the pigeons that
+ * keep landing ahead of it; leaves drifting from the plane trees, steam from
+ * the stack on Broadway, flags rippling, banners swaying on the lamp posts,
+ * birds hopping between lamp tops, cornices and trees; and people glancing
+ * at the lion as it passes.
  *
  * Drawn the way life.ts draws its cast: a few unit shapes as instanced
  * meshes in the toon material, outlined by the ink pass, one matrix per part
@@ -22,9 +22,8 @@ import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
 import { G } from './ground';
 import { INK_LAYER } from './ink';
-import { PLAN, buildWorld, isBlocked } from './layout';
+import { HUB, PLAN, buildWorld } from './layout';
 import {
-  LOW_FLIGHT,
   TAU,
   approach,
   follow,
@@ -58,7 +57,6 @@ import {
   armTo,
   beat,
   createRig,
-  gesture,
   holdArms,
   newAct,
   newBody,
@@ -88,7 +86,6 @@ import {
   crankAngle,
   flagAngles,
   flushPoint,
-  frisbee,
   glance,
   isBanner,
   isLantern,
@@ -97,7 +94,6 @@ import {
   lungeCurve,
   newBird,
   newFlush,
-  newFrisbee,
   nodBeat,
   pedalFoot,
   perchBird,
@@ -117,7 +113,7 @@ import {
   type Puff,
   type Toss,
 } from './soul-motion';
-import { R, ZONES, groundAt, onLoop, propFrame, type Ground } from './world';
+import { R, ZONES, propFrame } from './world';
 
 type Three = typeof THREE_NS;
 type M4 = THREE_NS.Matrix4;
@@ -131,14 +127,6 @@ const C = {
   case: '#3a3532',
   lining: '#7d3f45',
   coin: '#d6b45e',
-  blanket: '#efe6d2',
-  check: '#b8674f',
-  basket: '#9c6b4a',
-  thermos: '#34445e',
-  apple: '#c9604f',
-  book: '#34445e',
-  page: '#f1e9d6',
-  disc: '#d9714f',
   tyre: '#2e3336',
   rim: '#c4c7c2',
   iron: '#38423f',
@@ -230,55 +218,22 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const placed = buildWorld();
   const find = (prop: string) => PLAN.find((p) => p.prop === prop);
   const zone = (name: string) => ZONES.find((z) => z.name === name)!;
-  const open = (s: number, o: number, r: number) => {
-    for (let i = 0; i < 5; i++) {
-      const a = (i * TAU) / 4;
-      if (isBlocked(onLoop(s + (i ? r * Math.cos(a) : 0), o + (i ? r * Math.sin(a) : 0)).dir)) return false;
-    }
-    return true;
-  };
-  /** The nearest open ground (of kind `want`) to (s, o), clear for `r` metres round. */
-  function spot(s: number, o: number, r: number, want?: Ground) {
-    for (let ring = 0; ring <= 8; ring++) {
-      const n = ring ? 8 : 1;
-      for (let i = 0; i < n; i++) {
-        const a = (i * TAU) / n, ss = s + ring * 0.75 * Math.cos(a), oo = o + ring * 0.75 * Math.sin(a);
-        if ((!want || groundAt(ss, oo) === want) && open(ss, oo, r)) return { s: ss, o: oo };
-      }
-    }
-    return { s, o };
-  }
   const headingTo = (s0: number, o0: number, s1: number, o1: number) => Math.atan2(o1 - o0, wrapDelta(s1 - s0));
 
-  // Low Library's own (rigid, sunk) frame, so the kid stands on the treads it draws (as life.ts finds it).
-  const lowPl = find('lowLibrary');
-  let low: (typeof placed)[number]['frame'] | null = null;
-  if (lowPl) {
-    const guess = propFrame(lowPl).origin;
-    let best = 6;
-    for (const { frame } of placed) {
-      if (frame.bent || frame.scale !== lowPl.scale) continue;
-      const d = Math.hypot(frame.origin[0] - guess[0], frame.origin[1] - guess[1], frame.origin[2] - guess[2]);
-      if (d < best) {
-        best = d;
-        low = frame;
-      }
-    }
-  }
-  const lowS = lowPl?.s ?? 0;
-  const butlerS = find('butlerLibrary')?.s ?? lowS;
+  /** The square's axis, where the walk crosses toward the Flatiron. */
+  const axisS = HUB.s;
 
-  /* ── The busker by Low's steps, on the paved crossing's edge ───── */
+  /* ── The busker by the Flatiron, on the paved crossing's edge ───── */
 
   const X = G.crossing;
-  const busker = { s: lowS + X.half - 2.4, o: (X.from + X.to) / 2 + 0.8, heading: 0 };
-  busker.heading = headingTo(busker.s, busker.o, lowS + 2, X.from + 0.5);
+  const busker = { s: axisS + X.half - 2.4, o: (X.from + X.to) / 2 + 0.8, heading: 0 };
+  busker.heading = headingTo(busker.s, busker.o, axisS + 2, X.from + 0.5);
   const buskerLook = look(NO_HANDS, { h: 1.8, skin: '#7a4b33', hair: '#1d1a19', hairStyle: 'brim', beard: true, accent: '#3a3532', top: 'shirt', topColor: '#7a8a6a', rolled: true, bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#2e2c2b', scarf: false, headphones: false });
-  // Listeners: one with a coffee, the coin tosser (hands free), one with a book under her arm.
+  // Listeners: one with a coffee, the coin tosser (hands free), one with a tote on her shoulder.
   const crowdSpec: { along: number; across: number; turn: number; seed: number; opts: PickOptions; spec: Partial<Appearance> }[] = [
     { along: 2.4, across: -1.05, turn: 0.25, seed: 0.7, opts: {}, spec: { h: 1.66, skin: '#f6dcc8', hair: '#cdb383', hairStyle: 'long', beard: false, top: 'sweater', topColor: '#e9dfc8', bottom: 'jeans', bottomColor: '#5b7391', shoes: '#efe9dc', coffee: true, phone: false, book: false, umbrella: false } },
     { along: 2.0, across: 0.1, turn: 0, seed: 2.9, opts: { hands: false }, spec: { h: 1.78, skin: '#b8805b', hair: '#2a2320', hairStyle: 'crop', top: 'coat', topColor: '#34445e', inner: '#e9dfc8', bottom: 'trousers', bottomColor: '#c2ae8c', shoes: '#6b4a35' } },
-    { along: 2.5, across: 1.15, turn: -0.3, seed: 4.6, opts: {}, spec: { h: 1.62, skin: '#e2b38e', hair: '#4b3427', hairStyle: 'bun', beard: false, top: 'sweater', topColor: '#b8674f', bottom: 'skirt', bottomColor: '#34445e', tights: '#3a3532', shoes: '#2e2c2b', book: true, coffee: false, phone: false, umbrella: false } },
+    { along: 2.5, across: 1.15, turn: -0.3, seed: 4.6, opts: {}, spec: { h: 1.62, skin: '#e2b38e', hair: '#4b3427', hairStyle: 'bun', beard: false, top: 'sweater', topColor: '#b8674f', bottom: 'skirt', bottomColor: '#34445e', tights: '#3a3532', shoes: '#2e2c2b', book: false, tote: true, coffee: false, phone: false, umbrella: false } },
   ];
   const crowd = (small ? crowdSpec.slice(0, 2) : crowdSpec).map((c) => {
     const s = busker.s + Math.cos(busker.heading) * c.along - Math.sin(busker.heading) * c.across;
@@ -287,41 +242,12 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   });
   const tosser = crowd[1];
 
-  /* ── South Lawn: a picnic, a reader, a frisbee game ─────────────── */
+  /* ── A mother and her kid, stopped on the crossing to look up at the Flatiron ── */
 
-  const blanket = { ...spot(butlerS - 14, -19, 1.6, 'lawn'), heading: 0.4 };
-  const picnic = [
-    { x: -0.42, z: -0.3, yaw: 0.55, seed: 0.3, knees: true, look: look(NO_HANDS, { h: 1.7, skin: '#9a6545', hair: '#1d1a19', hairStyle: 'afro', beard: false, top: 'sweater', topColor: '#c9a24e', bottom: 'jeans', bottomColor: '#2f3a4c', shoes: '#efe9dc' }), yawNow: 0 },
-    { x: 0.45, z: 0.32, yaw: 0.55 + Math.PI, seed: 0.3 + Math.PI, knees: false, look: look(NO_HANDS, { h: 1.82, skin: '#efc9ab', hair: '#6e4430', hairStyle: 'crop', top: 'shirt', topColor: '#6d8296', bottom: 'trousers', bottomColor: '#c2ae8c', shoes: '#2e2c2b' }), yawNow: 0 },
-  ];
-  const reader = { ...spot(butlerS + 13, -15.5, 1.3, 'lawn'), heading: -2.6, look: look(NO_HANDS, { h: 1.68, skin: '#f6dcc8', hair: '#cdb383', hairStyle: 'long', beard: false, top: 'sweater', topColor: '#9aae8c', bottom: 'trousers', bottomColor: '#3a3d40', shoes: '#a07850', headphones: false }), lift: 0 };
-  const thrower0 = spot(butlerS + 21, -25, 0.8, 'lawn');
-  const thrower1 = spot(butlerS + 32, -19.5, 0.8, 'lawn');
-  const players = [
-    { ...thrower0, heading: headingTo(thrower0.s, thrower0.o, thrower1.s, thrower1.o), seed: 1.1, look: look(NO_HANDS, { h: 1.76, skin: '#b8805b', hair: '#2a2320', hairStyle: 'beanie', accent: '#8fc0e0', top: 'sweatshirt', topColor: '#e9dfc8', bottom: 'shorts', bottomColor: '#3a3d40', shoes: '#efe9dc', scarf: false }), yaw: 0, hand: new THREE.Matrix4() },
-    { ...thrower1, heading: headingTo(thrower1.s, thrower1.o, thrower0.s, thrower0.o), seed: 3.3, look: look(NO_HANDS, { h: 1.69, skin: '#efc9ab', hair: '#4b3427', hairStyle: 'ponytail', beard: false, accent: '#d9714f', top: 'hoodie', topColor: '#6c4a5a', bottom: 'jeans', bottomColor: '#5b7391', shoes: '#efe9dc', scarf: false }), yaw: 0, hand: new THREE.Matrix4() },
-  ];
-  const throwDS = wrapDelta(thrower1.s - thrower0.s), throwDO = thrower1.o - thrower0.o, throwLen = Math.hypot(throwDS, throwDO) || 1;
+  const kid = { s: axisS - 5.2, o: 13.2, heading: -Math.PI / 2 - 0.25, wave: 0, yaw: 0, look: look(NO_HANDS, { h: 1.12, head: 1.3, build: 1, skin: '#b8805b', hair: '#2a2320', hairStyle: 'crop', beard: false, top: 'hoodie', topColor: '#c9a24e', bottom: 'jeans', bottomColor: '#34445e', shoes: '#b5483c', glasses: false, scarf: false, headphones: false }) };
+  const mother = { s: axisS - 5.9, o: 13.35, heading: -Math.PI / 2 + 0.2, yaw: 0, look: look(NO_HANDS, { h: 1.7, skin: '#b8805b', hair: '#2a2320', hairStyle: 'bun', beard: false, top: 'coat', topColor: '#8a4f3c', inner: '#e9dfc8', bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#2e2c2b', headphones: false }) };
 
-  /* ── A kid on Low's steps ───────────────────────────────────────── */
-
-  const kid = { root: new THREE.Matrix4(), s: lowS, o: 14, heading: -Math.PI / 2, wave: 0, yaw: 0, look: look({ hands: false }, { h: 1.12, head: 1.3, build: 1, skin: '#e2b38e', hair: '#4b3427', hairStyle: 'crop', beard: false, top: 'hoodie', topColor: '#c9a24e', bottom: 'jeans', bottomColor: '#34445e', shoes: '#b5483c', backpack: true, tote: false, bag: '#8fc0e0', glasses: false, scarf: false, headphones: false }) };
-  if (low) {
-    const kL = low.scale ?? 1, step = 1, x = 4;
-    const z = (LOW_FLIGHT.z0 + (step + 0.5) * LOW_FLIGHT.run) * kL;
-    const top = (step + 1) * LOW_FLIGHT.rise * kL;
-    const ox = new THREE.Vector3(...low.x), oy = new THREE.Vector3(...low.y), oz = new THREE.Vector3(...low.z);
-    const pos = new THREE.Vector3(...low.origin).addScaledVector(ox, x * kL).addScaledVector(oz, z).addScaledVector(oy, top);
-    kid.root.makeBasis(ox.clone().negate(), oy, oz.clone().negate()).setPosition(pos);
-    const at = streetOf(pos.x, pos.y, pos.z, { s: 0, o: 0 });
-    kid.s = at.s;
-    kid.o = at.o;
-    const fwd = pos.clone().add(oz.clone().negate());
-    const ahead = streetOf(fwd.x, fwd.y, fwd.z, { s: 0, o: 0 });
-    kid.heading = headingTo(kid.s, kid.o, ahead.s, ahead.o);
-  }
-
-  /* ── Cyclists on Broadway and Morningside, a jogger and a dog on Riverside ── */
+  /* ── Cyclists on both streets, a jogger and a dog on the Embarcadero ── */
 
   const lanes = (name: string, lane: number): Track => {
     const z = zone(name);
@@ -329,11 +255,11 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     return { ...t, keep: roadKeepOuts(placed, t) };
   };
   const riders = [
-    { track: lanes('broadway', 4.7), speed: 4.6, phase: 40, color: col(C.bikes[0]), shift: 0, yaw: 0, grip: { arm: 0.9, out: 0, elbow: 0.5 }, look: look({ hands: false }, { h: 1.76, skin: '#b8805b', hair: '#2a2320', hairStyle: 'beanie', accent: '#c9a24e', top: 'hoodie', topColor: '#34445e', bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#efe9dc', tote: false }) },
-    { track: lanes('morningside', 4.7), speed: 4.0, phase: 260, color: col(C.bikes[1]), shift: 0, yaw: 0, grip: { arm: 0.9, out: 0, elbow: 0.5 }, look: look({ hands: false }, { h: 1.7, skin: '#f6dcc8', hair: '#a8885e', hairStyle: 'long', beard: false, top: 'sweatshirt', topColor: '#8fc0e0', bottom: 'jeans', bottomColor: '#4c607a', shoes: '#2e2c2b', tote: false }) },
+    { track: lanes('broadway', 4.7), speed: 4.6, phase: 40, color: col(C.bikes[0]), shift: 0, yaw: 0, grip: { arm: 0.9, out: 0, elbow: 0.5 }, look: look({ hands: false }, { h: 1.76, skin: '#b8805b', hair: '#2a2320', hairStyle: 'beanie', accent: '#c9a24e', top: 'blazer', topColor: '#34445e', bottom: 'trousers', bottomColor: '#2f3a4c', shoes: '#efe9dc', tote: false, satchel: true, backpack: false }) },
+    { track: lanes('hillside', 4.7), speed: 4.0, phase: 260, color: col(C.bikes[1]), shift: 0, yaw: 0, grip: { arm: 0.9, out: 0, elbow: 0.5 }, look: look({ hands: false }, { h: 1.7, skin: '#f6dcc8', hair: '#a8885e', hairStyle: 'long', beard: false, top: 'coat', long: false, topColor: '#6f7458', bottom: 'jeans', bottomColor: '#4c607a', shoes: '#2e2c2b', tote: false, satchel: true, backpack: false }) },
   ].slice(0, small ? 1 : 2);
 
-  const rv = zone('riverside');
+  const rv = zone('embarcadero');
   const jogTrack: Track = { a: rv.from + 12, b: rv.to - 12, lane: 2.6 };
   const jogger = { speed: 3.0, phase: 60, lift: 0.6, shift: 0, yaw: 0, look: look(NO_HANDS, { h: 1.74, skin: '#9a6545', hair: '#1d1a19', hairStyle: 'beanie', beard: false, accent: '#e9dfc8', top: 'sweater', topColor: '#b8674f', stripe: false, bottom: 'shorts', bottomColor: '#34445e', shoes: '#efe9dc', headphones: true, scarf: false, glasses: false }) };
   const walkRoute: Route = { s0: rv.from + 18, s1: rv.to - 22, o: -3.5, speed: 1.1, pause: 4, phase: 0 };
@@ -435,7 +361,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const sim = rng(5150);
   const birds: Bird[] = Array.from({ length: small ? 4 : 6 }, () => newBird());
   for (const b of birds) {
-    const i = pickPerch(perches, nPerch, lowS, 12, 30, -1, sim);
+    const i = pickPerch(perches, nPerch, axisS, 12, 30, -1, sim);
     if (i >= 0) perchBird(b, perches, i, sim() * 6);
   }
   const flush = newFlush();
@@ -486,7 +412,6 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   const mood: Idle = { sway: 0, nod: 0, talk: 0, glance: 0 };
   const bk: Busk = { sway: 0, lean: 0, bob: 0, tilt: 0, knee: 0 };
   const tz: Toss = { phase: TOSS_HAND, u: 0, arm: 0 };
-  const fz = newFrisbee();
   const st: Stroll = { s: 0, o: 0, heading: 0, distance: 0, k: 0 };
   const tp0: TrackPoint = { s: 0, o: 0, heading: 0 };
   const ik = { hip: 0, knee: 0 }, foot = { forward: 0, down: 0 }, wv = { raise: 0, waggle: 0 }, lead = { s: 0, o: 0 };
@@ -504,8 +429,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
 
   const K = {
     brass: col(C.brass), brassDark: col(C.brassDark), case: col(C.case), lining: col(C.lining), coin: col(C.coin),
-    blanket: col(C.blanket), check: col(C.check), basket: col(C.basket), thermos: col(C.thermos), apple: col(C.apple),
-    book: col(C.book), page: col(C.page), disc: col(C.disc), tyre: col(C.tyre), rim: col(C.rim), iron: col(C.iron), saddle: col(C.saddle),
+    tyre: col(C.tyre), rim: col(C.rim), iron: col(C.iron), saddle: col(C.saddle),
     dog: col(C.dog), dogChest: col(C.dogChest), dogEar: col(C.dogEar), lead: col(C.lead),
     pigeon: col(C.pigeon), pigeonHead: col(C.pigeonHead), pigeonWing: col(C.pigeonWing), pigeonTail: col(C.pigeonTail),
     columbia: col(C.columbia), cream: col(C.cream),
@@ -603,115 +527,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       }
     } else hide(CYLINDER, K.coin);
 
-    // ── The picnic: a gingham blanket, a basket, two friends talking.
-    rootAt(blanket.s, blanket.o, blanket.heading, 0, root);
-    part(BOX, K.blanket, root, 0, 0.01, 0, 1.9, 0.02, 1.5);
-    for (let i = -1; i <= 1; i++) part(BOX, K.check, root, 0, 0.012, 0.48 * i, 1.9, 0.022, 0.13);
-    for (let i = -1; i <= 1; i++) part(BOX, K.check, root, 0.6 * i, 0.013, 0, 0.13, 0.023, 1.5);
-    part(BOX, K.basket, root, 0.62, 0.14, -0.5, 0.42, 0.26, 0.28, 0, 0.3, 0);
-    part(BOX, K.basket, root, 0.62, 0.36, -0.5, 0.36, 0.03, 0.03, 0, 0.3, 0);
-    part(CYLINDER, K.thermos, root, 0.25, 0.14, -0.58, 0.09, 0.28, 0.09);
-    part(SPHERE, K.apple, root, -0.05, 0.06, 0.05, 0.08, 0.08, 0.08);
-    for (let i = 0; i < picnic.length; i++) {
-      const p = picnic[i], L = p.look, H = L.h;
-      idle(time, p.seed, mood);
-      still();
-      const hipH = 0.13;
-      legIK(0.245 * H, 0.225 * H, p.knees ? 0.42 : 0.74, hipH - 0.03, ik);
-      pose.hipL = ik.hip + 0.03 * Math.sin(time * 0.4 + p.seed);
-      pose.hipR = ik.hip - 0.03 * Math.sin(time * 0.4 + p.seed);
-      pose.kneeL = pose.kneeR = ik.knee;
-      pose.bob = hipH - 0.5 * H;
-      pose.sway = mood.sway * 0.5;
-      const heading = blanket.heading - p.yaw;
-      const s = blanket.s + Math.cos(blanket.heading) * p.z - Math.sin(blanket.heading) * -p.x;
-      const o = blanket.o + Math.sin(blanket.heading) * p.z + Math.cos(blanket.heading) * -p.x;
-      p.yawNow = approach(p.yawNow, look2(s, o, heading, 8), 4, dt);
-      body.headPitch = 0.08 + mood.nod - 0.1 * mood.talk;
-      body.headYaw = p.yawNow + 0.1 * Math.sin(time * 0.3 + p.seed);
-      body.headRoll = 0;
-      body.sip = body.read = 0;
-      if (p.knees) {
-        // Arms round her knees; one comes off them to talk.
-        body.lean = 0.18;
-        pose.armL = 0.85;
-        pose.elbowL = 0.75;
-        pose.armR = 0.8;
-        pose.elbowR = 0.7;
-        body.outL = -0.4;
-        body.outR = -0.35;
-        gesture(time, p.seed, mood.talk, -1, pose, body);
-      } else {
-        // Leaning back on straight arms; a hand talks.
-        body.lean = -0.28;
-        pose.armL = pose.armR = -0.45;
-        pose.elbowL = pose.elbowR = 0.05;
-        body.outL = body.outR = 0.12;
-        pose.armR += 0.9 * mood.talk * (0.5 + 0.5 * Math.sin(time * 2.4 + p.seed));
-        pose.elbowR += 0.9 * mood.talk;
-      }
-      joint(root, p.x, 0.02, p.z, 0, p.yaw, 0, aux);
-      rig.draw(L, aux, pose, body);
-    }
-
-    // ── The reader, lying on her front, kicking her feet; she looks up as the lion passes.
-    {
-      const L = reader.look, H = L.h;
-      const near = look2(reader.s, reader.o, reader.heading, 8, 1.2);
-      reader.lift = approach(reader.lift, near !== 0 ? 1 : 0, 3, dt);
-      rootAt(reader.s, reader.o, reader.heading, 0, root);
-      joint(root, 0, 0.11, 0, Math.PI / 2, 0, 0, aux);
-      pose.hipL = pose.hipR = 0;
-      pose.kneeL = 1.25 + 0.45 * Math.sin(time * 1.6) * (1 - reader.lift);
-      pose.kneeR = 1.25 + 0.45 * Math.sin(time * 1.6 + Math.PI) * (1 - reader.lift);
-      still();
-      pose.armL = pose.armR = 1.95; // propped on her elbows, forearms on the grass
-      pose.elbowL = pose.elbowR = 1.0;
-      pose.bob = 0; // feet at the root: the body lies along it
-      pose.sway = 0;
-      body.sip = body.read = 0;
-      body.lean = -0.35;
-      body.headPitch = -0.45 - 0.5 * reader.lift + 0.04 * Math.sin(time * 0.5);
-      body.headYaw = 0;
-      body.headRoll = 0.8 * near;
-      body.outL = body.outR = -0.25;
-      rig.draw(L, aux, pose, body);
-      part(BOX, K.book, aux, 0, 1.08 * H, 0.085, 0.24, 0.17, 0.02, -0.25);
-      part(BOX, K.page, aux, 0, 1.08 * H, 0.072, 0.22, 0.15, 0.012, -0.25);
-    }
-
-    // ── The frisbee: thrown, floating, caught, held, thrown back.
-    frisbee(time, fz);
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
-      standing(time, p.seed);
-      const a = fz.arm[i], reach = fz.reach[i];
-      pose.kneeL = pose.kneeR = 0.08 + 0.1 * reach;
-      pose.hipL = pose.hipR = 0.05 + 0.05 * reach;
-      pose.sway = mood.sway + 0.12 * reach;
-      pose.armR = 0.15 + 0.9 * Math.abs(a) + 1.45 * reach;
-      pose.elbowR = 0.2 + 0.5 * Math.max(0, -a) + 0.2 * reach;
-      rest(body);
-      body.outR = 0.05 + 0.9 * a + 0.3 * reach;
-      body.lean = 0.04 + 0.1 * reach + 0.08 * Math.abs(a);
-      p.yaw = approach(p.yaw, look2(p.s, p.o, p.heading) * (1 - reach), 5, dt);
-      body.headYaw = p.yaw;
-      body.headPitch = -0.15 * reach;
-      rootAt(p.s, p.o, p.heading, 0, root);
-      rig.draw(p.look, root, pose, body);
-      p.hand.copy(rig.handMat[1]);
-    }
-    if (fz.flying) {
-      const s = players[0].s + throwDS * fz.along + (throwDO / throwLen) * fz.side;
-      const o = players[0].o + throwDO * fz.along - (throwDS / throwLen) * fz.side;
-      rootAt(s, o, players[0].heading + (fz.from ? Math.PI : 0), fz.h, aux);
-      part(CYLINDER, K.disc, aux, 0, 0, 0, 0.27, 0.025, 0.27, fz.bank, time * 18, 0);
-    } else {
-      const holder = players[1 - fz.from];
-      part(CYLINDER, K.disc, holder.hand, 0, -0.025 * holder.look.h, 0.07, 0.27, 0.025, 0.27, Math.PI / 2);
-    }
-
-    // ── The kid on the steps: waves when the lion comes near.
+    // ── The mother, and the kid, who waves when the lion comes near.
     {
       const near = Math.hypot(wrapDelta(lion.s - kid.s), lion.o - kid.o) < 11 ? 1 : 0;
       kid.wave = approach(kid.wave, near, 4, dt);
@@ -725,7 +541,16 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       body.outR = wv.raise + wv.waggle;
       body.headYaw = kid.yaw;
       body.headPitch = -0.1;
-      if (low) rig.draw(kid.look, kid.root, pose, body);
+      rootAt(kid.s, kid.o, kid.heading, 0, root);
+      rig.draw(kid.look, root, pose, body);
+      mother.yaw = approach(mother.yaw, look2(mother.s, mother.o, mother.heading, 10, 1), 4, dt);
+      standing(time, 2.2);
+      rest(body);
+      act.phone = act.sip = act.read = act.lead = 0;
+      holdArms(mother.look.a, pose, body, act);
+      body.headYaw = mother.yaw;
+      rootAt(mother.s, mother.o, mother.heading, 0, root);
+      rig.draw(mother.look, root, pose, body);
     }
 
     // ── Cyclists: legs on the pedals, wheels turning, a swerve round the lion.
@@ -784,7 +609,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       }
     }
 
-    // ── The jogger: a bouncing loop of Riverside's promenade.
+    // ── The jogger: a bouncing loop of the Embarcadero's promenade.
     {
       const L = jogger.look, H = L.h;
       const u = time * jogger.speed + jogger.phase;
@@ -960,7 +785,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   dog.o = st.o + 0.75;
   dog.heading = st.heading;
   for (let i = 0; i < nLeaves; i++) {
-    dropLeaf(i, lowS, 0);
+    dropLeaf(i, axisS, 0);
     if (leafLen[i] > 0) leafAge[i] = sim() * leafLen[i];
   }
   draw(0, 0, true);
@@ -970,7 +795,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = withRim(withNearFade(shader.fragmentShader), 0.3);
   };
-  material.customProgramCacheKey = () => 'morningside-soul';
+  material.customProgramCacheKey = () => 'walk-soul';
   const segs = small ? 10 : 14;
   const geometries = [
     new THREE.SphereGeometry(0.5, segs + 2, Math.round(segs * 0.75)),
@@ -998,7 +823,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     group,
     /** What was built, for the record: counts, instances, and meshes (each is a colour, an ink and, but steam, a shadow draw). */
     info: {
-      people: 1 + crowd.length + picnic.length + 1 + players.length + (low ? 1 : 0) + riders.length + 2,
+      people: 1 + crowd.length + 2 + riders.length + 2,
       banners: banners.length,
       flags: flags.length,
       perches: nPerch,

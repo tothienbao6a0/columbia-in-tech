@@ -1,9 +1,9 @@
 /**
- * A straight segment of College Walk for "Morning on Morningside", running
+ * A straight segment of the square's paved walk, running
  * along z from 0 to `length`. Across it (x, ~14 m): pale paving ruled by
  * granite fillets and crossed by brick bands, brick border courses, a granite
  * kerb, and a strip of lawn edged with a low iron hoop fence. Along it:
- * Columbia lamp posts on both sides every ~12 m (fluted iron base, slender
+ * lamp posts on both sides every ~12 m (fluted iron base, slender
  * shaft, scrolled ladder arm, square lantern, a Columbia-blue banner on its
  * bracket), and slatted benches with iron ends between some of them.
  *
@@ -30,11 +30,11 @@ function strip(x: number, y: number, w: number, h: number, len: number, tone: To
 }
 
 /**
- * A Columbia lamp post at (x, z), ~4.9 m: fluted iron base on a foot, collar
+ * A lamp post at (x, z), ~4.9 m: fluted iron base on a foot, collar
  * and taper, slender shaft, banner bracket with a scroll and the banner
  * toward `dir` (±1 in x), ladder arm with scrolled ends, square lantern.
  * The banner hangs across the walk, so you see its faces as you walk it:
- * both carry the painted Columbia banner (signs.ts), returned as `signs`.
+ * both carry the painted Columbia in Tech banner (signs.ts), returned as `signs`.
  */
 export const BANNER = { out: 0.44, y: 1.96, w: 0.62, h: 1.32, t: 0.03 } as const;
 
@@ -58,7 +58,7 @@ function lampPost(x: number, z: number, dir: number): { parts: Part[]; signs: Si
   p.push(box(x + dir * 0.42, 3.3, z, 0.84, 0.05, 0.05, 'iron'), box(x + dir * 0.42, 1.9, z, 0.84, 0.04, 0.04, 'iron'));
   p.push(sphere(x + dir * 0.86, 3.28, z, 0.09, 'iron'), sphere(x + dir * 0.86, 1.88, z, 0.07, 'iron'));
   p.push(ringXY(x + dir * 0.17, 3.16, z, 0.26, 0.025, 'iron'));
-  // The banner board; its crown, hem and trim are painted on its faces (a 3D badge and hem under the
+  // The banner board; its mark, hem and trim are painted on its faces (a 3D badge and hem under the
   // picture read as blank slabs: a teal-grey board with a tan square, the largest thing in the frame
   // where the dive lands).
   p.push(box(bx, BANNER.y, z, BANNER.w, BANNER.h, BANNER.t, 'columbia'));
@@ -99,11 +99,11 @@ function bench(x: number, z: number, face: number): Part[] {
 }
 
 /**
- * A segment of College Walk from z = 0 to z = `length` (clamped to 4–44 m,
+ * A segment of the walk from z = 0 to z = `length` (clamped to 4–44 m,
  * the reach the prop contract allows), ~14 m wide. The seed decides which
  * gaps between lamps get a bench.
  */
-export function collegeWalk(opts: { length: number; seed: number }): SignedProp {
+export function promenade(opts: { length: number; seed: number }): SignedProp {
   const L = Math.min(44, Math.max(4, opts.length));
   const rnd = mulberry32(opts.seed * 2654435761 + 7);
   const parts: Part[] = [];
@@ -144,5 +144,5 @@ export function collegeWalk(opts: { length: number; seed: number }): SignedProp 
   const hn = Math.max(2, Math.round(L / 0.5));
   for (const s of [-1, 1]) for (let i = 0; i < hn; i++) parts.push(ringYZ(s * 6.95, 0.02, (L * (i + 0.5)) / hn, 0.8, 0.028, 'iron'));
 
-  return { name: 'college-walk', parts, footprint: [7.2, Math.ceil(L * 10) / 10], signs };
+  return { name: 'promenade', parts, footprint: [7.2, Math.ceil(L * 10) / 10], signs };
 }

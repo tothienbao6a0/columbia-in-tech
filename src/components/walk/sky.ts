@@ -1,5 +1,5 @@
 /**
- * Painted sky for "Morning on Morningside".
+ * Painted sky for the hero world.
  *
  * Sky: a dome around the camera, graded by height relative to the local up
  * (the planet is small, so "up" changes as you walk). Clouds after

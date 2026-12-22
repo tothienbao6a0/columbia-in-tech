@@ -1,15 +1,16 @@
 /**
- * The sign atlas for "Morning on Morningside", pure: which pictures the one
+ * The sign atlas for the two cities, pure: which pictures the one
  * signage texture holds, where each sits in it, and the hand-drawn strokes
  * (wobbly lines, illegible script) the Canvas painter in signs.ts follows.
  * No DOM and no three.js here, so all of it is testable.
  *
- * Every word drawn is a real public fact about the place: the street names
- * at the crossings, the 116 St–Columbia University station on the 1 line,
- * Wien Hall's 411 W 116th. Everything else (shop signs, ghost signs,
- * flyers) is illegible "fake script" or plain shapes. No other building
- * gets a house number: numeral-like marks read as digits ("221"), and an
- * address we don't know is an invented one.
+ * Every word drawn is a real public fact about the place: streets that do
+ * cross Broadway and California Street, and the 23 St station the R and W
+ * trains stop at by the Flatiron. The lamp-post banners carry the
+ * community's own ∈. Everything else (shop signs, ghost signs, flyers) is
+ * illegible "fake script" or plain shapes, and no building gets a house
+ * number: numeral-like marks read as digits, and an address we don't know
+ * is an invented one.
  *
  * Props carry SignSpots (where a picture is pasted on them, in the prop's
  * own frame), so a sign is placed by the same data that builds its board.
@@ -17,7 +18,7 @@
 import type { Prop } from './kit';
 
 /** The real street names on the blades, as the city signs them. */
-export const STREETS = ['W 116 St', 'Broadway', 'Claremont Av', 'Riverside Dr', 'Morningside Dr', 'Amsterdam Av'] as const;
+export const STREETS = ['Broadway', 'W 23 St', 'E 14 St', 'Fulton St', 'California St', 'Kearny St', 'Montgomery St'] as const;
 export type Street = (typeof STREETS)[number];
 
 /** Shop-sign and flyer variants (all illegible). */
@@ -26,14 +27,15 @@ export const FLYER_VARIANTS = 6;
 
 /** Pixel size of every picture in the atlas (w, h). Aspect ratios follow the boards they cover. */
 export const CELL_SIZES = {
-  banner: [128, 256], // the Columbia lamp-post banner, 0.46 × 0.92 m
-  subway: [512, 144], // the 116 St–Columbia University station sign, 1.0 × 0.28 m
-  'blade:W 116 St': [256, 60],
+  banner: [128, 256], // the lamp-post banner, 0.46 × 0.92 m
+  subway: [512, 144], // the 23 St station sign, 1.0 × 0.28 m
   'blade:Broadway': [256, 60],
-  'blade:Claremont Av': [256, 60],
-  'blade:Riverside Dr': [256, 60],
-  'blade:Morningside Dr': [256, 60],
-  'blade:Amsterdam Av': [256, 60],
+  'blade:W 23 St': [256, 60],
+  'blade:E 14 St': [256, 60],
+  'blade:Fulton St': [256, 60],
+  'blade:California St': [256, 60],
+  'blade:Kearny St': [256, 60],
+  'blade:Montgomery St': [256, 60],
   'ghost:panel': [512, 236], // a faded painted sign on a party wall, 13 × 6 m
   'ghost:wall': [384, 144], // the same on a shop's end wall, 7 × 2.6 m
   'shop:0': [512, 52],
@@ -48,9 +50,6 @@ export const CELL_SIZES = {
   'flyer:3': [72, 96],
   'flyer:4': [72, 96],
   'flyer:5': [72, 96],
-  'number:411': [128, 44], // Wien Hall, 411 W 116th St
-  'cab:side': [256, 40], // yellow-cab livery with the checker band
-  'cab:top': [64, 64],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export type CellName = keyof typeof CELL_SIZES;

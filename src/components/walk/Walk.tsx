@@ -1,12 +1,12 @@
 'use client';
 
 /*
- * "Morning on Morningside": the hero's world. A tiny planet that is the
- * neighbourhood around Columbia, seen from eye level the way Abeto's
- * Messenger is: College Walk with Low Library and Butler, out the gate onto
- * Broadway, along Riverside, Morningside Park and Amsterdam, and back, with
- * the city over the rest of the planet. A lion walks it: steer, run, jump,
- * climb anything. With no one steering it does its rounds from Low's steps.
+ * The two cities: the hero's world. A tiny planet that is
+ * half New York and half San Francisco, seen from eye level the way Abeto's
+ * Messenger is: the square under the Flatiron, down Broadway to the water,
+ * along the Embarcadero, up past the painted ladies and back, side streets
+ * off both, and the town over the rest of the planet. A lion walks it: steer,
+ * run, jump, climb anything. With no one steering it does its rounds from the Flatiron.
  * The hero opens on the planet as an orb under the headline (stage.ts).
  *
  * Pure, tested: world.ts (street plan), layout.ts (what stands where),
@@ -14,18 +14,18 @@
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
-import { HORIZON_ALT, LANDINGS, STAGE, diveMix, easeOutBack, fogAt, landingFor, landingPose, lerpLog, orbLife, orbitDistance, orbitS, sunToward, type Stage } from './stage';
+import { HORIZON_ALT, OPENING, STAGE, diveMix, easeOutBack, fogAt, landingFor, landingPose, lerpLog, orbLife, orbitDistance, orbitS, sunToward, type Stage } from './stage';
 import { keyAction } from './controls';
 import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
 import { CAM, FEEL, PORTRAIT, bankStep, clearance, createPerch, perchRig, swayAt, tallness, yawRate } from './camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
 import { RULES, createGame, stepGame, type Input } from './game';
-import { HUB, TOUR } from './layout';
-import { createRenderer, createWorld, streetSun } from './scene';
+import { nearAt } from './cull';
+import { entranceStep } from './loading';
 import SoundToggle from './SoundToggle';
-import { createSoundscape, type Soundscape } from './sound';
-import { K, R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
+import type { Soundscape } from './sound';
+import { K, R, onEquator, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 export const CONVERGE_EVENT = 'cit:converge';
 
@@ -35,7 +35,8 @@ const REVEAL_SECONDS = 1.2;
 export default function Walk({ className }: { className?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const soundRef = useRef<Soundscape | null>(null);
-  const getSound = useCallback(() => (soundRef.current ??= createSoundscape()), []);
+  const makeSound = useRef<(() => Soundscape) | null>(null); // comes with the world; the button shows after it
+  const getSound = useCallback(() => (soundRef.current ??= makeSound.current!()), []);
   const [ready, setReady] = useState(false);
   const [stageView, setStageView] = useState<Stage>('orb');
   const [hasOrb, setHasOrb] = useState(false);
@@ -47,8 +48,10 @@ export default function Walk({ className }: { className?: string }) {
     let cleanup = () => {};
 
     (async () => {
-      const THREE = await import('three');
+      // The world's modules come after the page: laying out the city as they load is work the headline should not wait for.
+      const [THREE, { createRenderer, createWorld, streetSun }, { HUB, TOUR }, { createSoundscape }] = await Promise.all([import('three'), import('./scene'), import('./layout'), import('./sound')]);
       if (disposed) return;
+      makeSound.current = createSoundscape;
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const small = window.matchMedia('(max-width: 767px)').matches;
 
@@ -61,13 +64,20 @@ export default function Walk({ className }: { className?: string }) {
       host.appendChild(canvas);
 
       // The world (scene.ts): light, ground, sky, props, life, the lion, the ink pass.
-      const world = createWorld(THREE, renderer, { small });
+      const world = await createWorld(THREE, renderer, { small });
+      if (disposed) {
+        world.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+        canvas.remove();
+        return;
+      }
       const { scene, fog, sky, horizon, terrain, inkPass, streetBlocked } = world;
       const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.1, 700);
 
-      // Open on the iconic shot (the first of the dive's landings, stage.ts): Low Library across College Walk.
-      const start = landingPose(LANDINGS[0]);
-      // With no one steering, the lion does its rounds: out to each stop on the loop and home to Low.
+      // Open on the seam between the cities, both on the rim of the orb (stage.ts OPENING).
+      const start = landingPose(OPENING);
+      // With no one steering, the lion does its rounds: out to each stop on the loop and home to the Flatiron.
       const tourDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
       const hubDir = onLoop(HUB.s, HUB.offset).dir;
       const game = createGame(start.pos, start.heading, TOUR.length);
@@ -200,12 +210,12 @@ export default function Walk({ className }: { className?: string }) {
         swingFrom = swingTo = from;
         if (stage === 'orb') {
           // Land on a composed shot: the nearest landing (stage.ts). The globe turns there as the camera falls
-          // (orbitS); the lion waits there, facing the place, until RULES.idle passes or a key takes over.
+          // (orbitS); the lion waits there a moment (STAGE.restSeconds), facing the place, until its rounds call or a key takes over.
           // (Caught mid-rise, the dive just falls back to where the lion is: a jump there would show.)
           const landing = landingFor(from), pose = landingPose(landing);
           game.pos = pose.pos;
           game.heading = pose.heading;
-          game.idleFor = 0;
+          game.idleFor = RULES.idle - STAGE.diveSeconds - STAGE.restSeconds;
           game.speed01 = 0;
           if (game.nav) Object.assign(game.nav, { vel: 0, turnRate: 0, path: null, aim: null });
           Object.assign(body, { alt: 0, vAlt: 0, airborne: false, climbing: 0 });
@@ -230,13 +240,18 @@ export default function Walk({ className }: { className?: string }) {
       else setHasOrb(true);
 
       // ── Rise when "converge" lands ─────────────────────────────
-      let clock = 0, last = performance.now(), raf = 0, revealAt = -1;
+      let clock = 0, last = performance.now(), raf = 0, revealed = false;
+      let shown = -1; // seconds of the entrance played, from its first frame (loading.ts)
       const hero = host.closest<HTMLElement>('[data-intro]');
       const rise = () => {
-        if (revealAt < 0) revealAt = clock;
+        revealed = true;
         canvas.style.opacity = '1';
         // Only the orb flow stages the hero: with reduced motion the line and its Join button stay as they are.
-        if (hero && orbEl && !reduced && !hero.dataset.stage) hero.dataset.stage = stage;
+        if (hero && orbEl && !reduced && !hero.dataset.stage) {
+          // Before the first frame, so the play mark and the shadow never stand there without their planet.
+          hero.style.setProperty('--orb-appear', '0');
+          hero.dataset.stage = stage;
+        }
         measureOrb();
         setReady(true);
         loop();
@@ -274,9 +289,9 @@ export default function Walk({ className }: { className?: string }) {
       let devPose: { pos: [number, number, number]; look: [number, number, number]; up: [number, number, number]; fov: number; sky: number } | null = null;
       let devGrab: ((url: string) => void) | null = null;
       let devCull = true;
-      const centre = new THREE.Vector3();
+      let climbLoaded = false;
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
-      let lastText = '';
+      let lastText = '', lastAppeared = '';
       const loopFwd = new THREE.Vector3();
       // The sun: the street sun (scene.ts), or over the viewer's shoulder from orbit (sunToward in stage.ts).
       const streetSunDir: Vec3 = [0, 0, 0], viewDir: Vec3 = [0, 0, 0], viewUp: Vec3 = [0, 0, 0], sunDir: Vec3 = [0, 0, 0];
@@ -297,11 +312,12 @@ export default function Walk({ className }: { className?: string }) {
       const frameStep = (now: number) => {
         raf = 0;
         const dt = Math.min(0.05, (now - last) / 1000);
+        shown = entranceStep(shown, now - last);
         last = now;
         clock += dt;
-        const reveal = revealAt < 0 ? 0 : reduced ? 1 : Math.min(1, (clock - revealAt) / REVEAL_SECONDS);
+        const reveal = reduced ? 1 : Math.min(1, shown / REVEAL_SECONDS);
         const input = stage === 'play' ? readInput() : IDLE_INPUT;
-        climbable = (stage === 'play' && (input.forward !== 0 || input.turn !== 0 || game.idleFor < RULES.idle)) || body.alt > 0.3;
+        climbable = world.terrainReady() && ((stage === 'play' && (input.forward !== 0 || input.turn !== 0 || game.idleFor < RULES.idle)) || body.alt > 0.3);
         if (reveal > 0.2 && !reduced) stepGame(game, input, dt, tourDirs, hubDir, blocked);
         // Up and down: stairs, roofs, the wall in front, a jump.
         const launch = !jumpLaunched && clock - jumpAt >= BODY.crouch;
@@ -382,15 +398,15 @@ export default function Walk({ className }: { className?: string }) {
         const mix = diveMix(stageT);
         const w = host.clientWidth || 1, h = host.clientHeight || 1;
         // The orb arrives alive (orbLife in stage.ts): it springs up from nothing while it spins into place.
-        const appearT = revealAt < 0 ? 0 : reduced ? 1 : Math.min(1, (clock - revealAt) / STAGE.appearSeconds);
+        const appearT = reduced ? 1 : Math.min(1, shown / STAGE.appearSeconds);
         const appear = easeOutBack(appearT);
         if (stageT < 1) {
           // From orbit: along the loop's axis from the sunny side, so the street is the planet's rim and the lion on top.
           const ol = orbLife(clock, appearT, tilt.x, tilt.y);
           const d = orbitDistance(R, Math.max(24, orb.r * STAGE.fill), h, baseFov) / Math.max(0.02, appear);
-          // The loop's axis, not the lion's heading: at the start it faces Low, across the loop.
+          // The loop's axis, not the lion's heading: at a landing it may face across the loop.
           // While diving, the globe turns the short way to the landing (stage.ts orbitS).
-          const lf = onLoop(stage === 'dive' ? orbitS(swingFrom, swingTo, stageT) : toStreet(game.pos).s, 0);
+          const lf = onEquator(stage === 'dive' ? orbitS(swingFrom, swingTo, stageT) : toStreet(game.pos).s);
           loopAxis.set(...lf.right);
           loopFwd.set(...lf.forward);
           loopUp.set(...lf.dir);
@@ -414,14 +430,15 @@ export default function Walk({ className }: { className?: string }) {
         // Off-centre while it is the orb: the planet sits where the orb is on the page.
         const ox = (orb.x - w / 2) * (1 - mix.open), oy = (orb.y - h / 2) * (1 - mix.open);
         const offset = stageT < 1 && (Math.abs(ox) > 0.5 || Math.abs(oy) > 0.5);
-        if (Math.abs(camera.fov - fov) > 0.01 || camera.far !== far || offset || camera.view?.enabled) {
+        const alt = camera.position.length() - R, near = nearAt(alt);
+        if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== near || camera.far !== far || offset || camera.view?.enabled) {
           camera.fov = fov;
+          camera.near = near;
           camera.far = far;
           if (offset) camera.setViewOffset(w, h, -ox, -oy, w, h);
           else camera.clearViewOffset();
           camera.updateProjectionMatrix();
         }
-        const alt = camera.position.length() - R;
         const fg = fogAt(alt);
         fog.near = fg.near;
         fog.far = fg.far;
@@ -434,12 +451,9 @@ export default function Walk({ className }: { className?: string }) {
         tilt.y += (tiltTo.y - tilt.y) * Math.min(1, dt * 4);
         const heroEl = orbEl ? host.closest<HTMLElement>('[data-intro]') : null;
         if (heroEl) {
-          const text = mix.text.toFixed(3);
-          if (text !== lastText) {
-            heroEl.style.setProperty('--hero-text', text);
-            heroEl.style.setProperty('--orb-appear', appearT.toFixed(3));
-            lastText = text;
-          } else if (appearT < 1) heroEl.style.setProperty('--orb-appear', appearT.toFixed(3));
+          const text = mix.text.toFixed(3), appeared = appearT.toFixed(3);
+          if (text !== lastText) heroEl.style.setProperty('--hero-text', (lastText = text));
+          if (appeared !== lastAppeared) heroEl.style.setProperty('--orb-appear', (lastAppeared = appeared));
         }
         world.frameSky(clock, dt, camera, up);
 
@@ -456,6 +470,7 @@ export default function Walk({ className }: { className?: string }) {
           camera.up.set(...devPose.up);
           camera.lookAt(...devPose.look);
           camera.fov = devPose.fov;
+          camera.near = nearAt(camera.position.length() - R);
           camera.far = Math.max(700, camera.position.length() + R + 60);
           camera.clearViewOffset();
           camera.updateProjectionMatrix();
@@ -469,17 +484,19 @@ export default function Walk({ className }: { className?: string }) {
           sky.mesh.position.copy(camera.position);
           sky.uniforms.uUp.value.copy(camera.up);
         }
-        world.render(camera, devCull ? camera.position : centre); // from the centre every prop shows (cull.ts)
+        world.render(camera, !devCull);
         if (devGrab) {
           const grab = devGrab;
           devGrab = null;
           grab(canvas.toDataURL('image/webp', 0.9));
         }
         if (!reduced) loop();
+        // The planet is up: now the heights, for when the lion climbs.
+        if (!climbLoaded) (climbLoaded = true), void world.loadTerrain();
       };
       redraw = () => loop(true);
       const loop = (resume = false) => {
-        if (raf || disposed || revealAt < 0 || !visible || document.visibilityState !== 'visible') return;
+        if (raf || disposed || !revealed || !visible || document.visibilityState !== 'visible') return;
         if (resume) last = performance.now();
         raf = requestAnimationFrame(frameStep);
       };
@@ -497,7 +514,7 @@ export default function Walk({ className }: { className?: string }) {
               devPose = p;
               loop(true);
             },
-            /** Turn the horizon culling off (false) or on, to compare frames or time them (cull.ts). */
+            /** Turn the culling and level of detail off (false) or on, to compare frames or time them (cull.ts). */
             cull: (on: boolean) => {
               devCull = on;
               loop(true);

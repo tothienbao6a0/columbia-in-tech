@@ -8,23 +8,26 @@ import { gait, newPose, rng } from './life-motion';
 import { createLife } from './life';
 import {
   ACCENTS,
+  BLAZERS,
   BODY,
-  BOTTOMS,
   COATS,
   DENIM,
   DRESSES,
   HAIRSTYLES,
+  HAIR_GREY,
   KNITS,
+  PUSH,
   SHIRTS,
   SKIN,
-  TOPS,
   TROUSERS,
+  WHO,
   armReach,
   armTo,
   beat,
   createRig,
   crown,
   gesture,
+  greying,
   headHeight,
   holdArms,
   newAct,
@@ -59,7 +62,7 @@ describe('appearance', () => {
     for (let seed = 0; seed < 40; seed++) {
       let used = 0;
       const base = rng(seed);
-      pickAppearance(() => (used++, base()), { student: seed % 2 === 0, hands: seed % 3 !== 0, back: seed % 5 !== 0 });
+      pickAppearance(() => (used++, base()), { hands: seed % 3 !== 0, back: seed % 5 !== 0 });
       counts.add(used);
     }
     expect(counts.size).toBe(1);
@@ -68,37 +71,77 @@ describe('appearance', () => {
   it('a crowd is varied: every hairstyle (but the busker’s brim), every top and bottom, all skin tones', () => {
     const people = crowd(400);
     for (const style of HAIRSTYLES.filter((s) => s !== 'brim')) expect(people.some((p) => p.hairStyle === style)).toBe(true);
-    for (const top of TOPS) expect(people.some((p) => p.top === top)).toBe(true);
-    for (const bottom of BOTTOMS) expect(people.some((p) => p.bottom === bottom)).toBe(true);
+    for (const top of ['coat', 'blazer', 'sweater', 'shirt', 'dress']) expect(people.some((p) => p.top === top)).toBe(true);
+    for (const bottom of ['trousers', 'jeans', 'skirt']) expect(people.some((p) => p.bottom === bottom)).toBe(true);
     for (const skin of SKIN) expect(people.some((p) => p.skin === skin)).toBe(true);
-    for (const key of ['backpack', 'tote', 'coffee', 'phone', 'book', 'umbrella', 'scarf', 'glasses', 'headphones', 'beard'] as const)
+    for (const key of ['satchel', 'tote', 'long', 'coffee', 'phone', 'umbrella', 'scarf', 'glasses', 'beard'] as const)
       expect(people.filter((p) => p[key]).length).toBeGreaterThan(8);
     const heights = people.map((p) => p.h);
     expect(Math.min(...heights)).toBeLessThan(1.62);
     expect(Math.max(...heights)).toBeGreaterThan(1.86);
   });
 
+  it('nobody is dealt a student: no books, hoodies, sweatshirts or shorts, and a backpack is the exception', () => {
+    const people = crowd(400, 21);
+    for (const p of people) {
+      expect(p.book).toBe(false);
+      expect(['hoodie', 'sweatshirt']).not.toContain(p.top);
+      expect(p.bottom).not.toBe('shorts');
+    }
+    const share = (key: 'backpack' | 'satchel' | 'tote') => people.filter((p) => p[key]).length / people.length;
+    expect(share('backpack')).toBeLessThan(0.1);
+    expect(share('satchel') + share('tote')).toBeGreaterThan(4 * share('backpack'));
+  });
+
+  it('ages run from the late twenties to the late fifties, and hair greys with them', () => {
+    const people = crowd(600, 13);
+    const ages = people.map((p) => p.age);
+    expect(Math.min(...ages)).toBeGreaterThanOrEqual(27);
+    expect(Math.max(...ages)).toBeLessThan(60);
+    expect(greying(30)).toBe(0);
+    const grey = (ps: Appearance[]) => ps.filter((p) => HAIR_GREY.includes(p.hair)).length / ps.length;
+    expect(grey(people.filter((p) => p.age < 36))).toBe(0);
+    expect(grey(people.filter((p) => p.age > 50))).toBeGreaterThan(0.4);
+    expect(grey(people)).toBeGreaterThan(0.15);
+    expect(grey(people)).toBeLessThan(0.45);
+  });
+
+  it('the regulars span ages, builds, skin and clothes, and carry nothing from a campus', () => {
+    const who: Partial<Appearance>[] = Object.values(WHO);
+    const all = who.map((w) => ({ ...pickAppearance(rng(1), { hands: false, back: false }), ...w }));
+    expect(all.some((p) => p.age < 35)).toBe(true);
+    expect(all.filter((p) => p.age > 48).length).toBeGreaterThan(3);
+    expect(all.filter((p) => HAIR_GREY.includes(p.hair)).length).toBeGreaterThan(3);
+    expect(new Set(all.map((p) => p.skin)).size).toBeGreaterThan(5);
+    for (const top of ['coat', 'blazer', 'sweater', 'shirt', 'dress']) expect(all.some((p) => p.top === top)).toBe(true);
+    const builds = all.map((p) => p.build);
+    expect(Math.max(...builds) - Math.min(...builds)).toBeGreaterThan(0.2);
+    for (const p of all) {
+      expect(p.backpack || p.book || p.headphones).toBe(false);
+      expect(p.satchel && p.tote).toBe(false);
+      if (p.top === 'dress') expect(p.bottomColor).toBe(p.topColor);
+    }
+  });
+
   it('skin runs from light to deep; clothes are muted, not neon', () => {
     const lum = SKIN.map(luminance);
     expect(Math.max(...lum) - Math.min(...lum)).toBeGreaterThan(0.55);
-    for (const hex of [...COATS, ...KNITS, ...SHIRTS, ...DRESSES, ...TROUSERS, ...DENIM, ...ACCENTS]) expect(chroma(hex)).toBeLessThan(0.6);
+    for (const hex of [...COATS, ...BLAZERS, ...KNITS, ...SHIRTS, ...DRESSES, ...TROUSERS, ...DENIM, ...ACCENTS]) expect(chroma(hex)).toBeLessThan(0.6);
   });
 
   it('only carries what its hands and back are free for, and one thing per hand', () => {
     for (const p of crowd(200, 7, { hands: false, back: false })) {
       expect(p.coffee || p.phone || p.book || p.umbrella).toBe(false);
-      expect(p.backpack || p.tote).toBe(false);
+      expect(p.backpack || p.tote || p.satchel).toBe(false);
     }
     for (const p of crowd(200, 9)) {
       expect(Number(p.phone) + Number(p.book) + Number(p.umbrella)).toBeLessThanOrEqual(1);
-      expect(p.backpack && p.tote).toBe(false);
+      expect(Number(p.backpack) + Number(p.tote) + Number(p.satchel)).toBeLessThanOrEqual(1);
     }
   });
 
-  it('dresses come as one piece, and students wear Columbia blue more often', () => {
+  it('dresses come as one piece', () => {
     for (const p of crowd(200, 3)) if (p.top === 'dress') expect(p.bottom === 'skirt' && p.bottomColor === p.topColor).toBe(true);
-    const share = (ps: Appearance[]) => ps.filter((p) => p.top === 'sweatshirt').length / ps.length;
-    expect(share(crowd(300, 5, { student: true }))).toBeGreaterThan(share(crowd(300, 5)) + 0.1);
   });
 
   it('shades a colour toward black or white', () => {
@@ -136,6 +179,7 @@ describe('proportions', () => {
 
 describe('hands', () => {
   const h = 1.75, mouth = crown(h) - 0.7 * headHeight(h) - (BODY.hip + BODY.waist) * h; // chest frame
+  const chestY = (y: number) => y - (BODY.hip + BODY.waist) * h;
   const hand = (a: Appearance, act: Partial<ReturnType<typeof newAct>>, side: number) => {
     const p = gait(0.7, 1, newPose()), b = newBody();
     holdArms(a, p, b, { ...newAct(), ...act });
@@ -164,6 +208,30 @@ describe('hands', () => {
     expect(b.headPitch).toBeGreaterThan(0.4);
     const swinging = hand(a, { phone: 0 }, 1).at;
     expect(swinging[1]).toBeLessThan(at[1]); // otherwise it swings at the side
+  });
+
+  it('takes a call with the phone at the ear, by the side of the head', () => {
+    const { at } = hand(someone({ phone: true }), { call: 1 }, 1);
+    const ear = [0.38 * headHeight(h), chestY(crown(h) - 0.52 * headHeight(h))];
+    expect(at[0]).toBeGreaterThan(ear[0]); // outside the head, not in it
+    expect(Math.hypot(at[0] - ear[0], at[1] - ear[1], at[2])).toBeLessThan(0.08 * h);
+  });
+
+  it('holds a glass as it would a coffee', () => {
+    for (const sip of [0, 1]) expect(hand(someone({ glass: true }), { sip }, -1).at).toEqual(hand(someone({ coffee: true }), { sip }, -1).at);
+  });
+
+  it('pushes a stroller with both hands on its bar', () => {
+    for (const side of [1, -1]) {
+      const { at } = hand(someone({}), { push: 1 }, side);
+      expect(Math.hypot(at[0] - side * PUSH.x * h, at[1] - PUSH.y * h, at[2] - PUSH.z * h)).toBeLessThan(0.01 * h);
+    }
+  });
+
+  it('rests a forearm on a café table, above the lap', () => {
+    const { at } = hand(someone({ coffee: true }), { table: 1 }, 1);
+    expect(at[1]).toBeGreaterThan(0.08 * h);
+    expect(at[2]).toBeGreaterThan(0.15 * h);
   });
 
   it('reads an open book held in both hands, carries it closed against the chest', () => {
@@ -283,13 +351,13 @@ describe('the rig', () => {
   it('draws a look in the same parts and colours whatever the pose, so the first pass can count them', () => {
     const r = rng(11);
     for (let i = 0; i < 30; i++) {
-      const a = pickAppearance(r, { student: i % 2 === 0 });
+      const a = { ...pickAppearance(r), ...(i % 5 === 0 ? { glass: true, coffee: false } : {}), ...(i % 7 === 0 ? { book: true, phone: false } : {}) };
       const { log, rig, look } = draws(a);
       const root = new THREE.Matrix4();
       rig.draw(look, root, gait(0.3, 1, newPose()), newBody());
       const first = log.splice(0);
       const p = stance(17, 2, newPose()), b = newBody();
-      holdArms(a, p, b, { phone: 1, sip: 1, read: 1, lead: 0 });
+      holdArms(a, p, b, { ...newAct(), phone: 1, sip: 1, read: 1, call: i % 2 });
       rig.draw(look, root, p, b);
       expect(log).toEqual(first);
       expect(first.length).toBeGreaterThan(34);

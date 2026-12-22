@@ -25,14 +25,23 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
-- The home hero is a three.js world in `src/components/walk/` ("Morning on
-  Morningside"): the street plan (`world.ts`, `layout.ts`), props as plain data
-  (`kit.ts`, `props/*`), game and navigation, life, ground, sky, horizon, ink.
-  Every module that computes is pure and tested beside it; `Walk.tsx` only wires
-  them up. Props behind the planet's limb are packed out of the draw each frame
-  (`cull.ts`): from the street that is ~2/3 of the 8.6 M triangles a frame.
-  Props are authored flat in metres; buildings stand rigid, strips laid along
-  the road bend to the curve (see `render.ts`).
+- The home hero is a three.js world in `src/components/walk/`: one small
+  planet, half New York and half San Francisco. No campus: the community is
+  working alumni (see `docs/design.md`, "Alumni, not campus").
+  - The plan: `world.ts` (the bent main loop, side streets, the avenue each
+    side), `layout.ts` (what stands on it), `margin.ts` (the blocks behind the
+    street), `fabric.ts` (the town past the avenues), `network.ts` (the streets
+    you can walk).
+  - Props are plain data (`kit.ts`, `props/*`), authored flat in metres.
+    Buildings stand rigid; strips laid along the road bend to the curve
+    (`render.ts`). Every side of every building gets seen, so none is left
+    blank.
+  - Then game and navigation, life, ground, sky, horizon, ink. Every module
+    that computes is pure and tested beside it; `Walk.tsx` only wires them up.
+  - Each frame, `cull.ts` leaves out props behind the planet's limb, outside
+    the view or smaller than a pixel. The world builds in steps that give the
+    main thread back between them (`scene.ts`, `loading.ts`): keep new work at
+    load inside a step.
 - Development-only inspection: `?intro=<ms>` freezes the home intro at that
   moment, and `window.__walk` exposes the scene, camera and game state
   (`__walk.cull(false)` draws every prop, to diff or time a frame against

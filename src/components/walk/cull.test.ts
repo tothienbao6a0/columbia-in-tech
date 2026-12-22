@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CULL, enclose, overHorizon, packRuns, tileOf } from './cull';
+import { CULL, LOD, countAtLeast, emptyPlan, enclose, insidePlanes, nearAt, overHorizon, packRuns, planHolds, planTiles, tileOf, type Tiles, type View } from './cull';
 import { R, norm, onLoop, type Vec3 } from './world';
 
 const at = (dir: Vec3, alt: number): Vec3 => norm(dir).map((v) => v * (R + alt)) as Vec3;
@@ -96,7 +96,7 @@ describe('packRuns', () => {
 
   it('packs the visible runs to the front of every stream, in order', () => {
     const dst = new Float32Array(12).fill(-1), idDst = new Float32Array(6).fill(-1);
-    const n = packRuns(runs, [true, false, true], [{ src, dst, stride: 2 }, { src: ids, dst: idDst, stride: 1 }]);
+    const n = packRuns([runs[0], { start: 2, count: 0 }, runs[2]], [{ src, dst, stride: 2 }, { src: ids, dst: idDst, stride: 1 }]);
     expect(n).toBe(5);
     expect([...idDst.subarray(0, n)]).toEqual([0, 1, 3, 4, 5]);
     expect([...dst.subarray(0, n * 2)]).toEqual([0, 0, 1, 1, 3, 3, 4, 4, 5, 5]);
@@ -104,8 +104,100 @@ describe('packRuns', () => {
 
   it('packs nothing when nothing shows, and everything when all does', () => {
     const dst = new Float32Array(12);
-    expect(packRuns(runs, [0, 0, 0], [{ src, dst, stride: 2 }])).toBe(0);
-    expect(packRuns(runs, [1, 1, 1], [{ src, dst, stride: 2 }])).toBe(6);
+    expect(packRuns([], [{ src, dst, stride: 2 }])).toBe(0);
+    expect(packRuns(runs, [{ src, dst, stride: 2 }])).toBe(6);
     expect([...dst]).toEqual([...src]);
+  });
+});
+
+describe('countAtLeast', () => {
+  it('counts the big ones at the front of a run', () => {
+    const radii = [99, 5, 3, 3, 1, 99];
+    expect(countAtLeast(radii, 1, 4, 3)).toBe(3);
+    expect(countAtLeast(radii, 1, 4, 0)).toBe(4);
+    expect(countAtLeast(radii, 1, 4, 6)).toBe(0);
+    expect(countAtLeast(radii, 1, 0, 0)).toBe(0);
+  });
+});
+
+describe('planTiles', () => {
+  const eye = at([0, 1, 0], 2.3);
+  // A box of a frustum: x within `half` of the eye, everything else far away.
+  const slab = (half: number) => Float32Array.from([1, 0, 0, half, -1, 0, 0, half]);
+  const nowhere = Float32Array.from([1, 0, 0, -1e6]);
+  const view = (over: Partial<View> = {}): View => ({ planes: slab(1000), sun: nowhere, focal: 1000, ...over });
+  // One tile, 100 m along x and high enough to clear the limb, with radii from 2 m to 1 cm.
+  const radii = [2, 1, 0.4, 0.3, 0.1, 0.05, 0.01];
+  const tiles = (x: number, coarse = true): Tiles => ({ runs: [{ start: 0, count: radii.length }], spheres: [x, R + 60, 0, 10], radii, coarse });
+  const plan = (t: Tiles, v: View | null) => {
+    const need = emptyPlan(1), ahead = emptyPlan(1);
+    planTiles(t, eye, v, R, need, ahead);
+    return { need, ahead, holds: (n = need, a = ahead) => planHolds(ahead, n, a) };
+  };
+
+  it('drops what is under a pixel and nothing bigger, the more the further', () => {
+    const near = plan(tiles(20), view()).need, far = plan(tiles(100), view()).need;
+    expect(far.drawn[0]).toBeLessThan(near.drawn[0]);
+    const pixel = (Math.hypot(100, 60 - 2.3) - 10) / 1000;
+    radii.forEach((r, i) => expect(i < far.drawn[0], `${r} m`).toBe(r >= LOD.drop * pixel));
+    expect(far.full[0]).toBeLessThan(far.drawn[0]);
+    expect(far.full[0]).toBe(radii.filter((r) => r >= LOD.round * pixel).length);
+  });
+
+  it('draws in full what has no coarser mesh, and everything where the eye is inside the tile', () => {
+    const boxes = plan(tiles(100, false), view()).need;
+    expect(boxes.full[0]).toBe(boxes.drawn[0]);
+    const here = plan({ ...tiles(0), spheres: [0, R + 5, 0, 10] }, view()).need;
+    expect([here.drawn[0], here.full[0]]).toEqual([radii.length, radii.length]);
+  });
+
+  it('leaves out what is outside the view, unless it casts a shadow into it', () => {
+    const narrow = view({ planes: slab(40) });
+    expect(plan(tiles(100), narrow).need.drawn[0]).toBe(0);
+    const lit = plan(tiles(100), { ...narrow, sun: slab(200) }).need;
+    expect(lit.drawn[0]).toBeGreaterThan(0);
+    expect(lit.casts[0]).toBe(1);
+    expect(plan(tiles(100), view()).need.casts[0]).toBe(0);
+  });
+
+  it('draws everything over the horizon without a view', () => {
+    const all = plan(tiles(100), null).need;
+    expect([all.drawn[0], all.full[0], all.casts[0]]).toEqual([radii.length, radii.length, 1]);
+  });
+
+  it('packs ahead of need: it holds for a little movement, and not for a lot', () => {
+    const v = view();
+    for (const x of [-100, 20, 60, 100]) {
+      const p = plan(tiles(x), v);
+      expect(p.holds(), `${x}`).toBe(true);
+    }
+    const p = plan(tiles(100), v), nearer = plan(tiles(97), v), close = plan(tiles(20), v);
+    expect(p.holds(nearer.need, nearer.ahead)).toBe(true);
+    expect(p.holds(close.need, close.ahead)).toBe(false);
+    // And it lets go of far more than it needs.
+    expect(planHolds({ ...p.ahead, total: p.ahead.total * 2 }, p.need, p.ahead)).toBe(false);
+  });
+});
+
+describe('insidePlanes', () => {
+  it('is the distance to the nearest plane, negative outside', () => {
+    const planes = [1, 0, 0, 5, -1, 0, 0, 5];
+    expect(insidePlanes(planes, 0, 9, 9)).toBe(5);
+    expect(insidePlanes(planes, 4, 0, 0)).toBe(1);
+    expect(insidePlanes(planes, 8, 0, 0)).toBe(-3);
+  });
+});
+
+describe('nearAt', () => {
+  /** What a 24-bit depth buffer can tell apart at the ground, seen from `alt` (far is much further than near). */
+  const step = (alt: number) => alt ** 2 / nearAt(alt) / 2 ** 24;
+
+  it('leaves the street alone', () => {
+    for (const alt of [0, 2.3, 30, 110]) expect(nearAt(alt)).toBe(0.1);
+  });
+
+  it('tells the layers of a facade (5 cm) apart from anywhere on the way up, and cuts nothing off', () => {
+    for (const alt of [2, 20, 60, 90, 200, 400, 700, 2000]) expect(step(alt), `${alt} m`).toBeLessThan(0.05 / 4);
+    for (const alt of [121, 200, 700]) expect(nearAt(alt)).toBeLessThan(alt - 90); // the tallest spire is under 90 m
   });
 });

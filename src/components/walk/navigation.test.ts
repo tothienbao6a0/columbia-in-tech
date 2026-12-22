@@ -1,17 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 // layout.ts imports '@/data/site'; vitest has no '@' alias configured, so point it at the real file.
 
-import { RULES, createGame, stepGame } from './game';
+import { FEEL, RULES, createGame, stepGame } from './game';
 
-/** Time budgets below were measured at walk 0.06 rad/s; scale them with the lion's actual pace. */
-const PACE = 0.06 / RULES.walk;
+/** Seconds the autopilot needs for a distance by the streets, never slowing: what its real times are held to. */
+const seconds = (from: Street, to: Street) => walkingDistance(from, to) / (RULES.walk * R * FEEL.cruise);
+import { fabricBlocked } from './fabric';
 import { HUB, TOUR, isBlocked } from './layout';
+import { marginBlocked } from './margin';
+import { LANDINGS, OPENING, STAGE, landingPose } from './stage';
 import {
   NAV,
   arc,
   carrot,
-  chooseWay,
   laneAt,
   clearance,
   nearestLetter,
@@ -22,10 +24,12 @@ import {
   steer,
   streetDistance,
   walkArc,
+  walkingDistance,
   wayGap,
   type Street,
 } from './navigation';
-import { K, LOOP, R, onLoop, toStreet, zoneAt, type Vec3 } from './world';
+import { routeBetween, streetUnder } from './network';
+import { K, LOOP, R, SIDE_STREETS, groundAt, loopGap, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 const at = (s: number, offset: number) => onLoop(s, offset).dir;
 /** A solid box on the street plan, s and offset ranges in metres. */
@@ -36,15 +40,12 @@ const box = (s0: number, s1: number, o0: number, o1: number) => (p: Vec3) => {
 const either = (...fs: ((p: Vec3) => boolean)[]) => (p: Vec3) => fs.some((f) => f(p));
 
 describe('the road', () => {
-  it('takes the shorter way round the loop, and sticks with its choice near the halfway point', () => {
-    expect(chooseWay(10, 60)).toBe(1);
-    expect(chooseWay(10, LOOP - 20)).toBe(-1); // 30 m back beats LOOP − 30 m on
-    expect(chooseWay(LOOP - 5, 15)).toBe(1); // across the seam
+  it('takes the shorter way round the loop, across its seam too', () => {
+    const way = (from: number, to: number) => routeBetween({ s: from, offset: 0 }, { s: to, offset: 0 }).legs[0].way;
+    expect(way(10, 60)).toBe(1);
+    expect(way(10, LOOP - 20)).toBe(-1); // 30 m back beats LOOP − 30 m on
+    expect(way(LOOP - 5, 15)).toBe(1);
     expect(wayGap(10, LOOP - 20, -1)).toBeCloseTo(30);
-    const half = LOOP / 2;
-    expect(chooseWay(0, half - 2)).toBe(1);
-    expect(chooseWay(0, half - 2, -1)).toBe(-1); // other way only 4 m longer: keep going
-    expect(chooseWay(0, half - 20, -1)).toBe(1); // 40 m longer: turn round
   });
 
   it('aims a few metres ahead in its lane, easing over to a spot beside the road only near it', () => {
@@ -60,9 +61,9 @@ describe('the road', () => {
     expect(carrot({ s: 197, offset: 3 }, { s: 200, offset: 12 }, 1)).toEqual({ s: 200, offset: 12 });
   });
 
-  it('walks the promenade along Riverside, either way, easing over at its ends', () => {
+  it('walks the promenade along the Embarcadero, either way, easing over at its ends', () => {
     const mid = 260 * K;
-    expect(zoneAt(mid)).toBe('riverside');
+    expect(zoneAt(mid)).toBe('embarcadero');
     expect(laneAt(mid, 1)).toBeCloseTo(NAV.promenade);
     expect(laneAt(mid, -1)).toBeCloseTo(NAV.promenade);
     expect(laneAt(120 * K, 1)).toBeCloseTo(NAV.lane);
@@ -79,7 +80,7 @@ describe('the road', () => {
     let p = at(0, 0), heading = onLoop(0, 0).forward;
     const goal = at(140, 2.5);
     for (let i = 0; i < 1200; i++) {
-      heading = roadDirection(p, heading, goal, 1);
+      heading = roadDirection(p, heading, goal, 1).dir;
       p = walkArc(p, heading, 0.1 / R).pos; // 0.1 m steps
       if (toStreet(p).s < 120) expect(Math.abs(toStreet(p).offset - NAV.lane)).toBeLessThan(1.3);
     }
@@ -176,79 +177,108 @@ describe('path planning', () => {
   });
 });
 
-describe('the autopilot on the real Morningside', () => {
+describe('the autopilot in the two cities', () => {
   const letterDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
   const hubDir = onLoop(HUB.s, HUB.offset).dir;
   const idle = { forward: 0, turn: 0 };
+  // Everything that stands, as scene.ts streetBlocked has it: the plan, the blocks behind it, the town past the avenues.
+  const blocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
 
   it('delivers every letter from the opening shot without ever getting stuck or walking into anything', () => {
     const start = onLoop(HUB.s, -6); // as Walk.tsx opens
     const s = createGame(start.dir, start.right, TOUR.length);
     const dt = 1 / 60;
-    let t = 0, delivered = 0, lastProgress = 0, worstGap = 0, wanderedOff = 0, throughHedge = 0, carrying = -1;
-    for (let i = 0; i < 60 * 900 * PACE && s.finishedFor < 0; i++) {
-      stepGame(s, idle, dt, letterDirs, hubDir, isBlocked);
+    let t = 0, delivered = 0, lastProgress = 0, wanderedOff = 0, inside = 0, outOfLane = 0, carrying = -1;
+    let legFrom = toStreet(s.pos);
+    const streets = new Set<string>();
+    for (let i = 0; i < 60 * 1200 && s.finishedFor < 0; i++) {
+      stepGame(s, idle, dt, letterDirs, hubDir, blocked);
       t += dt;
-      expect(isBlocked(s.pos)).toBe(false);
+      if (blocked(s.pos)) inside++; // counted, not asserted: this runs ~50,000 times
       if (s.carrying !== carrying) {
-        // Each pickup and each delivery is progress; the longest wait between them is one leg.
-        worstGap = Math.max(worstGap, t - lastProgress);
+        // Each pickup and each delivery ends a leg: about as long as the streets make it, plus the pause and the turn.
+        const from = legFrom, to = s.carrying >= 0 ? TOUR[s.carrying] : HUB;
+        const leg = t - lastProgress;
+        expect({ to, leg, slow: leg > seconds(from, to) * 1.25 + 5 }).toEqual({ to, leg, slow: false });
+        legFrom = toStreet(s.pos);
         lastProgress = t;
         carrying = s.carrying;
       }
       if (s.justDelivered >= 0) delivered++;
-      // On the road, away from letters and the hub, it keeps to its lane (the promenade along Riverside).
+      // Away from letters and the hub it stays on the streets, and out in the open loop in its lane (the promenade on the Embarcadero).
       const farFromStops = [...letterDirs, hubDir].every((d) => arc(s.pos, d) * R > 22);
-      const here = toStreet(s.pos);
-      const riverside = zoneAt(here.s) === 'riverside';
-      if (farFromStops && Math.abs(here.offset - laneAt(here.s, s.nav!.way)) > 2) wanderedOff++;
-      // Never through the park's hedge and fence (offset −0.5 to −3) along Riverside.
-      if (riverside && here.offset < -0.5 && here.offset > -3) throughHedge++;
+      const here = toStreet(s.pos), on = streetUnder(here);
+      if (on) streets.add(on.kind);
+      if (farFromStops && !on) wanderedOff++;
+      const corner = SIDE_STREETS.some((x) => Math.abs(loopGap(here.s, x.s)) < 12);
+      if (farFromStops && !corner && on?.kind === 'loop' && Math.abs(here.offset - laneAt(here.s, s.nav!.way)) > 2) outOfLane++;
     }
+    expect(inside).toBe(0);
+    expect([...streets].sort()).toEqual(['avenue', 'loop', 'side']); // the round really turns off
+    expect(outOfLane).toBe(0);
     expect(delivered).toBe(TOUR.length);
     expect(s.finishedFor).toBeGreaterThanOrEqual(0);
-    expect(t).toBeLessThan(12.5 * 60 * PACE); // ~11.3 min at walk 0.06 for 11 round trips
-    expect(worstGap).toBeLessThan(75 * PACE); // the longest leg, hub to the far side of the planet, ~60 s at walk 0.06
     expect(wanderedOff).toBe(0);
-    expect(throughHedge).toBe(0);
+  }, 20_000);
+
+  it('walks away from every landing within seconds, on open pavement, to the next letter', () => {
+    for (const l of [...LANDINGS, OPENING]) {
+      const { pos, heading } = landingPose(l), at = toStreet(pos);
+      expect(['paving', 'sidewalk', 'asphalt']).toContain(groundAt(at.s, at.offset));
+      for (const [ds, dof] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) expect(blocked(onLoop(at.s + ds!, at.offset + dof!).dir)).toBe(false);
+      // As Walk.tsx sets the lion down: it rests a moment, then its rounds call. Every round's next letter, near or far.
+      const s = createGame(pos, heading, TOUR.length);
+      s.idleFor = RULES.idle - STAGE.diveSeconds - STAGE.restSeconds;
+      let t = 0, left = Infinity, picked = false;
+      for (let i = 0; i < 60 * 60 && (!picked || left === Infinity); i++) {
+        stepGame(s, idle, 1 / 60, letterDirs, hubDir, blocked);
+        t += 1 / 60;
+        picked ||= s.carrying >= 0;
+        if (left === Infinity && arc(s.pos, pos) * R > 3) left = t;
+        expect(blocked(s.pos)).toBe(false);
+      }
+      expect({ l, away: left < STAGE.diveSeconds + STAGE.restSeconds + 3 }).toEqual({ l, away: true });
+      expect({ l, picked }).toEqual({ l, picked: true });
+    }
   });
 
   it('finds its way back from wherever a player left it: behind buildings, in courtyards, far off the road', () => {
-    let runs = 0, worst = 0;
+    let runs = 0, worst = 0, inside = 0;
     for (let s0 = 5; s0 < LOOP; s0 += 41) {
       for (const o0 of [-60, -33, -20, 20, 33, 60]) {
         const p = onLoop(s0, o0);
-        if (isBlocked(p.dir)) continue;
+        if (blocked(p.dir)) continue;
         runs++;
         const s = createGame(p.dir, runs % 2 ? p.forward : p.right, TOUR.length);
         let t = 0;
-        for (let i = 0; i < 60 * 20 * PACE && s.carrying < 0; i++) {
-          stepGame(s, idle, 1 / 60, letterDirs, hubDir, isBlocked);
+        for (let i = 0; i < 60 * 40 && s.carrying < 0; i++) {
+          stepGame(s, idle, 1 / 60, letterDirs, hubDir, blocked);
           t += 1 / 60;
-          expect(isBlocked(s.pos)).toBe(false);
+          if (blocked(s.pos)) inside++; // counted, not asserted: this runs ~100,000 times
         }
         expect({ s0, o0, picked: s.carrying >= 0 }).toEqual({ s0, o0, picked: true });
-        worst = Math.max(worst, t);
+        worst = Math.max(worst, t - Math.min(...TOUR.map((l) => seconds({ s: s0, offset: o0 }, l))));
       }
     }
-    expect(runs).toBeGreaterThan(80);
-    // Feelers alone (no planning) take ~20 s from the worst spots, circling dead ends; planned, under 13 s.
-    expect(worst).toBeLessThan(15 * PACE);
-  });
+    expect(inside).toBe(0);
+    expect(runs).toBeGreaterThan(70);
+    // Over what the streets alone would take: feeling a way out of a yard with houses on every side, 17.8 s at worst.
+    expect(worst).toBeLessThan(19);
+  }, 20_000);
 
-  it('brings a letter home from behind Butler Library, the long way round the building', () => {
-    // Straight across is through Butler; the way round its end is outside a tight planning window.
-    for (const [s0, o0] of [[2, -60], [LOOP - 3, -90]]) {
+  it('brings a letter home from the city beyond the avenues, round whole blocks', () => {
+    // Behind the arch's row, and from streets of the caps no side street leads straight to.
+    for (const [s0, o0] of [[2, -60], [LOOP - 3, -88], [60, 117], [700, -117]]) {
       const p = onLoop(s0, o0);
       const s = createGame(p.dir, p.forward, TOUR.length);
       s.carrying = 0;
       let t = 0;
       for (let i = 0; i < 60 * 40 && s.carrying >= 0; i++) {
-        stepGame(s, idle, 1 / 60, letterDirs, hubDir, isBlocked);
+        stepGame(s, idle, 1 / 60, letterDirs, hubDir, blocked);
         t += 1 / 60;
       }
       expect(s.delivered[0]).toBe(true);
-      expect(t).toBeLessThan(25);
+      expect(t).toBeLessThan(seconds({ s: s0, offset: o0 }, HUB) + 14);
     }
   });
 });

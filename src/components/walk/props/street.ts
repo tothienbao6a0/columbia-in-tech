@@ -1,6 +1,6 @@
 /**
- * Street furniture for "Morning on Morningside": the small, lovingly made
- * objects that fill Broadway and College Walk at eye level. Every prop is
+ * Street furniture for the two cities: the small, lovingly made
+ * objects that fill the streets and squares at eye level. Every prop is
  * plain data in metres, front facing −z (see ../kit.ts).
  *
  * Rotations follow three.js's default Euler order (XYZ), so a part is turned
@@ -260,7 +260,7 @@ export function hedge(length: number): Prop {
 /* ── Lamp post ───────────────────────────────────────────────────── */
 
 /**
- * A campus lamp post, ~4.85 m: fluted iron base, ringed shaft, a scrolled
+ * A park lamp post, ~4.85 m: fluted iron base, ringed shaft, a scrolled
  * crown, a glass lantern under a cream cap, and a Columbia-blue banner
  * hung toward the road on two arms, so it faces along the street. Both
  * faces of the banner carry the crown picture (signs.ts).

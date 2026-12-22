@@ -1,6 +1,6 @@
 import { MARK } from '@/components/Logo';
 import { describe, expect, it } from 'vitest';
-import { DOOR, approach, closing, leave, nameInk, wordInk, signedDistance } from './field';
+import { DOOR, approach, closing, leave, wordInk, signedDistance } from './field';
 
 describe('signedDistance', () => {
   it('measures a disc: negative inside, positive outside, right to half a pixel', () => {
@@ -31,13 +31,6 @@ describe('approach', () => {
       }
     });
   }
-});
-
-describe('nameInk', () => {
-  it('is gone by the header and strongest in the middle', () => {
-    expect(nameInk(0)).toBeCloseTo(0.3);
-    expect(nameInk(-0.42)).toBe(0);
-  });
 });
 
 describe('the way out', () => {

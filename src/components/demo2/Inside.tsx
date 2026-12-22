@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import Logo, { Mark } from '@/components/Logo';
 import { logoSize, type Logo as CompanyLogo } from '@/lib/logos';
-import { CENTRED, type Framing, closing, leave, nameInk, smooth, wordInk } from './field';
+import { CENTRED, type Framing, closing, leave, smooth, wordInk } from './field';
 import { createLight } from './light';
 import styles from './Inside.module.css';
 
@@ -47,9 +47,9 @@ export default function Inside({ line, people, companies, companiesLabel, origin
     const story = el.querySelector<HTMLElement>('[data-story]')!;
     const words = Array.from(story.querySelectorAll<HTMLElement>('span'));
     const list = el.querySelector<HTMLElement>('[data-people]')!;
-    const rows = Array.from(el.querySelectorAll<HTMLElement>('[data-row]'));
-    const photos = Array.from(el.querySelectorAll<HTMLElement>('[data-photo]'));
-    let raf = 0, last = 0, time = 0, t = -1, warm = 0, on = -1;
+    const head = el.querySelector<HTMLElement>('header')!;
+    const passing = Array.from(el.querySelectorAll<HTMLElement>('[data-people], [data-passing], [data-story]'));
+    let raf = 0, last = 0, time = 0, t = -1, warm = 0;
     let rest: Framing = CENTRED; // where the last shot frames the mark
     const born = performance.now();
     const eye: [number, number] = [0, 0], want: [number, number] = [0, 0];
@@ -65,7 +65,7 @@ export default function Inside({ line, people, companies, companiesLabel, origin
       const out = leave((vh * 0.5 - tail.top) / (tail.height - vh * 0.5));
       const to = out.back > 0 ? 1 - out.back : Math.min(1, Math.max(0, scrollY / (door.offsetHeight - vh)));
       const box = list.getBoundingClientRect();
-      const toWarm = smooth(vh * 0.2, vh * 0.5 - box.height, box.top);
+      const toWarm = smooth(vh * 0.2, -box.height, box.top);
       // A little weight, so a wheel's steps become one movement.
       const k = t < 0 || still ? 1 : 1 - Math.exp(-dt * 7);
       t += (to - t) * k;
@@ -82,17 +82,9 @@ export default function Inside({ line, people, companies, companiesLabel, origin
         words.forEach((x, i) => (x.style.opacity = wordInk(read, i, words.length).toFixed(3)));
       }
 
-      let next = -1;
-      if (box.top < vh && box.bottom > 0) {
-        const h = box.height / rows.length;
-        const mid = (vh / 2 - box.top) / h - 0.5;
-        if (mid > -1.2 && mid < rows.length + 0.2) next = Math.min(rows.length - 1, Math.max(0, Math.round(mid)));
-        rows.forEach((r, i) => r.style.setProperty('--ink-at', nameInk(((i - mid) * h) / vh).toFixed(3)));
-      }
-      if (next !== on) {
-        for (const set of [rows, photos]) set[on]?.removeAttribute('data-on'), set[next]?.setAttribute('data-on', '');
-        on = next;
-      }
+      // The header steps aside while words pass under it.
+      const under = head.offsetHeight;
+      head.toggleAttribute('data-aside', passing.some((x) => { const b = x.getBoundingClientRect(); return b.top < under && b.bottom > 0; }));
       const lit = still ? ([1, 1] as const) : ([smooth(200, 1300, now - born), smooth(900, 2700, now - born)] as const);
       const drift = still ? 0 : 0.05 * Math.sin(time * 0.4);
       light.draw({ t, warm, lit, night, frame: night ? rest : CENTRED, still, time, eye: [0.1 + eye[0] * 0.28 + drift, -0.12 + eye[1] * 0.2] });
@@ -110,11 +102,11 @@ export default function Inside({ line, people, companies, companiesLabel, origin
         if (!end.hasAttribute('data-ready')) scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
       });
     end.addEventListener('focusin', reach);
-    const lines = end.querySelector<HTMLElement>('[data-words]')!, foot = end.querySelector<HTMLElement>('footer')!, bar = el.querySelector<HTMLElement>('header')!;
+    const lines = end.querySelector<HTMLElement>('[data-words]')!, foot = end.querySelector<HTMLElement>('footer')!;
     const fit = () => {
       light.resize();
       const edge = parseFloat(getComputedStyle(foot.parentElement!).paddingLeft);
-      const shot = closing({ w: cv.clientWidth, h: cv.clientHeight, words: { width: lines.offsetWidth, height: lines.offsetHeight }, bar: bar.offsetHeight, foot: foot.offsetHeight + edge, edge });
+      const shot = closing({ w: cv.clientWidth, h: cv.clientHeight, words: { width: lines.offsetWidth, height: lines.offsetHeight }, bar: head.offsetHeight, foot: foot.offsetHeight + edge, edge });
       end.toggleAttribute('data-stack', shot.stack);
       rest = shot;
     };
@@ -146,21 +138,17 @@ export default function Inside({ line, people, companies, companiesLabel, origin
       </section>
 
       <section className={styles.room} aria-label="People">
-        <div className={styles.frame} aria-hidden="true">
-          {people.map((p) => (
-            <figure key={p.name} data-photo>
-              {/* Plain img: 320px files, all needed at once, swapped by scroll. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <div><img src={p.photo} alt="" width={320} height={320} decoding="async" /></div>
-              <figcaption>{[p.role, p.org].filter(Boolean).join(', ')}</figcaption>
-            </figure>
-          ))}
-        </div>
+        {/* Everyone at once: nobody should have to scroll through people. */}
         <ul data-people className={styles.people}>
           {people.map((p) => (
-            <li key={p.name} data-row>
-              <span className={styles.name}>{p.name}</span>
-              <span className={styles.role}>{[p.role, p.org].filter(Boolean).join(', ')}</span>
+            <li key={p.name}>
+              {/* Plain img: small files, all needed at once. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <span className={styles.photo}><img src={p.photo} alt="" width={320} height={320} loading="lazy" decoding="async" /></span>
+              <span>
+                <span className={styles.name}>{p.name}</span>
+                <span className={styles.role}>{p.role && <span className="sr-only">{p.role}{p.org && ', '}</span>}{p.org}</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -168,8 +156,8 @@ export default function Inside({ line, people, companies, companiesLabel, origin
 
       {companies.length > 0 && (
         <section className={styles.work}>
-          <h2>{companiesLabel}</h2>
-          <ul>
+          <h2 data-passing>{companiesLabel}</h2>
+          <ul data-passing>
             {companies.map(({ name, logo }) => {
               // Equal area, in em: the grid's font size scales the whole set.
               const size = logo && logoSize(logo, 8, 1.8);

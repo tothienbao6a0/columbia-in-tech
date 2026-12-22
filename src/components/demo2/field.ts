@@ -142,6 +142,3 @@ export const leave = (p: number) => ({
 
 /** How lit word i of n is when a passage is read to p (0–1): a soft edge about four words wide moves along the line. */
 export const wordInk = (p: number, i: number, n: number) => 0.2 + 0.8 * smooth(0, 1, (p * (n + 4) - i) / 4);
-
-/** How strongly a name shows, by its distance from the middle of the screen in screen heights: gone before it reaches the header. */
-export const nameInk = (d: number) => 0.3 * (1 - smooth(0.16, 0.4, Math.abs(d)));

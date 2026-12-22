@@ -316,7 +316,7 @@ export function pickPerch(perches: ArrayLike<number>, n: number, s: number, o: n
 
 export const BIRD_PERCHED = 0, BIRD_FLYING = 1;
 /** Seconds a bird sits (min, extra), flying speed m/s, and the shortest and longest flight (s). */
-export const BIRD = { sit: 3.5, sitMore: 8, speed: 7, minFlight: 1.4, maxFlight: 9, radius: 32, scare: 2.4 } as const;
+export const BIRD = { sit: 3.5, sitMore: 8, speed: 7, minFlight: 1.4, maxFlight: 9, radius: 32, scare: 2.4, roar: 26 } as const;
 export type Bird = Hop & { mode: number; t: number; dur: number; at: number; to: number; s0: number; o0: number; h0: number };
 export const newBird = (): Bird => ({ s: 0, o: 0, h: 0, heading: 0, mode: BIRD_PERCHED, t: 0, dur: 1, at: -1, to: -1, s0: 0, o0: 0, h0: 0 });
 
@@ -336,10 +336,11 @@ export function perchBird(b: Bird, perches: ArrayLike<number>, i: number, dur: n
  * lion (lamp tops, cornices, tree tops), and lands. It leaves early if the
  * lion comes right up to a low perch.
  */
-export function stepBird(b: Bird, dt: number, perches: ArrayLike<number>, n: number, lionS: number, lionO: number, rand: () => number) {
+export function stepBird(b: Bird, dt: number, perches: ArrayLike<number>, n: number, lionS: number, lionO: number, rand: () => number, roar = false) {
   b.t += dt;
   if (b.mode === BIRD_PERCHED) {
-    const scared = b.h < 2 && Math.hypot(wrapDelta(lionS - b.s), lionO - b.o) < BIRD.scare;
+    // A roar puts up even the ones on the roofs.
+    const scared = (roar || b.h < 2) && Math.hypot(wrapDelta(lionS - b.s), lionO - b.o) < (roar ? BIRD.roar : BIRD.scare);
     if (b.t < b.dur && !scared) return;
     const to = pickPerch(perches, n, lionS, lionO, BIRD.radius, b.at, rand);
     if (to < 0) {

@@ -150,6 +150,8 @@ const v3 = (a: readonly number[]) => `vec3(${a.map(f).join(', ')})`;
 
 export const NORMAL_VERTEX = /* glsl */ `
 ${BEND_GLSL}
+#include <skinning_pars_vertex>
+varying float vSolid;
 varying vec3 vViewN;
 varying float vDepth;
 varying float vLeaf;
@@ -159,6 +161,18 @@ varying float vBackdrop;
 void main() {
   vec3 p = position;
   vec3 n = normal;
+  vSolid = 0.0;
+  #ifdef USE_SKINNING
+    // The lion: its colour never dissolves at the lens, so neither do its lines (what hides behind it would be drawn over it).
+    vSolid = 1.0;
+    #include <skinbase_vertex>
+    vec3 objectNormal = n;
+    vec3 transformed = p;
+    #include <skinnormal_vertex>
+    #include <skinning_vertex>
+    n = objectNormal;
+    p = transformed;
+  #endif
   vec3 seed = vec3(0.0);
   #ifdef USE_INSTANCING
     seed = bendSeed(instanceMatrix);
@@ -189,6 +203,7 @@ void main() {
 `;
 
 export const NORMAL_FRAGMENT = /* glsl */ `
+varying float vSolid;
 varying vec3 vViewN;
 varying float vDepth;
 varying float vLeaf;
@@ -197,7 +212,7 @@ varying float vGround;
 varying float vBackdrop;
 ${NEAR_FADE_GLSL}
 void main() {
-  if (!nearInked(vDepth, vHeight)) discard; // what the colour pass dithers draws no line (fade.ts): no screen door of edges
+  if (vSolid < 0.5 && !nearInked(vDepth, vHeight)) discard; // what the colour pass dithers draws no line (fade.ts): no screen door of edges
   float len = vLeaf > 0.5 ? ${f(INK.leafLength)} : vGround > 0.5 ? ${f(INK.groundLength)} : vBackdrop > 0.5 ? ${f(INK.backdropLength)} : 1.0;
   gl_FragColor = vec4(normalize(vViewN) * len * 0.5 + 0.5, vDepth);
 }
@@ -367,6 +382,12 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
       renderer.setRenderTarget(null);
       ready.push(renderer.compileAsync(quad, ortho));
       await Promise.all(ready);
+      // three asks a program for its uniforms the first time it draws with it, and the answer waits for every frame the
+      // GPU has queued: over 100 ms in the middle of a run, when a letter or a speed line first shows. Ask now.
+      for (const p of renderer.info.programs ?? []) {
+        p.getUniforms();
+        p.getAttributes();
+      }
     },
     render(renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene, camera: THREE_NS.Camera) {
       renderer.setRenderTarget(color);

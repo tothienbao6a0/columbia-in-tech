@@ -4,15 +4,13 @@
  * on its rounds going on in it. Loaded only when the footer comes near
  * (FooterWorld.tsx); draws only while it is on screen and the tab is shown.
  */
-import { airPhase, createBody, stepInWorld } from './climb';
-import { RULES, createGame, stepGame } from './game';
+import { RULES, createGame } from './game';
+import { NOTHING, createProwl, poseOf, stepProwl } from './prowl';
 import { HUB, TOUR } from './layout';
 import { createRenderer, createWorld, streetSun } from './scene';
 import { HORIZON_ALT, LANDINGS, fogAt, landingPose } from './stage';
 import { FOOTER_VIEW, heldPose, type HeldView } from './still';
 import { R, onLoop } from './world';
-
-const IDLE = { forward: 0, turn: 0 } as const;
 
 /** Mount the live view into `host` (positioned), fading in over what is there on its first frame. Returns the teardown. */
 export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
@@ -53,7 +51,7 @@ export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
   const hubDir = onLoop(HUB.s, HUB.offset).dir;
   const game = createGame(start.pos, start.heading, TOUR.length);
   game.idleFor = RULES.idle;
-  const body = createBody();
+  const prowl = createProwl(), rounds = { letters: tourDirs, hub: hubDir }, land = { terrain: world.terrain, ready: false, streets: world.streetBlocked }; // it never climbs here
   const lionUp = new THREE.Vector3(), lionFwd = new THREE.Vector3(), lionPos = new THREE.Vector3();
 
   const resize = () => {
@@ -75,13 +73,12 @@ export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
     clock += dt;
-    stepGame(game, IDLE, dt, tourDirs, hubDir, world.streetBlocked);
-    stepInWorld(body, world.terrain, game.pos, game.heading, false, false, false, dt);
+    stepProwl(prowl, game, NOTHING, 0, land, rounds, dt);
     lionUp.set(...game.pos);
     lionFwd.set(...game.heading);
-    lionPos.copy(lionUp).multiplyScalar(R + body.alt);
-    world.lion.update({ stride: game.stride, speed: game.speed01 ?? 0, moving: game.moving, turn: -(game.nav?.turnRate ?? 0), jump: airPhase(body), carrying: false, time: clock, dt });
-    world.placeLion(lionPos, lionFwd, lionUp, body.climbing);
+    lionPos.copy(lionUp).multiplyScalar(R);
+    world.lion.update({ travel: game.travel, ...poseOf(prowl, game), carrying: game.carrying >= 0, time: clock, dt });
+    world.placeLion(lionPos, lionFwd, lionUp, 0);
     world.life.update(clock, dt, game.pos, game.heading);
     world.soul.update(clock, dt, game.pos);
     world.frameSky(clock, dt, camera, up);

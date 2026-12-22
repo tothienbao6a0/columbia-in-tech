@@ -2,7 +2,7 @@
  * The soundscape's arithmetic, pure: where the lion is → how loud each layer
  * is (crossfading over zone boundaries), when the next bird, horn, lap,
  * murmur or sax phrase falls (seeded, so a seed always gives the same
- * morning), what each one is made of, and when a paw lands. sound.ts turns
+ * morning), and what each one, a paw's landing and the lion's own moves are made of. sound.ts turns
  * these numbers into Web Audio nodes and nothing else.
  */
 import { HUB } from './layout';
@@ -31,7 +31,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 
 // ── Mix by place ──────────────────────────────────────────────────
 
-/** The layers whose loudness follows where the lion is. Footsteps follow its stride instead. */
+/** The layers whose loudness follows where the lion is. Footsteps follow its paws instead. */
 export const LAYERS = ['birds', 'breeze', 'traffic', 'river', 'voices', 'sax'] as const;
 export type Layer = (typeof LAYERS)[number];
 export type LayerGains = Record<Layer, number>;
@@ -127,22 +127,6 @@ export function swell(t: number, phase = 0): number {
 
 // ── Footsteps ─────────────────────────────────────────────────────
 
-/**
- * The lion trots: legs at phases 0 and π, and a paw plants as cos(stride +
- * phase) falls through zero, so a pair lands every π of stride, at π/2.
- */
-export const PLANT = Math.PI / 2;
-const plants = (stride: number) => Math.floor((stride - PLANT) / Math.PI);
-
-/** Paws landed between two stride readings (at most 2, so a hitch never drums). */
-export function footfalls(prev: number, next: number): number {
-  if (!(next > prev) || !Number.isFinite(prev) || !Number.isFinite(next)) return 0;
-  return Math.min(2, plants(next) - plants(prev));
-}
-
-/** Which diagonal pair landed last: 0 or 1, for a touch of left/right. */
-export const footSide = (stride: number) => (((plants(stride) % 2) + 2) % 2) as 0 | 1;
-
 export type Footstep = { freq: number; q: number; dur: number; gain: number; grains: number; thump: number; pan: number };
 
 const SURFACE: Record<Ground, Omit<Footstep, 'gain' | 'pan'> & { level: number }> = {
@@ -154,14 +138,11 @@ const SURFACE: Record<Ground, Omit<Footstep, 'gain' | 'pan'> & { level: number }
   water: { freq: 700, q: 0.7, dur: 0.1, grains: 1, thump: 0.2, level: 0.5 },
 };
 
-/** Below this much movement the lion is shuffling, not walking: no taps. */
-export const STEP_FLOOR = 0.08;
-
-/** One paw: a short filtered tick (and a soft thump) shaped by the ground and the pace. */
+/** One paw: a short filtered tick (and a soft thump) shaped by the ground and the pace (0..1 of a lope, more at a sprint). `side` pans it, 0 left, 1 right. */
 export function footstep(ground: Ground, moving: number, side: 0 | 1): Footstep {
   const s = SURFACE[ground];
-  const pace = moving < STEP_FLOOR ? 0 : 0.4 + 0.6 * clamp01(moving);
-  return { freq: s.freq * (side ? 0.94 : 1), q: s.q, dur: s.dur, grains: s.grains, thump: s.thump, gain: s.level * pace, pan: side ? 0.08 : -0.08 };
+  const pace = 0.35 + 0.6 * clamp01(moving) + 0.5 * clamp01(moving - 1);
+  return { freq: s.freq * (side ? 0.94 : 1), q: s.q, dur: s.dur, grains: s.grains, thump: s.thump * (1 + clamp01(moving - 1)), gain: s.level * pace, pan: side ? 0.08 : -0.08 };
 }
 
 // ── Music ─────────────────────────────────────────────────────────
@@ -348,3 +329,60 @@ export function saxPhrase(rng: Rng): SaxPhrase {
 
 /** Seconds between sax phrases: now and then, never a performance. */
 export const nextSaxGap = (rng: Rng) => range(rng, 24, 52);
+
+// ── The lion's own sounds ─────────────────────────────────────────
+
+/** One layer of a sound: a tone or a band of noise whose pitch follows `freqs` over `dur`, seconds after the start. */
+export type Voice = { t: number; dur: number; attack: number; gain: number; freqs: number[]; wave: 'sine' | 'triangle' | 'sawtooth' | 'noise'; q?: number; /** Roughness: a wobble of the loudness, Hz. */ growl?: number };
+export type Cue = 'roar' | 'pounce' | 'land' | 'skid' | 'wall' | 'catch' | 'deliver' | 'late' | 'honk' | 'finish';
+
+const step = (n: number, base = ROOT * 2) => base * 2 ** ((PENTATONIC[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12);
+const bell = (f: number, t: number, gain: number, dur = 0.45): Voice[] => [
+  { t, dur, attack: 0.004, gain, freqs: [f, f], wave: 'triangle' },
+  { t, dur: dur * 0.5, attack: 0.003, gain: gain * 0.35, freqs: [f * 2, f * 2], wave: 'sine' },
+];
+
+/**
+ * What each is made of. `k` shapes it: how hard for a landing (0..1), how many
+ * in quick succession for a catch or in a row for a delivery (the tune climbs),
+ * which leap of a chain for a pounce (1..3).
+ */
+export function cueOf(cue: Cue, k = 0): Voice[] {
+  switch (cue) {
+    case 'roar':
+      // A breath, then the chest and throat together, falling away in a rumble.
+      return [
+        { t: 0, dur: 0.24, attack: 0.18, gain: 0.05, freqs: [500, 900], wave: 'noise', q: 1 },
+        { t: 0.18, dur: 1.15, attack: 0.07, gain: 0.3, freqs: [88, 138, 112, 58], wave: 'sawtooth', growl: 27 },
+        { t: 0.18, dur: 1.05, attack: 0.06, gain: 0.2, freqs: [131, 208, 165, 84], wave: 'sawtooth', growl: 33 },
+        { t: 0.18, dur: 1.1, attack: 0.08, gain: 0.34, freqs: [380, 820, 560, 240], wave: 'noise', q: 0.9, growl: 27 },
+        { t: 0.2, dur: 1.3, attack: 0.1, gain: 0.32, freqs: [62, 52, 40], wave: 'sine' },
+      ];
+    case 'pounce':
+      return [
+        { t: 0, dur: 0.3 + 0.05 * k, attack: 0.08, gain: 0.1 + 0.03 * k, freqs: [320, 1100 + 300 * k, 500], wave: 'noise', q: 1.1 },
+        { t: 0, dur: 0.12, attack: 0.01, gain: 0.09, freqs: [100, 170 + 25 * k], wave: 'sawtooth', growl: 38 },
+      ];
+    case 'land':
+      return [
+        { t: 0, dur: 0.16 + 0.12 * k, attack: 0.003, gain: 0.1 + 0.28 * k, freqs: [120, 44], wave: 'sine' },
+        { t: 0, dur: 0.12, attack: 0.003, gain: 0.05 + 0.12 * k, freqs: [900, 300], wave: 'noise', q: 0.7 },
+      ];
+    case 'skid':
+      return [{ t: 0, dur: 0.5, attack: 0.05, gain: 0.14, freqs: [1900, 1200, 800], wave: 'noise', q: 0.8, growl: 45 }];
+    case 'wall':
+      return [0, 0.07, 0.14].map((t): Voice => ({ t, dur: 0.07, attack: 0.003, gain: 0.09, freqs: [1500, 700], wave: 'noise', q: 0.9 }));
+    case 'catch':
+      return bell(step(Math.min(k, 9)), 0, 0.1, 0.35);
+    case 'deliver': {
+      const n = Math.min(k, 6);
+      return [0, 2, 4].flatMap((d, i) => bell(step(n + d, ROOT), i * 0.07, 0.13, 0.8));
+    }
+    case 'late':
+      return [{ t: 0, dur: 0.4, attack: 0.02, gain: 0.08, freqs: [step(2, ROOT), step(0, ROOT)], wave: 'triangle' }];
+    case 'honk':
+      return [370 + 40 * (k % 3), 466 + 50 * (k % 3)].flatMap((f) => [0, 0.2].map((t): Voice => ({ t, dur: t ? 0.28 : 0.13, attack: 0.012, gain: 0.05, freqs: [f, f * 0.99], wave: 'sawtooth' })));
+    case 'finish':
+      return [0, 1, 2, 4, 5, 7].flatMap((d, i) => bell(step(d, ROOT), i * 0.11, 0.13, i === 5 ? 1.6 : 0.7));
+  }
+}

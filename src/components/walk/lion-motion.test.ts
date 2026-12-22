@@ -1,32 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
   GAITS,
-  GALLOP_PACE,
-  GROUND_PER_STRIDE,
-  JUMP_LAND,
-  JUMP_PEAK,
-  JUMP_TAKEOFF,
-  LEG,
+  GALLOP_CADENCE,
+  GATHERED,
+  LEGS,
+  LION_SCALE,
+  ROAR,
   TAIL_CURL,
   TAIL_REST,
-  SPINE_BLEND,
-  ankleAt,
-  bendSpine,
   blendGait,
   blink,
   createBodyPose,
   createGaitBlend,
-  createJumpShape,
+  createLeap,
   gaitBody,
   gaitWeights,
   glance,
-  hipInGround,
-  jumpShape,
+  leapShape,
+  pawFrom,
   pawPath,
-  reachFrom,
+  roarAt,
+  solveLeg,
   spring,
   springStep,
   tailStep,
+  toSegment,
   twoBone,
   weightShift,
   type TailDrive,
@@ -36,21 +34,15 @@ const W = () => new Float64Array(3);
 const buf = (n: number) => new Float64Array(n);
 const BAD = [NaN, Infinity, -Infinity, 0, -0, 1e9, -1e9];
 
-/** Blend for a speed (0..1), with ground speed at that fraction of a 5.3 lion-units/s top. */
-const blendAt = (speed: number) => blendGait(gaitWeights(speed, W()), speed * 5.3, createGaitBlend());
-
-describe('scale', () => {
-  it('turns stride units into lion units of ground (130 m planet, 110 per radian, ×1.6 group)', () => {
-    expect(GROUND_PER_STRIDE).toBeCloseTo(130 / 110 / 1.6, 10);
-  });
-});
+/** The gait at a ground speed in m/s. */
+const blendAt = (mps: number) => blendGait(gaitWeights(mps, W()), mps / LION_SCALE, createGaitBlend());
 
 describe('gait weights and blend', () => {
-  it('walks slow, trots in the middle, gallops at the top, and always sums to 1', () => {
+  it('stalks slow, trots between, gallops fast, and always sums to 1', () => {
     expect([...gaitWeights(0, W())]).toEqual([1, 0, 0]);
-    expect([...gaitWeights(0.4, W())]).toEqual([0, 1, 0]);
-    expect([...gaitWeights(1, W())]).toEqual([0, 0, 1]);
-    for (let s = -0.5; s <= 1.5; s += 0.01) {
+    expect([...gaitWeights(4, W())]).toEqual([0, 1, 0]);
+    expect([...gaitWeights(12, W())]).toEqual([0, 0, 1]);
+    for (let s = -4; s <= 30; s += 0.1) {
       const w = gaitWeights(s, W());
       expect(w[0] + w[1] + w[2]).toBeCloseTo(1, 12);
       expect(Math.min(...w)).toBeGreaterThanOrEqual(0);
@@ -58,80 +50,70 @@ describe('gait weights and blend', () => {
     for (const b of BAD) expect([...gaitWeights(b, W())].every(Number.isFinite)).toBe(true);
   });
 
-  it('strides further per cycle as it speeds up, and lengthens the gallop float rather than spinning faster', () => {
-    const lens = [0.05, 0.4, 0.8].map((s) => blendAt(s).strideLength);
-    expect(lens[1]).toBeGreaterThan(lens[0]);
-    expect(lens[2]).toBeGreaterThan(lens[1]);
-    const w = gaitWeights(1, W());
-    const slow = blendGait(w, GALLOP_PACE, createGaitBlend());
-    const fast = blendGait(w, GALLOP_PACE * 1.5, createGaitBlend());
-    expect(fast.duty).toBeLessThan(slow.duty);
-    // Cadence (cycles per second) holds steady past the pace.
-    expect(GALLOP_PACE / slow.strideLength).toBeCloseTo((GALLOP_PACE * 1.5) / fast.strideLength, 6);
+  it('strides further as it speeds up, and past a gallop flies further instead of spinning its legs', () => {
+    const lens = [1, 4, 9, 14].map((v) => blendAt(v).strideLength);
+    for (let i = 1; i < lens.length; i++) expect(lens[i]).toBeGreaterThan(lens[i - 1]);
+    for (const v of [8, 10, 14, 18]) expect(v / LION_SCALE / blendAt(v).strideLength).toBeCloseTo(GALLOP_CADENCE, 6);
+    // Flat out with the flow full the duty has hit its floor; still no blur.
+    expect(24 / LION_SCALE / blendAt(24).strideLength).toBeLessThan(4);
   });
 });
 
 describe('paw path', () => {
   const out = buf(4), prev = buf(4);
 
-  it('keeps a planted paw still on the ground while the lion walks over it, in every gait', () => {
-    for (const speed of [0.05, 0.25, 0.4, 0.6, 0.85, 1]) {
-      const g = blendAt(speed);
+  it('keeps a planted paw still on the ground while the lion passes over it, at every speed', () => {
+    for (const mps of [0.5, 2, 3.5, 6, 9, 15, 23]) {
+      const g = blendAt(mps);
       for (let leg = 0; leg < 4; leg++) {
         let cycle = 0, travelled = 0, planted = NaN;
         for (let f = 0; f < 2000; f++) {
-          const ground = 0.004; // lion units this step
-          travelled += ground;
-          cycle += ground / g.strideLength;
-          pawPath(cycle - g.offsets[leg], g.duty, g.sweep, g.lift, leg < 2, out);
+          travelled += 0.004;
+          cycle += 0.004 / g.strideLength;
+          pawPath(cycle - g.offsets[leg], g.duty, g.lift, leg < 2, out);
           if (out[3]) {
-            const at = out[0] + travelled; // where the paw is on the ground
+            const at = out[0] * g.sweep + travelled;
             if (Number.isNaN(planted)) planted = at;
             expect(at).toBeCloseTo(planted, 9);
-            expect(out[1]).toBeLessThanOrEqual(0.0281); // flat, or rolling onto its toes
+            expect(out[1]).toBe(0);
           } else planted = NaN;
         }
       }
     }
   });
 
-  it('is on the ground for exactly the duty fraction and lifts clear in swing', () => {
+  it('is down for exactly the duty fraction and lifts clear in the swing', () => {
     for (const g of Object.values(GAITS)) {
-      let down = 0, maxY = 0;
-      const n = 10000;
-      for (let i = 0; i < n; i++) {
-        pawPath(i / n, g.duty, g.sweep, g.lift, true, out);
+      let down = 0, top = 0;
+      for (let i = 0; i < 10000; i++) {
+        pawPath(i / 10000, g.duty, g.lift, true, out);
         down += out[3];
-        if (!out[3]) maxY = Math.max(maxY, out[1]);
+        top = Math.max(top, out[1]);
         expect(out[1]).toBeGreaterThanOrEqual(0);
       }
-      expect(down / n).toBeCloseTo(g.duty, 3);
-      expect(maxY).toBeGreaterThan(g.lift * 0.95);
+      expect(down / 10000).toBeCloseTo(g.duty, 3);
+      expect(top).toBeGreaterThan(g.lift * 0.95);
     }
   });
 
-  it('is continuous across touch-down and lift-off', () => {
+  it('does not jump at touch-down or lift-off', () => {
     const g = GAITS.trot;
     for (const edge of [0, g.duty]) {
-      pawPath(edge - 1e-7, g.duty, g.sweep, g.lift, true, prev);
-      pawPath(edge + 1e-7, g.duty, g.sweep, g.lift, true, out);
+      pawPath(edge - 1e-7, g.duty, g.lift, true, prev);
+      pawPath(edge + 1e-7, g.duty, g.lift, true, out);
       for (let k = 0; k < 3; k++) expect(out[k]).toBeCloseTo(prev[k], 4);
     }
   });
 
   it('stays finite for any input', () => {
-    for (const a of BAD) for (const b of BAD) {
-      pawPath(a, b, 0.3, 0.1, false, out);
-      expect([...out].every(Number.isFinite)).toBe(true);
-    }
+    for (const a of BAD) for (const b of BAD) expect([...pawPath(a, b, 0.1, false, out)].every(Number.isFinite)).toBe(true);
   });
 });
 
 describe('footfalls', () => {
-  /** Contact pattern of the four legs at cycle phase p. */
   const pattern = (name: keyof typeof GAITS, p: number) => {
     const g = GAITS[name], out = buf(4);
-    return g.offsets.map((o, i) => pawPath(p - o, g.duty, g.sweep, g.lift, i < 2, out)[3]);
+    return g.offsets.map((o, i) => pawPath(p - o, g.duty, g.lift, i < 2, out)[3]);
   };
 
   it('trots on diagonal pairs', () => {
@@ -142,7 +124,7 @@ describe('footfalls', () => {
     }
   });
 
-  it('walks four-beat with at least two paws down', () => {
+  it('stalks four-beat, never fewer than two paws down and mostly three', () => {
     let three = 0;
     for (let p = 0; p < 1; p += 0.01) {
       const down = pattern('walk', p).reduce((a, b) => a + b, 0);
@@ -152,68 +134,60 @@ describe('footfalls', () => {
     expect(three).toBeGreaterThan(40);
   });
 
-  it('gallops rotary (LH, RH, RF, LF) with floats when no paw is down', () => {
+  it('gallops rotary (LH, RH, RF, LF) with two floats: stretched after the hinds, gathered after the fores', () => {
     const order = GAITS.gallop.offsets.map((o, i) => [o, i] as const).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
-    expect(order).toEqual([2, 3, 1, 0]); // hind-left, hind-right, front-right, front-left
-    let flight = 0;
-    for (let p = 0; p < 1; p += 0.005) if (pattern('gallop', p).every((c) => c === 0)) flight++;
-    expect(flight).toBeGreaterThan(20);
+    expect(order).toEqual([2, 3, 1, 0]);
+    const pose = createBodyPose(), g = Float64Array.from([0, 0, 1]);
+    const flex: number[] = [];
+    for (let p = 0; p < 1; p += 0.005) if (pattern('gallop', p).every((c) => c === 0)) flex.push(gaitBody(p, g, pose).flex);
+    expect(flex.filter((f) => f < -0.2).length).toBeGreaterThan(5);
+    expect(flex.filter((f) => f > 0.2).length).toBeGreaterThan(5);
   });
 });
 
-describe('two-bone leg', () => {
-  const ik = buf(2), fk = buf(2);
+describe('legs', () => {
+  const ik = buf(5), fk = buf(3);
 
-  it('puts the ankle on any reachable target', () => {
-    for (let i = 0; i < 400; i++) {
-      const r = 0.05 + (i % 20) * 0.0145; // up to 0.33 of 0.34
-      const a = -1.2 + (i / 400) * 2.4;
-      const dz = -r * Math.sin(a), dy = -r * Math.cos(a);
-      for (const bend of [1, -1]) {
-        twoBone(dz, dy, LEG.upper, LEG.lower, bend, ik);
-        ankleAt(ik[0], ik[1], LEG.upper, LEG.lower, fk);
-        expect(fk[0]).toBeCloseTo(dz, 9);
-        expect(fk[1]).toBeCloseTo(dy, 9);
-      }
-    }
+  it('put the paw exactly on any target in reach, fore and hind, splayed or not', () => {
+    for (const leg of [LEGS.front, LEGS.hind])
+      for (let dz = -0.24; dz <= 0.24; dz += 0.04)
+        for (const dy of [-0.42, -0.36, -0.28])
+          for (const dx of [-0.1, 0, 0.08])
+            for (const fold of [0, 0.4]) {
+              if (Math.hypot(dx, dy, dz) > leg.upper + leg.lower) continue;
+              solveLeg(dx, dy, dz, leg, fold, 0, ik);
+              pawFrom(ik, leg, fk);
+              expect(Math.hypot(fk[0] - dx, fk[1] - dy, fk[2] - dz)).toBeLessThan(1e-6);
+              // The paw's angles add up to flat on the ground.
+              expect(ik[1] + ik[2] + ik[3] + ik[4]).toBeCloseTo(0, 9);
+            }
   });
 
-  it('bends forelegs with the joint in front and hind legs with it behind', () => {
-    for (const bend of [1, -1]) {
-      twoBone(0, -0.28, LEG.upper, LEG.lower, bend, ik);
-      const kneeZ = -LEG.upper * Math.sin(ik[0]);
-      expect(Math.sign(kneeZ)).toBe(bend);
-    }
+  it('bend the way a cat does: elbow back, knee forward', () => {
+    twoBone(0, -0.3, LEGS.front.upper, LEGS.front.lower, LEGS.front.bend, ik);
+    expect(-Math.sin(ik[0])).toBeLessThan(0);
+    twoBone(0, -0.3, LEGS.hind.upper, LEGS.hind.lower, LEGS.hind.bend, ik);
+    expect(-Math.sin(ik[0])).toBeGreaterThan(0);
   });
 
-  it('points straight at a target out of reach', () => {
-    twoBone(0.3, -0.5, LEG.upper, LEG.lower, 1, ik);
+  it('point straight at a target out of reach, and stay finite for any input', () => {
+    twoBone(0.6, -1, 0.17, 0.17, 1, ik);
     expect(Math.abs(ik[1])).toBeLessThan(0.02);
-    ankleAt(ik[0], ik[1], LEG.upper, LEG.lower, fk);
-    expect(Math.atan2(fk[0], fk[1])).toBeCloseTo(Math.atan2(0.3, -0.5), 2);
-  });
-
-  it('stays finite for any input', () => {
+    expect(ik[0]).toBeCloseTo(Math.atan2(-0.6, 1), 2);
     for (const a of BAD) for (const b of BAD) {
-      twoBone(a, b, LEG.upper, LEG.lower, 1, ik);
-      expect([...ik].every(Number.isFinite)).toBe(true);
+      twoBone(a, b, 0.17, 0.17, 1, ik);
+      expect(Number.isFinite(ik[0]) && Number.isFinite(ik[1])).toBe(true);
+      expect([...solveLeg(a, b, a, LEGS.hind, b === 0 ? 0 : 0.2, 0, ik)].every(Number.isFinite)).toBe(true);
     }
   });
 
-  it('reaches a ground target from a pitched, rolled, flexed body', () => {
-    const hip = buf(3);
-    hipInGround(0.1, 0.38, 0.18, 0.43, -0.08, 0.0, 0.12, 0.05, hip);
-    reachFrom(hip, 0.076, 0.25, 1, ik);
-    ankleAt(ik[0], ik[1], LEG.upper, LEG.lower, fk); // in the hip's parent frame…
-    const c = Math.cos(hip[2]), s = Math.sin(hip[2]); // …rotated back into the ground frame
-    expect(hip[0] + fk[1] * c - fk[0] * s).toBeCloseTo(0.076, 9);
-    expect(hip[1] + fk[1] * s + fk[0] * c).toBeCloseTo(0.25, 9);
-  });
-
-  it('lowers the front hip when the body pitches nose-down', () => {
-    const level = hipInGround(0.1, 0.38, 0.18, 0.43, 0, 0, 0, 0, buf(3));
-    expect([...level]).toEqual([0.38, 0.18, 0]);
-    expect(hipInGround(0.1, 0.38, 0.18, 0.43, 0, 0, 0.1, 0, buf(3))[0]).toBeLessThan(0.38);
+  it('sees the ground from a leaning, pitched, bent body', () => {
+    const f = { y: 0, pitch: 0, roll: 0, yaw: 0, pivotY: 0.47, segPitch: 0, segYaw: 0 };
+    expect([...toSegment(0.1, 0, 0.2, f, buf(3))].map((v) => +v.toFixed(9))).toEqual([0.1, -0.47, 0.2]);
+    // Lengths survive however it is turned: it only ever rotates about the lifted body and the pivot.
+    const g = { y: 0.05, pitch: 0.3, roll: -0.2, yaw: 0.1, pivotY: 0.47, segPitch: -0.25, segYaw: 0.15 };
+    const a = [...toSegment(0.1, 0, 0.2, g, buf(3))], b = [...toSegment(-0.3, 0.2, 0.1, g, buf(3))];
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeCloseTo(Math.hypot(0.4, 0.2, 0.1), 9);
   });
 });
 
@@ -306,46 +280,44 @@ describe('tail chain', () => {
   });
 });
 
-describe('jump', () => {
-  const js = createJumpShape();
+describe('leap', () => {
+  const l = createLeap();
 
-  it('does nothing when not jumping', () => {
-    for (const j of [-1, NaN, -0.2]) {
-      jumpShape(j, js);
-      expect(Object.values(js).every((v) => v === 0)).toBe(true);
-    }
+  it('is nothing on the ground', () => {
+    for (const u of [-1, NaN]) expect(Object.values(leapShape(u, 1, l)).every((v) => v === 0)).toBe(true);
   });
 
-  it('arcs from 0 to a ~0.9 m peak and back to 0', () => {
-    expect(jumpShape(0, js).lift).toBe(0);
-    expect(jumpShape(1, js).lift).toBe(0);
-    expect(jumpShape(JUMP_TAKEOFF, js).lift).toBe(0);
-    expect(jumpShape(JUMP_LAND, js).lift).toBeCloseTo(0, 12);
-    expect(jumpShape((JUMP_TAKEOFF + JUMP_LAND) / 2, js).lift).toBeCloseTo(JUMP_PEAK, 9);
-    expect(JUMP_PEAK).toBeCloseTo(0.9, 9);
-    for (let j = 0; j <= 1; j += 0.01) expect(jumpShape(j, js).lift).toBeGreaterThanOrEqual(0);
+  it('stretches out long off the hind legs, then folds to land forepaws first', () => {
+    leapShape(0.18, 1, l);
+    expect(l.foreZ).toBeGreaterThan(0.25);
+    expect(l.hindZ).toBeLessThan(-0.3);
+    expect(l.flex).toBeLessThan(-0.4); // spine thrown straight
+    expect(l.pitch).toBeLessThan(-0.2); // nose up
+    leapShape(0.85, 1, l);
+    expect(l.flex).toBeGreaterThan(0.2);
+    expect(l.pitch).toBeGreaterThan(0.2);
+    leapShape(1, 1, l);
+    expect(l.foreY).toBeLessThanOrEqual(l.hindY);
   });
 
-  it('crouches before take-off, stretches off the ground, tucks, squashes on landing, and ends at rest', () => {
-    jumpShape(0.12, js);
-    expect(js.crouch).toBeGreaterThan(0.06);
-    expect(js.stretch).toBeLessThan(0);
-    expect(js.lift).toBe(0);
-    expect(jumpShape(0.25, js).stretch).toBeGreaterThan(0.1);
-    expect(jumpShape(0.49, js).tuck).toBeGreaterThan(0.95);
-    expect(jumpShape(0.5, js).air).toBe(1);
-    expect(jumpShape(0.75, js).reach).toBeGreaterThan(0.5);
-    jumpShape(0.9, js);
-    expect(js.stretch).toBeLessThan(-0.1);
-    expect(js.crouch).toBeGreaterThan(0.05);
-    jumpShape(1, js);
-    for (const v of Object.values(js)) expect(Math.abs(v)).toBeLessThan(1e-9);
-    jumpShape(0, js);
-    for (const v of Object.values(js)) expect(Math.abs(v)).toBeLessThan(1e-9);
+  it('is smaller for a hop, and finite whatever it is fed', () => {
+    const big = { ...leapShape(0.2, 1, l) };
+    expect(leapShape(0.2, 0, l).foreZ).toBeLessThan(big.foreZ);
+    for (const u of BAD) for (const p of BAD) expect(Object.values(leapShape(u, p, l)).every(Number.isFinite)).toBe(true);
   });
+});
 
-  it('stays finite for any phase', () => {
-    for (const j of [...BAD, 0.5, 2]) expect(Object.values(jumpShape(j, js)).every(Number.isFinite)).toBe(true);
+describe('roar', () => {
+  it('draws a breath, breaks, and is over', () => {
+    const r = W();
+    expect([...roarAt(-1, r)]).toEqual([0, 0, 0]);
+    roarAt(ROAR.breaks * 0.6, r);
+    expect(r[0]).toBeGreaterThan(0.8);
+    expect(r[1]).toBeLessThan(0.1);
+    roarAt(0.5, r);
+    expect(r[1]).toBeCloseTo(1, 5);
+    expect(r[0]).toBe(0);
+    expect(roarAt(ROAR.seconds, r)[1]).toBeCloseTo(0, 6);
   });
 });
 
@@ -366,6 +338,7 @@ describe('body over the gait', () => {
     expect(fhi).toBeGreaterThan(0.1);
     const g = range([0, 0, 1], 'pitch'), t = range([0, 1, 0], 'pitch');
     expect(g[1] - g[0]).toBeGreaterThan(3 * (t[1] - t[0]));
+    expect(gaitBody(GATHERED, Float64Array.from([0, 0, 1]), pose).flex).toBeCloseTo(fhi, 3);
     expect(range([1, 0, 0], 'flex').map((v) => v + 0)).toEqual([0, 0]); // + 0 folds -0 into 0
   });
 });
@@ -401,57 +374,3 @@ describe('idle schedules', () => {
     expect([...shifts].sort()).toEqual([-1, 0, 1]);
   });
 });
-
-describe('trunk bend', () => {
-  /** A column of points (and unit normals) down the trunk's length at height y. */
-  const column = (y: number, n: number) => {
-    const p = new Float32Array(3 * n), nr = new Float32Array(3 * n);
-    for (let i = 0; i < n; i++) {
-      p.set([0.05, y, -0.35 + (0.7 * i) / (n - 1)], 3 * i);
-      const a = i * 0.37;
-      nr.set([0, Math.cos(a), Math.sin(a)], 3 * i);
-    }
-    return { p, nr };
-  };
-
-  it('is the identity unbent', () => {
-    const { p, nr } = column(0.1, 50);
-    const out = new Float32Array(p.length), outN = new Float32Array(p.length);
-    bendSpine(p, nr, 0, out, outN);
-    expect([...out]).toEqual([...p]);
-    expect([...outN]).toEqual([...nr]);
-  });
-
-  it('turns the chest with the fore segment and the rump with the hind, with no tear between', () => {
-    const flex = 0.3;
-    const { p, nr } = column(0.12, 701);
-    const out = new Float32Array(p.length), outN = new Float32Array(p.length);
-    bendSpine(p, nr, flex, out, outN);
-    const rot = (y: number, z: number, a: number) => [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
-    for (let i = 0; i < 701; i++) {
-      const [x, y, z] = [p[3 * i], p[3 * i + 1], p[3 * i + 2]];
-      expect(out[3 * i]).toBe(x); // the bend is about x
-      if (Math.abs(z) > SPINE_BLEND) {
-        const [ry, rz] = rot(y, z, (Math.sign(z) * flex) / 2);
-        expect(out[3 * i + 1]).toBeCloseTo(ry, 5);
-        expect(out[3 * i + 2]).toBeCloseTo(rz, 5);
-      }
-      expect(Math.hypot(outN[3 * i], outN[3 * i + 1], outN[3 * i + 2])).toBeCloseTo(1, 5);
-      if (i > 0) {
-        // Neighbours 1 mm apart stay close: one smooth trunk, not a chest and a rump.
-        const d = Math.hypot(out[3 * i + 1] - out[3 * i - 2], out[3 * i + 2] - out[3 * i - 1]);
-        expect(d).toBeLessThan(0.0016);
-      }
-    }
-  });
-
-  it('stays finite for any flex', () => {
-    const { p, nr } = column(0.1, 10);
-    const out = new Float32Array(p.length), outN = new Float32Array(p.length);
-    for (const b of BAD) {
-      bendSpine(p, nr, b, out, outN);
-      expect([...out, ...outN].every(Number.isFinite)).toBe(true);
-    }
-  });
-});
-

@@ -180,7 +180,6 @@ describe('path planning', () => {
 describe('the autopilot in the two cities', () => {
   const letterDirs = TOUR.map((l) => onLoop(l.s, l.offset).dir);
   const hubDir = onLoop(HUB.s, HUB.offset).dir;
-  const idle = { forward: 0, turn: 0 };
   // Everything that stands, as scene.ts streetBlocked has it: the plan, the blocks behind it, the town past the avenues.
   const blocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
 
@@ -192,7 +191,7 @@ describe('the autopilot in the two cities', () => {
     let legFrom = toStreet(s.pos);
     const streets = new Set<string>();
     for (let i = 0; i < 60 * 1200 && s.finishedFor < 0; i++) {
-      stepGame(s, idle, dt, letterDirs, hubDir, blocked);
+      stepGame(s, dt, letterDirs, hubDir, blocked);
       t += dt;
       if (blocked(s.pos)) inside++; // counted, not asserted: this runs ~50,000 times
       if (s.carrying !== carrying) {
@@ -231,7 +230,7 @@ describe('the autopilot in the two cities', () => {
       s.idleFor = RULES.idle - STAGE.diveSeconds - STAGE.restSeconds;
       let t = 0, left = Infinity, picked = false;
       for (let i = 0; i < 60 * 60 && (!picked || left === Infinity); i++) {
-        stepGame(s, idle, 1 / 60, letterDirs, hubDir, blocked);
+        stepGame(s, 1 / 60, letterDirs, hubDir, blocked);
         t += 1 / 60;
         picked ||= s.carrying >= 0;
         if (left === Infinity && arc(s.pos, pos) * R > 3) left = t;
@@ -252,7 +251,7 @@ describe('the autopilot in the two cities', () => {
         const s = createGame(p.dir, runs % 2 ? p.forward : p.right, TOUR.length);
         let t = 0;
         for (let i = 0; i < 60 * 40 && s.carrying < 0; i++) {
-          stepGame(s, idle, 1 / 60, letterDirs, hubDir, blocked);
+          stepGame(s, 1 / 60, letterDirs, hubDir, blocked);
           t += 1 / 60;
           if (blocked(s.pos)) inside++; // counted, not asserted: this runs ~100,000 times
         }
@@ -274,7 +273,7 @@ describe('the autopilot in the two cities', () => {
       s.carrying = 0;
       let t = 0;
       for (let i = 0; i < 60 * 40 && s.carrying >= 0; i++) {
-        stepGame(s, idle, 1 / 60, letterDirs, hubDir, blocked);
+        stepGame(s, 1 / 60, letterDirs, hubDir, blocked);
         t += 1 / 60;
       }
       expect(s.delivered[0]).toBe(true);

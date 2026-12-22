@@ -13,11 +13,13 @@ export type KeyContext = {
   reduced: boolean;
   /** Focus is in a text field. */
   typing: boolean;
+  /** Focus is on a button, as it is after a click on the sound button: Space is the button's, the rest still play. */
+  onButton?: boolean;
   /** Cmd, Ctrl or Alt is held: a browser shortcut, never ours. */
   modifier: boolean;
 };
 
-export type KeyAction = { action: 'ignore' | 'steer' | 'jump' | 'sprint'; claim: boolean; engage: boolean };
+export type KeyAction = { action: 'ignore' | 'steer' | 'jump' | 'sprint' | 'roar'; claim: boolean; engage: boolean };
 
 const IGNORE: KeyAction = { action: 'ignore', claim: false, engage: false };
 const STEER = ['w', 'a', 's', 'd'];
@@ -29,7 +31,8 @@ export function keyAction(key: string, c: KeyContext): KeyAction {
   if (k === 'shift') return { action: 'sprint', claim: false, engage: false };
   if (STEER.includes(k)) return { action: 'steer', claim: true, engage: true };
   const live = c.engaged || c.atTop;
-  if (k === ' ' || k === 'spacebar') return live ? { action: 'jump', claim: true, engage: true } : IGNORE;
+  if (k === ' ' || k === 'spacebar') return live && !c.onButton ? { action: 'jump', claim: true, engage: true } : IGNORE;
+  if (k === 'e') return { action: 'roar', claim: false, engage: true };
   if (k === 'arrowup' || k === 'arrowleft' || k === 'arrowright') return live ? { action: 'steer', claim: true, engage: true } : IGNORE;
   // Down is how people leave the hero: it scrolls until they have started playing.
   if (k === 'arrowdown') return c.engaged ? { action: 'steer', claim: true, engage: false } : IGNORE;

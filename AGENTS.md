@@ -36,7 +36,15 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
     Buildings stand rigid; strips laid along the road bend to the curve
     (`render.ts`). Every side of every building gets seen, so none is left
     blank.
-  - Then game and navigation, life, ground, sky, horizon, ink. Every module
+  - The lion: `lion-form.ts` (its anatomy as data, meshed and weighted to bones
+    by `sculpt.ts`), `lion.ts` (the skeleton) and `lion-motion.ts` (its gaits: a
+    planted paw never slides, and `lion.test.ts` holds it to that). With no one playing
+    it does its rounds (`game.ts`, `navigation.ts`). Played, it is `prowl.ts`:
+    `run.ts` (speed, grip, skids) plus `climb.ts` (pounces, vaults, walls), and
+    the game round it is the letter run, `rush.ts` (its clock is set by two bots,
+    `rush-play.test.ts`: retune against them); `roar.ts` is what a roar
+    does to the street, `fx.ts` the letters, dust and light, `Hud.tsx` the words.
+  - Then life, ground, sky, horizon, ink. Every module
     that computes is pure and tested beside it; `Walk.tsx` only wires them up.
   - Each frame, `cull.ts` leaves out props behind the planet's limb, outside
     the view or smaller than a pixel. The world builds in steps that give the

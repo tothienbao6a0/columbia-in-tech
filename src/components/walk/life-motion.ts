@@ -352,10 +352,10 @@ const target: StreetPoint = { s: 0, o: 0 };
 
 /**
  * One tick of a pigeon's day. Idle: peck and shuffle about. The lion within
- * PIGEON.scare: a beat of alarm (staggered so the flock bursts, not blinks),
+ * `scare` metres (PIGEON.scare, further for a roar or a charge): a beat of alarm (staggered so the flock bursts, not blinks),
  * then a short flight away. Calm for a while and far from home: fly back.
  */
-export function stepPigeon(p: Pigeon, dt: number, lionS: number, lionO: number, rand: () => number) {
+export function stepPigeon(p: Pigeon, dt: number, lionS: number, lionO: number, rand: () => number, scare: number = PIGEON.scare) {
   if (p.mode !== PIGEON_IDLE) {
     p.t += dt;
     const u = clamp(p.t / p.dur, 0, 1);
@@ -381,7 +381,7 @@ export function stepPigeon(p: Pigeon, dt: number, lionS: number, lionO: number, 
     }
     return;
   }
-  if (d < PIGEON.scare) {
+  if (d < scare) {
     p.alarm = rand() * 0.3;
     return;
   }

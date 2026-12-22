@@ -43,14 +43,19 @@ export function createTraffic(THREE: Three, ramp: THREE_NS.Texture, cars: readon
   const first = fleet.map((_, i) => fleet.slice(0, i).reduce((n, f) => n + f.wheels.length, 0));
 
   // A driver's frame has the nose at +z and the left at +x; a model's nose is at +x.
-  const turn = new THREE.Matrix4().makeRotationY(-Math.PI / 2), at = new THREE.Matrix4();
+  const turn = new THREE.Matrix4().makeRotationY(-Math.PI / 2), at = new THREE.Matrix4(), sink = new THREE.Matrix4();
   const p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), size = new THREE.Vector3();
   return {
     group,
     draws: fleet.length + 1,
     triangles: [...fleet.map((f) => f.body.geometry), ...fleet.flatMap((f) => f.wheels.map(() => wheelGeo))].reduce((n, g) => n + g.getAttribute('position').count / 3, 0),
-    /** Stand car i at `root`, having driven `distance` metres. */
-    place(i: number, root: M4, distance: number) {
+    /** How big car i is drawn: length, width and height to the roof, metres. */
+    sizes: cars.map((car, i) => {
+      const s = sizeOf(drivenFit(car).kind), k = fleet[i]!.scale;
+      return { L: s.L * k, W: s.W * k, H: s.H * k };
+    }),
+    /** Stand car i at `root`, having driven `distance` metres, its body `dip` metres down on its springs. */
+    place(i: number, root: M4, distance: number, dip = 0) {
       const { body, wheels: ws, scale } = fleet[i]!;
       body.matrix.multiplyMatrices(root, turn).scale(size.setScalar(scale));
       body.matrixWorldNeedsUpdate = true;
@@ -60,6 +65,8 @@ export function createTraffic(THREE: Three, ramp: THREE_NS.Texture, cars: readon
         wheels.setMatrixAt(first[i]! + k, at.premultiply(body.matrix));
       });
       wheels.instanceMatrix.needsUpdate = true;
+      // The wheels stay down; the body sinks between them.
+      if (dip) body.matrix.multiply(sink.makeTranslation(0, -dip / scale, 0));
     },
     dispose() {
       for (const f of fleet) f.body.geometry.dispose(), f.body.dispose();

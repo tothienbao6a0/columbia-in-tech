@@ -18,7 +18,8 @@ import { createLife } from './life';
 import { marginBlocked, marginParts } from './margin';
 import { clearCrowns } from './masses';
 import { fabricBlocked, fabricParts } from './fabric';
-import { createLion } from './lion';
+import { createFx } from './fx';
+import { createLion, growLion } from './lion';
 import { joinTerrains, slices, turn } from './loading';
 import { createSoul } from './soul';
 import { SHADOW_INTENSITY, buildParts, sortParts, toonRamp, type PlacedPart, type ShapeData } from './render';
@@ -172,10 +173,15 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
   await turn();
 
   // ── The lion ───────────────────────────────────────────────
-  const lion = createLion(THREE, ramp, { coat: hex('#d9b07a'), mane: hex('#a8592c'), paper: tones.cream });
+  const fur = { coat: hex('#d1a063'), mane: hex('#a5581f'), paper: tones.cream };
+  for (const growing = growLion(fur); !growing.next().done; ) await turn();
+  const lion = createLion(THREE, ramp, fur);
   lion.group.traverse((o) => o.layers.enable(INK_LAYER));
   lion.group.matrixAutoUpdate = false;
   scene.add(lion.group);
+  // The letter run's letters, dust and light (fx.ts): nothing drawn until someone plays.
+  const fx = createFx(THREE, ramp, { cream: tones.cream, blue: hex('#8fc0e0'), ink: hex('#2a3236'), dust: hex('#efe3cb') });
+  scene.add(fx.group);
   const streetBlocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
 
   // ── Ink ────────────────────────────────────────────────────
@@ -217,6 +223,7 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
     life,
     soul,
     lion,
+    fx,
     inkPass,
     streetBlocked,
     /** Size the ink targets with the canvas (CSS pixels and the pixel ratio). */
@@ -225,10 +232,12 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
       inkPass.setSize(w, h, pixel);
       pixelsHigh = h * pixel;
     },
-    /** Stand the lion at `pos` (world space), facing `fwd` on `up`; `climbing` (0–1) tips it nose up a wall. */
-    placeLion(pos: THREE_NS.Vector3, fwd: THREE_NS.Vector3, up: THREE_NS.Vector3, climbing: number) {
+    /** Stand the lion at `pos` (world space), facing `fwd` on `up`; `climbing` (0–1) tips it nose up a wall, `side` (−1 a wall on its left, 1 on its right) lays it over to run along one. */
+    placeLion(pos: THREE_NS.Vector3, fwd: THREE_NS.Vector3, up: THREE_NS.Vector3, climbing: number, side = 0) {
       lionF.copy(fwd).multiplyScalar(1 - climbing).addScaledVector(up, climbing).normalize();
       lionU.copy(up).multiplyScalar(1 - climbing).addScaledVector(fwd, -climbing).normalize();
+      // Paws to the wall: it leans right over, away from it.
+      if (side) lionU.applyAxisAngle(lionF, -side * 1.05);
       lionX.crossVectors(lionU, lionF);
       place.makeBasis(lionX, lionU, lionF).scale(lionScale).setPosition(pos);
       lion.group.matrix.copy(place);
@@ -274,6 +283,7 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
       life.dispose();
       soul.dispose();
       lion.dispose();
+      fx.dispose();
       inkPass.dispose();
       sun.shadow.dispose();
     },

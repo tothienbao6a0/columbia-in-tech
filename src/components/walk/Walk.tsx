@@ -5,31 +5,40 @@
  * half New York and half San Francisco, seen from eye level the way Abeto's
  * Messenger is: the square under the Flatiron, down Broadway to the water,
  * along the Embarcadero, up past the painted ladies and back, side streets
- * off both, and the town over the rest of the planet. A lion walks it: steer,
- * run, jump, climb anything. With no one steering it does its rounds from the Flatiron.
+ * off both, and the town over the rest of the planet. A lion has the run of it:
+ * sprint, pounce, climb and vault anything, roar, and bring letters in against
+ * the clock (rush.ts). With no one steering it does its rounds from the Flatiron.
  * The hero opens on the planet as an orb under the headline (stage.ts).
  *
  * Pure, tested: world.ts (street plan), layout.ts (what stands where),
- * kit.ts + props/ (the props), game.ts (rules), render.ts (matrices). Look:
+ * kit.ts + props/ (the props), game.ts (its rounds), prowl.ts (the lion you
+ * play: run.ts + climb.ts), rush.ts (the letter run), render.ts (matrices). Look:
  * toon shading (render.ts), ink lines (ink.ts), painted sky and ground
  * (sky.ts). This file sets up light and camera, reads input, runs the loop.
  */
 import { HORIZON_ALT, OPENING, STAGE, diveMix, easeOutBack, fogAt, landingFor, landingPose, lerpLog, orbLife, orbitDistance, orbitS, sunToward, type Stage } from './stage';
 import { keyAction } from './controls';
-import { BODY, airPhase, createBody, stepInWorld, wallAt } from './climb';
-import { CAM, FEEL, PORTRAIT, bankStep, clearance, createPerch, perchRig, swayAt, tallness, yawRate } from './camera';
+import { CAM, FEEL, PORTRAIT, bankStep, chaseRig, clearance, createPerch, fadeShake, perchRig, shakeAt, swayAt, tallness, yawRate } from './camera';
+import { NOTHING, createProwl, poseOf, stepProwl, type Command, type Ground } from './prowl';
+import { RUSH, alongWay, clock as mmss, createRush, endRush, readBest, startRush, stepRush } from './rush';
+import { SHOCK, type Shock } from './roar';
+import { signedAngle, tangent } from './navigation';
+import Hud, { NO_HUD, type HudView } from './Hud';
+import type { Span } from './terrain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { heroGame } from '@/data/site';
-import { RULES, createGame, stepGame, type Input } from './game';
+import { RULES, createGame } from './game';
 import { nearAt } from './cull';
 import { entranceStep } from './loading';
 import SoundToggle from './SoundToggle';
-import type { Soundscape } from './sound';
+import type { SoundState, Soundscape } from './sound';
 import { K, R, onEquator, onLoop, toStreet, zoneAt, type Vec3 } from './world';
 
 export const CONVERGE_EVENT = 'cit:converge';
 
-const IDLE_INPUT = { forward: 0, turn: 0 } as const;
+const BEST = 'cit:walk-best';
+/** Touch steering, CSS pixels from where the thumb came down: full lock, and how far out it sprints or (pulled back) brakes. */
+const STICK = { lock: 70, sprint: 58, brake: 46 } as const;
 const REVEAL_SECONDS = 1.2;
 
 export default function Walk({ className }: { className?: string }) {
@@ -41,6 +50,10 @@ export default function Walk({ className }: { className?: string }) {
   const [stageView, setStageView] = useState<Stage>('orb');
   const [hasOrb, setHasOrb] = useState(false);
   const leaveRef = useRef<() => void>(() => {});
+  const [hud, setHud] = useState<HudView>(NO_HUD);
+  const [touch, setTouch] = useState(false);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const playRef = useRef({ again() {}, leap(_down: boolean) {}, roar() {} });
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -51,7 +64,6 @@ export default function Walk({ className }: { className?: string }) {
       // The world's modules come after the page: laying out the city as they load is work the headline should not wait for.
       const [THREE, { createRenderer, createWorld, streetSun }, { HUB, TOUR }, { createSoundscape }] = await Promise.all([import('three'), import('./scene'), import('./layout'), import('./sound')]);
       if (disposed) return;
-      makeSound.current = createSoundscape;
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const small = window.matchMedia('(max-width: 767px)').matches;
 
@@ -72,7 +84,7 @@ export default function Walk({ className }: { className?: string }) {
         canvas.remove();
         return;
       }
-      const { scene, fog, sky, horizon, terrain, inkPass, streetBlocked } = world;
+      const { scene, fog, sky, horizon, inkPass, streetBlocked, fx } = world;
       const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.1, 700);
 
       // Open on the seam between the cities, both on the rim of the orb (stage.ts OPENING).
@@ -82,11 +94,50 @@ export default function Walk({ className }: { className?: string }) {
       const hubDir = onLoop(HUB.s, HUB.offset).dir;
       const game = createGame(start.pos, start.heading, TOUR.length);
       game.idleFor = RULES.idle; // the courier is already on its rounds, so the orb turns from the start
-      // The lion's body in the vertical (climb.ts). While you play, or once it is up off the street, what
-      // stops it is real height: steps are walked up, walls climbed. The autopilot keeps its street plan.
-      const body = createBody();
-      let climbable = false, climbStride = 0;
-      const blocked = (p: Vec3) => (climbable ? wallAt(terrain, p, body.alt) : streetBlocked(p));
+      const rounds = { letters: tourDirs, hub: hubDir };
+      // What stands in its way: everything the world draws, and the cars that drive by.
+      const spans: Span[] = [], car: Span = { bottom: 0, top: 0 };
+      const terrain = {
+        count: 0,
+        spansAt(dir: Vec3, margin = 0) {
+          const roof = world.life.carAt(dir, margin);
+          if (!roof) return world.terrain.spansAt(dir, margin);
+          spans.length = 0;
+          spans.push(...world.terrain.spansAt(dir, margin));
+          car.top = roof;
+          spans.push(car);
+          return spans;
+        },
+      };
+      const land: Ground = { terrain, ready: false, streets: streetBlocked, sprung: (p) => world.life.carAt(p, 0.3) > 0 };
+      const prowl = createProwl(), body = prowl.body;
+      const place = (): SoundState => {
+        const st = toStreet(game.pos);
+        return { zone: zoneAt(st.s), s: st.s, offset: st.offset, moving: game.moving, time: clock };
+      };
+      makeSound.current = () => createSoundscape(place());
+
+      // ── The letter run (rush.ts) ───────────────────────────────
+      const saved = () => {
+        try {
+          return window.localStorage.getItem(BEST);
+        } catch {
+          return null; // private mode or blocked storage
+        }
+      };
+      const rush = createRush(Math.random, readBest(saved()));
+      const solid = (p: Vec3, h: number) => terrain.spansAt(p, 0.5).some((sp) => sp.bottom < h + 0.6 && sp.top > h - 0.6);
+      const unused = new Set<HudView['keys'][number]>(['run', 'sprint', 'pounce', 'roar']);
+      let result: HudView['result'] = null, shownHud = '', flowShown = 0;
+      const showHud = () => {
+        const view: HudView = { on: rush.state === 'on', reached: rush.reached, of: RUSH.addresses, letters: rush.delivered + rush.carried, streak: rush.streak, keys: stage === 'play' ? [...unused] : [], result: stage === 'play' ? result : null };
+        const key = JSON.stringify(view);
+        if (key !== shownHud) (shownHud = key), setHud(view);
+      };
+      const beginRush = () => {
+        result = null;
+        startRush(rush, game.pos, game.heading, solid);
+      };
 
       // ── Sizing ─────────────────────────────────────────────────
       let redraw = () => {}; // the loop is defined below; resize may run before it exists
@@ -114,7 +165,7 @@ export default function Walk({ className }: { className?: string }) {
       const keys = new Set<string>();
       // The world claims keys only while it has the visitor (controls.ts): at the top of the page, or once
       // they are playing. Space jumps there instead of scrolling; ArrowDown still leaves the hero.
-      let engaged = false, heroVisible = true, jumpAt = -Infinity, jumpLaunched = true;
+      let engaged = false, heroVisible = true, leapPressed = false, leapHeld = false, roarPressed = false;
       const onScroll = () => {
         if (window.scrollY > 24) engaged = false;
       };
@@ -131,55 +182,78 @@ export default function Walk({ className }: { className?: string }) {
           atTop: window.scrollY <= 24,
           heroVisible,
           reduced,
-          typing: !!t && (t.isContentEditable || /^(input|textarea|select|button)$/i.test(t.tagName)),
+          typing: !!t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName)),
+          onButton: t?.tagName === 'BUTTON',
           modifier: e.metaKey || e.ctrlKey || e.altKey,
         });
         if (act.action === 'ignore') return;
         if (act.claim) e.preventDefault();
         if (act.engage) engaged = true;
-        if (act.action === 'jump') {
-          if (!e.repeat && !body.airborne && jumpLaunched) {
-            jumpAt = clock; // crouch first; it leaves the ground BODY.crouch later
-            jumpLaunched = false;
-          }
-          return;
-        }
+        if (act.action === 'jump') return void leap(true, e.repeat);
+        if (act.action === 'roar') return void (e.repeat || (roarPressed = true));
         keys.add(e.key.toLowerCase());
       };
-      const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
-      const onBlur = () => keys.clear();
+      const leap = (down: boolean, repeat = false) => {
+        if (down && !repeat) leapPressed = true;
+        leapHeld = down;
+      };
+      const letGo = () => {
+        keys.clear();
+        leapPressed = leapHeld = roarPressed = false;
+        pointer = null;
+      };
+      const onKeyUp = (e: KeyboardEvent) => {
+        if (e.key === ' ') leap(false);
+        keys.delete(e.key.toLowerCase());
+      };
+      const onBlur = () => letGo();
+      playRef.current = { again: () => (beginRush(), showHud()), leap, roar: () => (roarPressed = true) };
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('keyup', onKeyUp);
       window.addEventListener('blur', onBlur);
       window.addEventListener('scroll', onScroll, { passive: true });
-      let pointer: { x: number; y: number } | null = null;
-      const pointerAt = (e: PointerEvent) => {
-        const r = canvas.getBoundingClientRect();
-        return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-      };
+      // A mouse steers by where it is held across the view; a thumb by how far it has moved from where it came down.
+      let pointer: { id: number; thumb: boolean; x: number; y: number; x0: number; y0: number } | null = null;
       const onDown = (e: PointerEvent) => {
-        if (reduced || stage !== 'play') return;
-        pointer = pointerAt(e);
+        if (reduced || stage !== 'play' || pointer) return;
+        engaged = true;
+        pointer = { id: e.pointerId, thumb: e.pointerType === 'touch', x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
         canvas.setPointerCapture(e.pointerId);
       };
-      const onMove = (e: PointerEvent) => void (pointer && (pointer = pointerAt(e)));
-      const onUp = () => (pointer = null);
+      const onMove = (e: PointerEvent) => {
+        if (pointer?.id === e.pointerId) (pointer.x = e.clientX), (pointer.y = e.clientY);
+      };
+      const onUp = (e: PointerEvent) => {
+        if (pointer?.id === e.pointerId) pointer = null;
+      };
       canvas.addEventListener('pointerdown', onDown);
       canvas.addEventListener('pointermove', onMove);
       canvas.addEventListener('pointerup', onUp);
       canvas.addEventListener('pointercancel', onUp);
-      const readInput = (): Input => {
-        let forward = 0, turn = 0;
+      const command: Command = { ...NOTHING };
+      /** What the visitor asks for this frame. */
+      const readCommand = (): Command => {
+        let forward = 0, turn = 0, sprint = keys.has('shift');
         if (keys.has('w') || keys.has('arrowup')) forward += 1;
-        if (keys.has('s') || keys.has('arrowdown')) forward -= 0.5;
+        if (keys.has('s') || keys.has('arrowdown')) forward -= 1;
         if (keys.has('a') || keys.has('arrowleft')) turn += 1;
         if (keys.has('d') || keys.has('arrowright')) turn -= 1;
         if (pointer) {
           // The camera looks the way the lion faces: steer by how far left or right you hold.
-          turn = Math.max(-1, Math.min(1, -(pointer.x - 0.5) * 3));
           forward = 1;
+          if (pointer.thumb) {
+            const dx = pointer.x - pointer.x0, dy = pointer.y - pointer.y0;
+            turn = Math.max(-1, Math.min(1, -dx / STICK.lock));
+            sprint = -dy > STICK.sprint || Math.abs(dx) > STICK.lock * 1.4;
+            if (dy > STICK.brake && Math.abs(dx) < dy) forward = -1;
+          } else {
+            const box = canvas.getBoundingClientRect();
+            turn = Math.max(-1, Math.min(1, -((pointer.x - box.left) / box.width - 0.5) * 3));
+          }
         }
-        return { forward, turn, sprint: keys.has('shift') };
+        Object.assign(command, { forward, turn, sprint, leap: leapPressed, held: leapHeld, roar: roarPressed });
+        leapPressed = roarPressed = false;
+        return command;
       };
 
       // ── Stages: the orb on the page, the dive in, play, the rise back out (stage.ts) ──
@@ -200,7 +274,10 @@ export default function Walk({ className }: { className?: string }) {
         // While you are in the world the site header steps aside (global.css): just the world and a ×.
         if (orbEl) document.documentElement.dataset.heroStage = next;
         setStageView(next);
-        if (next !== 'play') keys.clear();
+        if (next !== 'play') letGo();
+        // In the world a thumb steers; on the page it scrolls.
+        canvas.style.touchAction = next === 'play' ? 'none' : 'pan-y';
+        if (next === 'play' && orbEl) greet = 0.35;
         loop(true);
       };
       const enter = () => {
@@ -218,7 +295,7 @@ export default function Walk({ className }: { className?: string }) {
           game.idleFor = RULES.idle - STAGE.diveSeconds - STAGE.restSeconds;
           game.speed01 = 0;
           if (game.nav) Object.assign(game.nav, { vel: 0, turnRate: 0, path: null, aim: null });
-          Object.assign(body, { alt: 0, vAlt: 0, airborne: false, climbing: 0 });
+          Object.assign(prowl, createProwl(), { body: Object.assign(body, createProwl().body) });
           swingTo = landing.s * K;
           first = true; // the follow camera starts behind the lion where it lands
         } else game.idleFor = RULES.idle; // the courier keeps walking as you arrive; any key takes over
@@ -228,7 +305,10 @@ export default function Walk({ className }: { className?: string }) {
         if (stage !== 'play' && stage !== 'dive') return;
         measureOrb();
         engaged = false;
+        endRush(rush);
+        result = null;
         setStage('rise');
+        showHud();
       };
       leaveRef.current = leave;
       const onOrb = (e: Event) => {
@@ -290,6 +370,18 @@ export default function Walk({ className }: { className?: string }) {
       let devGrab: ((url: string) => void) | null = null;
       let devCull = true;
       let climbLoaded = false;
+      let greet = -1; // seconds until it roars at whoever has just landed beside it
+      const shock: Shock = { age: -1, s: 0, o: 0 };
+      const chase = { back: 0, up: 0, lookUp: 0, fov: 0 }, jolt = { x: 0, y: 0 };
+      let shake = 0, chaseSpeed = 0, footed = [1, 1, 1, 1], skidPuff = 0, aimIn = 0, aimTo: Vec3 | null = null;
+      const view = new THREE.Vector3(), viewRight = new THREE.Vector3(), paw = new THREE.Vector3(), kick = new THREE.Vector3(), zero = new THREE.Vector3();
+      let camAlt = 0;
+      const cue = (...a: Parameters<Soundscape['play']>) => soundRef.current?.play(...a);
+      /** Where something on the street is heard from, −1 left to 1 right. */
+      const panOf = (s: number, o: number) => {
+        const d = onLoop(s, o).dir;
+        return Math.max(-0.9, Math.min(0.9, ((d[0] * right.x + d[1] * right.y + d[2] * right.z) * R) / 12));
+      };
       const loopAxis = new THREE.Vector3(), orbitDir = new THREE.Vector3(), orbitUp = new THREE.Vector3(), diveDir = new THREE.Vector3(), diveLook = new THREE.Vector3();
       let lastText = '', lastAppeared = '';
       const loopFwd = new THREE.Vector3();
@@ -307,7 +399,7 @@ export default function Walk({ className }: { className?: string }) {
       };
       window.addEventListener('pointermove', onHover, { passive: true });
       const lastFwd: [number, number, number] = [0, 0, 0];
-      const touch = window.matchMedia('(hover: none)').matches;
+      setTouch(window.matchMedia('(hover: none)').matches);
 
       const frameStep = (now: number) => {
         raf = 0;
@@ -316,13 +408,12 @@ export default function Walk({ className }: { className?: string }) {
         last = now;
         clock += dt;
         const reveal = reduced ? 1 : Math.min(1, shown / REVEAL_SECONDS);
-        const input = stage === 'play' ? readInput() : IDLE_INPUT;
-        climbable = world.terrainReady() && ((stage === 'play' && (input.forward !== 0 || input.turn !== 0 || game.idleFor < RULES.idle)) || body.alt > 0.3);
-        if (reveal > 0.2 && !reduced) stepGame(game, input, dt, tourDirs, hubDir, blocked);
-        // Up and down: stairs, roofs, the wall in front, a jump.
-        const launch = !jumpLaunched && clock - jumpAt >= BODY.crouch;
-        if (launch) jumpLaunched = true;
-        stepInWorld(body, terrain, game.pos, game.heading, climbable, input.forward > 0, launch, dt);
+        const input = stage === 'play' ? readCommand() : NOTHING;
+        const playing = stage === 'play';
+        land.ready = world.terrainReady();
+        if (greet >= 0 && (greet -= dt) < 0 && playing) prowl.due = true;
+        if (reveal > 0.2 && !reduced) stepProwl(prowl, game, input, rush.flow, land, rounds, dt, playing);
+        const climbable = land.ready && (prowl.played || body.alt > 0.3);
         if (stage === 'dive') {
           stageT = Math.min(1, stageT + dt / STAGE.diveSeconds);
           if (stageT >= 1) setStage('play');
@@ -339,58 +430,146 @@ export default function Walk({ className }: { className?: string }) {
         right.crossVectors(fwd, up).normalize();
         pos.copy(up).multiplyScalar(R + body.alt);
         // Lion stands at pos (on whatever it has climbed), facing its heading (its +z is forward).
-        // The rig shapes a jump: crouch, air, landing.
-        const jp = !jumpLaunched ? (Math.min(1, (clock - jumpAt) / BODY.crouch) * 0.15) : airPhase(body);
-        // Climbing, the legs keep going though the ground does not move under them (110 stride units ≈ 1 rad of arc).
-        if (body.climbing > 0.5 && input.forward > 0) climbStride += (BODY.climb * dt * 110) / R;
-        world.lion.update({
-          stride: game.stride + climbStride,
-          speed: Math.max(game.speed01 ?? 0, body.climbing * 0.5),
-          moving: Math.max(game.moving, body.climbing * 0.5),
-          turn: -(game.nav?.turnRate ?? 0), // game.ts counts left as positive
-          jump: jp,
-          carrying: false,
-          time: clock,
-          dt,
-        });
-        // Climbing: nose up the wall, belly to the stone. (A jump is the body's altitude, already in pos.)
-        world.placeLion(pos, fwd, up, body.climbing);
-        if (soundRef.current) {
-          const st = toStreet(game.pos);
-          soundRef.current.update({ zone: zoneAt(st.s), s: st.s, offset: st.offset, moving: game.moving, stride: game.stride, time: clock });
+        const speed = prowl.played ? Math.hypot(prowl.run.v, prowl.run.slip) : 0;
+        world.lion.update({ travel: game.travel, ...poseOf(prowl, game), carrying: prowl.played ? rush.carried > 0 : game.carrying >= 0, time: clock, dt });
+        // Climbing: nose up the wall, belly to the stone. (A leap is the body's altitude, already in pos.)
+        world.placeLion(pos, fwd, up, body.climbing, body.sideLean);
+
+        // ── The letter run ──
+        if (playing && prowl.played && land.ready && rush.state === 'idle' && (input.forward || input.turn)) beginRush();
+        else if (rush.state === 'on' && !prowl.played) endRush(rush); // left alone, it is on its rounds again
+        stepRush(rush, { pos: game.pos, heading: game.heading, alt: body.alt, speed, beats: prowl.beats, roars: prowl.roars }, solid, dt);
+        for (const e of rush.beats) {
+          if (e.kind === 'catch') cue('catch', e.run);
+          else if (e.kind === 'late') cue('late');
+          else if (e.kind === 'deliver') {
+            cue('deliver', e.streak);
+            fx.ring(pos, up, 22, 0.6);
+            fx.puff(pos, up, zero, 10, 1.6, 2);
+            shake = Math.max(shake, 0.35);
+          } else if (e.kind === 'finish') {
+            cue('finish');
+            const best = rush.best;
+            result = { letters: rush.delivered, time: mmss(rush.time), best: e.best ? heroGame.newBest : best && heroGame.best(best.letters, mmss(best.time)) };
+            try {
+              if (e.best) window.localStorage.setItem(BEST, JSON.stringify(best));
+            } catch {
+              /* private mode or blocked storage: the best lasts this visit only */
+            }
+          }
         }
-        world.life.update(clock, dt, game.pos, game.heading);
-        world.soul.update(clock, dt, game.pos);
+        if (playing) {
+          if (input.forward || input.turn) unused.delete('run');
+          if (input.sprint && input.forward) unused.delete('sprint');
+          if (input.roar) unused.delete('roar');
+        }
+
+        // ── What it does to the street, and what that looks and sounds like ──
+        if (prowl.roars) {
+          const st = toStreet(game.pos);
+          Object.assign(shock, { age: 0, s: st.s, o: st.offset });
+          cue('roar');
+          shake = Math.max(shake, 0.55);
+        } else if (shock.age >= 0 && (shock.age += dt) > SHOCK.reach / SHOCK.speed + SHOCK.brace) shock.age = -1;
+        // The ring leaves with the voice, not the breath before it.
+        if (prowl.roared >= 0.2 && prowl.roared - dt < 0.2) {
+          fx.ring(pos, up, 40, 0.75);
+          fx.puff(pos, up, zero, 14, 1.3, 5);
+        }
+        world.life.update(clock, dt, game.pos, game.heading, speed, shock);
+        world.soul.update(clock, dt, game.pos, shock);
+        for (const b of prowl.beats) {
+          if (b.kind === 'pounce') {
+            unused.delete('pounce');
+            cue('pounce', b.chain);
+            fx.puff(pos, up, kick.copy(fwd).multiplyScalar(-3), 6, 1 + 0.25 * b.chain);
+          } else if (b.kind === 'vault' || b.kind === 'crest') cue('pounce', 1);
+          else if (b.kind === 'kick') {
+            cue('pounce', 2);
+            fx.puff(pos, up, kick.copy(fwd).multiplyScalar(-3), 7, 1.3);
+            shake = Math.max(shake, 0.25);
+          } else if (b.kind === 'wall' || b.kind === 'wallrun') {
+            cue('wall');
+            fx.puff(paw.copy(pos).addScaledVector(up, 0.8), up, zero, 5, 1);
+          } else if (b.kind === 'bounce') {
+            world.life.landOn(game.pos, 0.6);
+            shake = Math.max(shake, 0.3);
+          } else if (b.kind === 'land') {
+            const hard = Math.min(1, Math.max(0, (b.speed - 4) / 14));
+            if (hard > 0.1) {
+              cue('land', hard);
+              fx.puff(pos, up, zero, 5 + Math.round(9 * hard), 0.8 + 0.9 * hard, 1.5);
+              if (hard > 0.55) fx.ring(pos, up, 16, 0.4);
+              shake = Math.max(shake, hard * 0.7);
+            }
+          }
+        }
+        for (const h of world.life.honks) cue('honk', Math.round(h.s), panOf(h.s, h.o));
+        // Paws: a sound for each that comes down, and dust from them once it is running.
+        let landedPaws = 0, side: 0 | 1 = 0;
+        world.lion.group.updateWorldMatrix(true, true);
+        for (let i = 0; i < 4; i++) {
+          const on = world.lion.contacts[i];
+          if (on && !footed[i] && game.moving > 0.08) {
+            landedPaws++;
+            side = (i & 1) as 0 | 1;
+            if (speed > 9) fx.puff(world.lion.paws[i].getWorldPosition(paw), up, kick.copy(fwd).multiplyScalar(-1.5), 1, 0.55 + 0.02 * speed);
+          }
+          footed[i] = on;
+        }
+        const skidding = prowl.run.skid > 0.35 && !body.airborne && speed > 3;
+        if (skidding && skidPuff <= 0) {
+          for (const i of [0, 1]) fx.puff(world.lion.paws[i].getWorldPosition(paw), up, kick.copy(fwd).multiplyScalar(prowl.run.v * 0.35), 1, 1.2);
+          if (skidPuff > -1) cue('skid');
+          skidPuff = 0.03;
+        } else skidPuff = skidding ? skidPuff - dt : 0;
+        soundRef.current?.update({ ...place(), paws: landedPaws, side });
+        fx.update(clock, dt, rush, { pos, fwd, right, up, speed, gone: game.travel }, camera.position);
 
         // Camera: behind and above, easing after the lion; it rises out of the ground as the world reveals.
         const lift = orbEl ? 0 : (1 - reveal) * 6;
         // Pull in when a building is behind the lion, so the camera never ends up inside a wall.
         // Off the street (a roof, a wall it is climbing) the camera rises, backs off and looks down (camera.ts).
         perchRig(body.alt, body.climbing, perch);
-        let back = CAM.back + perch.back;
+        chaseSpeed += (speed - chaseSpeed) * Math.min(1, dt * 3.5);
+        chaseRig(chaseSpeed, rush.flow, chase);
+        shake = fadeShake(shake, dt);
+        shakeAt(shake, clock, jolt);
+        // The camera comes round after the lion rather than with it, in its own frame: at speed the lion swings
+        // across the view in a turn but never runs away from it.
+        if (first) view.copy(fwd);
+        else {
+          const round = signedAngle(game.pos, tangent(game.pos, view.toArray(probeDir)), game.heading);
+          view.addScaledVector(up, -view.dot(up)).normalize().applyAxisAngle(up, round * (1 - Math.exp(-dt * (prowl.played ? 5.5 : 4))));
+        }
+        viewRight.crossVectors(view, up).normalize();
+        camAlt = first ? body.alt : camAlt + (body.alt - camAlt) * (1 - Math.exp(-dt * (body.alt < camAlt ? 9 : 6)));
+        let back = CAM.back + perch.back + chase.back + (prowl.played ? 0.8 : 1.4 * game.moving);
         // Off the street, first rise over whatever is behind (a dome, a parapet) rather than crowd the mane.
         let rise = 0;
         if (climbable) {
-          const r = clearance(terrain.spansAt(probe.copy(pos).addScaledVector(fwd, -back).normalize().toArray(probeDir)), body.alt + CAM.up + perch.up);
+          const r = clearance(terrain.spansAt(probe.copy(up).multiplyScalar(R).addScaledVector(view, -back).normalize().toArray(probeDir)), body.alt + CAM.up + perch.up);
           if (r !== null) rise = r;
         }
         riseEase += (rise - riseEase) * Math.min(1, dt * 4);
-        const camUp = CAM.up + perch.up + riseEase;
+        // Squeezed against something behind it, it looks over the lion's back instead of into it.
+        const squeeze = prowl.played ? Math.max(0, 4.2 - backEase) : 0;
+        const camUp = CAM.up + perch.up + chase.up + riseEase + 0.8 * squeeze;
         const camBlocked = (d: Vec3) => (climbable ? terrain.spansAt(d).some((s) => s.bottom < body.alt + camUp + 0.5 && s.top > body.alt + camUp - 0.5) : streetBlocked(d));
-        while (back > 2.5 && camBlocked(probe.copy(pos).addScaledVector(fwd, -back).normalize().toArray(probeDir))) back -= 0.75;
-        backEase += (back - backEase) * Math.min(1, dt * 6);
+        while (back > 2.5 && camBlocked(probe.copy(up).multiplyScalar(R).addScaledVector(view, -back).normalize().toArray(probeDir))) back -= 0.75;
+        backEase += (back - backEase) * Math.min(1, dt * (back < backEase ? 12 : 4));
         // Over the shoulder, with a small bob at the stride.
         // Portrait screens show far more sky than street: there the camera comes closer, rises a little and tips down.
         const tall = tallness(camera.aspect);
-        wantPos.copy(pos).addScaledVector(fwd, -backEase * (1 - PORTRAIT.closer * tall)).addScaledVector(up, camUp + PORTRAIT.up * tall + lift + swayAt(game.stride, game.moving)).addScaledVector(right, FEEL.shoulder * (1 - tall));
-        wantLook.copy(pos).addScaledVector(fwd, CAM.ahead + perch.ahead).addScaledVector(up, CAM.lookUp + perch.lookUp - PORTRAIT.lookDown * tall).addScaledVector(right, FEEL.lookShoulder * (1 - tall));
+        const drop = camAlt - body.alt;
+        wantPos.copy(pos).addScaledVector(view, -backEase * (1 - PORTRAIT.closer * tall)).addScaledVector(up, drop + camUp + PORTRAIT.up * tall + lift + swayAt(game.travel / 1.2, Math.min(1, game.moving)) + jolt.y).addScaledVector(viewRight, FEEL.shoulder * (1 - tall) + jolt.x);
+        wantLook.copy(pos).addScaledVector(view, CAM.ahead + perch.ahead).addScaledVector(up, drop + CAM.lookUp + perch.lookUp + chase.lookUp - PORTRAIT.lookDown * tall - 0.3 * squeeze + jolt.y).addScaledVector(viewRight, FEEL.lookShoulder * (1 - tall));
         // Bank into turns.
-        if (!first) roll = bankStep(roll, yawRate(lastFwd, game.heading, game.pos, dt), dt);
+        if (!first) roll = bankStep(roll, yawRate(lastFwd, game.heading, game.pos, dt) * (1 - body.climbing), dt);
         lastFwd[0] = game.heading[0]; lastFwd[1] = game.heading[1]; lastFwd[2] = game.heading[2];
-        const k = first ? 1 : 1 - Math.exp(-dt * 4);
         first = false;
-        camPos.lerp(wantPos, k);
-        camLook.lerp(wantLook, k);
+        camPos.copy(wantPos);
+        camLook.copy(wantLook);
         camera.position.copy(camPos);
         camera.up.copy(up).addScaledVector(right, -roll).normalize();
         let lookAt = camLook;
@@ -425,7 +604,7 @@ export default function Walk({ className }: { className?: string }) {
           sunW = mix.turn;
         } else sunW = 1;
         camera.lookAt(lookAt);
-        const fov = baseFov + FEEL.fovOpen * (stage === 'play' ? game.speed01 ?? game.moving : 0); // the view opens a little at a run
+        const fov = baseFov + (playing ? chase.fov : 0); // the view opens with speed
         const far = Math.max(700, camera.position.length() + R + 60);
         // Off-centre while it is the orb: the planet sits where the orb is on the page.
         const ox = (orb.x - w / 2) * (1 - mix.open), oy = (orb.y - h / 2) * (1 - mix.open);
@@ -456,6 +635,22 @@ export default function Walk({ className }: { className?: string }) {
           if (appeared !== lastAppeared) heroEl.style.setProperty('--orb-appear', (lastAppeared = appeared));
         }
         world.frameSky(clock, dt, camera, up);
+
+        // ── The few words over it ──
+        if (hudRef.current && playing) {
+          const css = hudRef.current.style;
+          flowShown += (rush.flow - flowShown) * Math.min(1, dt * 8);
+          css.setProperty('--flow', flowShown.toFixed(3));
+          css.setProperty('--left', (rush.left / rush.limit).toFixed(3));
+          // The arrow points along the streets to the address, looked up a few times a second.
+          if (rush.address && (aimIn -= dt) <= 0) {
+            aimIn = 0.2;
+            const next = alongWay(toStreet(game.pos), rush.address).at(12 + 0.4 * speed);
+            aimTo = onLoop(next.s, next.offset).dir;
+          }
+          if (rush.address && aimTo) css.setProperty('--aim', (-signedAngle(game.pos, tangent(game.pos, view.toArray(probeDir)), tangent(game.pos, aimTo))).toFixed(3));
+        }
+        showHud();
 
         // The sun rides with you, low (~22°) from the left and a little behind: what you face stays lit (N·L ≈ 0.3),
         // left faces glow, right faces fall to teal shade, and long shadows stripe across the road.
@@ -509,6 +704,17 @@ export default function Walk({ className }: { className?: string }) {
             game,
             lion: world.lion,
             body,
+            prowl,
+            rush,
+            fx,
+            street: toStreet,
+            /** Put the lion somewhere on the street plan, facing along it (`turn` radians left of that). */
+            put: (s: number, offset: number, turn = 0) => {
+              const f = onLoop(s, offset);
+              game.pos = f.dir;
+              game.heading = tangent(f.dir, f.forward.map((v, i) => v * Math.cos(turn) - f.right[i] * Math.sin(turn)) as Vec3);
+              first = true;
+            },
             /** Hold the camera on a pose (null releases it). */
             pose: (p: typeof devPose) => {
               devPose = p;
@@ -561,6 +767,9 @@ export default function Walk({ className }: { className?: string }) {
     <div className={className}>
       <div ref={hostRef} className="absolute inset-0" aria-hidden="true" />
       {ready && stageView === 'play' && <SoundToggle sound={getSound} label={heroGame.sound} className="absolute right-4 bottom-[19px] z-10 sm:right-6 sm:bottom-[23px]" />}
+      <div ref={hudRef}>
+        {ready && hasOrb && stageView === 'play' && <Hud view={hud} touch={touch} onAgain={() => playRef.current.again()} onLeap={(down) => playRef.current.leap(down)} onRoar={() => playRef.current.roar()} />}
+      </div>
       {ready && hasOrb && stageView === 'play' && (
         <button
           type="button"

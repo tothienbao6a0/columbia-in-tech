@@ -39,8 +39,8 @@ export function buildTerrain(THREE: Three, placed: readonly PlacedPart[]): Terra
   const m = new THREE.Matrix4();
   const e = m.elements;
   const centers: number[] = [], axes: number[] = [], halves: number[] = [], spans: number[] = [];
-  const grid = new Map<string, number[]>();
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const grid = new Map<number, number[]>();
+  const key = (x: number, y: number, z: number) => ((x + 128) * 256 + y + 128) * 256 + z + 128; // the planet is ~100 cells across
   const C = TERRAIN.cell;
   for (const p of placed) {
     const part = p.part;

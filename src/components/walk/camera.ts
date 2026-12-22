@@ -44,9 +44,8 @@ export const FEEL = {
   bank: 0.07,
   bankEase: 3,
   maxBank: 0.09,
-  /** Vertical sway at the stride, metres; and how many degrees wider the view opens at a run. */
+  /** Vertical sway at the stride, metres. */
   sway: 0.02,
-  fovOpen: 3,
 } as const;
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -59,13 +58,37 @@ export function yawRate(prev: V3, next: V3, up: V3, dt: number): number {
   return -angle / dt; // a heading swinging toward `right` (= fwd × up) turns clockwise seen from above
 }
 
+/**
+ * The chase: as the lion opens up, the camera drops behind its haunches and closes in while the view
+ * widens, so the street stretches and rushes past but the lion stays as big as it was. `speed` m/s, `flow` 0..1 (a head of steam widens it further).
+ */
+export const CHASE = { from: 7, full: 19, down: 0.7, closer: 3.4, lookDown: 1.2, fov: 17, flowFov: 4 } as const;
+export type Chase = { back: number; up: number; lookUp: number; fov: number };
+export function chaseRig(speed: number, flow: number, out: Chase): Chase {
+  const t = Math.min(1, Math.max(0, (speed - CHASE.from) / (CHASE.full - CHASE.from))), k = t * t * (3 - 2 * t);
+  out.back = 0 - CHASE.closer * k;
+  out.up = 0 - CHASE.down * k;
+  out.lookUp = 0 - CHASE.lookDown * k;
+  out.fov = CHASE.fov * k + CHASE.flowFov * k * flow;
+  return out;
+}
+
+/** A knock: `k` 0..1 fades in well under half a second; the camera is thrown by it, metres, up and to the side. */
+export const SHAKE = { most: 0.16, fade: 7 } as const;
+export const fadeShake = (k: number, dt: number) => (k < 0.004 ? 0 : k * Math.exp(-SHAKE.fade * dt));
+export function shakeAt(k: number, time: number, out: { x: number; y: number }) {
+  out.x = SHAKE.most * k * Math.sin(time * 71) * 0.6;
+  out.y = SHAKE.most * k * Math.sin(time * 93 + 1.3);
+  return out;
+}
+
 /** Ease the roll toward leaning into the turn. Returns the new roll (rad); negative leans the camera right, into a right turn. */
 export function bankStep(roll: number, rate: number, dt: number): number {
   const want = Math.max(-FEEL.maxBank, Math.min(FEEL.maxBank, -rate * FEEL.bank));
   return roll + (want - roll) * Math.min(1, dt * FEEL.bankEase);
 }
 
-/** Camera bob for the stride phase (radians) at a walking amount `moving` (0–1). */
+/** Camera bob for the ground covered (metres over ~1.2: radians of its stride) at a walking amount `moving` (0–1). */
 export const swayAt = (stride: number, moving: number) => Math.sin(stride * 2) * FEEL.sway * moving;
 
 /**

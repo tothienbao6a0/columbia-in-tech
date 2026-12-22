@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAM, FEEL, PERCH, bankStep, createPerch, gazePitch, horizonY, perchRig, streetPitch, swayAt, yawRate, type V3 } from './camera';
+import { CAM, CHASE, FEEL, SHAKE, chaseRig, fadeShake, shakeAt, PERCH, bankStep, createPerch, gazePitch, horizonY, perchRig, streetPitch, swayAt, yawRate, type V3 } from './camera';
 
 const up: V3 = [0, 1, 0];
 const fwd: V3 = [0, 0, -1];
@@ -27,6 +27,29 @@ describe('camera feel', () => {
   it('sways only while walking, within a couple of centimetres', () => {
     expect(swayAt(1.3, 0)).toBe(0);
     for (let s = 0; s < 7; s += 0.1) expect(Math.abs(swayAt(s, 1))).toBeLessThanOrEqual(FEEL.sway + 1e-12);
+  });
+});
+
+describe('the chase', () => {
+  const out = { back: 0, up: 0, lookUp: 0, fov: 0 };
+  it('leaves the lope the page opens on exactly as it was', () => {
+    expect(chaseRig(CHASE.from, 1, out)).toEqual({ back: 0, up: 0, lookUp: 0, fov: 0 });
+  });
+  it('drops, closes in and widens with speed, but stays above the road', () => {
+    let last = 0;
+    for (let v = 8; v < 30; v++) {
+      expect(chaseRig(v, 0.5, out).fov).toBeGreaterThanOrEqual(last);
+      last = out.fov;
+      expect(CAM.up + out.up).toBeGreaterThan(1);
+    }
+    expect(CAM.fov + chaseRig(40, 1, out).fov).toBeLessThan(72);
+  });
+  it('a knock is brief and small', () => {
+    let k = 1;
+    for (let t = 0; t < 0.6; t += 1 / 60) k = fadeShake(k, 1 / 60);
+    expect(k).toBeLessThan(0.02);
+    const s = shakeAt(1, 2.3, { x: 0, y: 0 });
+    expect(Math.hypot(s.x, s.y)).toBeLessThanOrEqual(SHAKE.most * 1.2);
   });
 });
 

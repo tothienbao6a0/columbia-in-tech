@@ -38,7 +38,7 @@ describe('near fade', () => {
       if (a >= 1) expect(nearInked(d)).toBe(true);
     }
     expect(nearInked(0.3, 0)).toBe(true); // the ground keeps its lines under the lens
-    expect(NORMAL_FRAGMENT).toContain('if (!nearInked(vDepth, vHeight)) discard;');
+    expect(NORMAL_FRAGMENT).toContain('if (vSolid < 0.5 && !nearInked(vDepth, vHeight)) discard;');
     expect(NORMAL_FRAGMENT).not.toContain('if (nearFaded(');
     expect(NEAR_FADE_GLSL).toContain(`depth >= ${NEAR_FADE.to.toFixed(2)}`);
   });

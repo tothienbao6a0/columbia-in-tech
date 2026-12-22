@@ -1,9 +1,10 @@
 /**
- * The hero game's rules, pure and tested. A lion
- * courier walks the planet; letters wait on the loop and round its corners; carry it to the crossing by the Flatiron. With no one playing,
- * an autopilot makes the rounds so the hero is never still: it follows the
- * road (navigation.ts), eases in and out of its walk, and pauses a beat at
- * each pickup and delivery.
+ * The courier's own rounds, pure and tested: what the lion does with no one
+ * playing, so the hero is never still. It lopes along the streets
+ * (navigation.ts) to letters on the loop and round its corners and home to the
+ * crossing by the Flatiron, eases in and out of its pace, and pauses a beat at
+ * each pickup and delivery. Played, the lion is prowl.ts's and the letters
+ * are rush.ts's; this only keeps where it is and how long it has been left.
  *
  * Positions are unit vectors on the globe (its own space); headings are
  * unit tangent vectors at that position.
@@ -41,9 +42,7 @@ export { arc, normalize, tangent };
 export const RULES = {
   /** Top speed, radians of arc per second (on the 130 m planet, ~8.5 m/s: a lion's lope). */
   walk: 0.065,
-  /** Holding Shift: how much faster than `walk` the player can run. */
-  sprint: 1.45,
-  /** Turning speed, radians of heading per second, at full stick. */
+  /** The autopilot's turning speed, radians of heading per second, at full stick. */
   turn: 2.4,
   /** How close counts as reaching a letter or the delivery spot, radians (~5 m). */
   reach: 0.03,
@@ -53,12 +52,8 @@ export const RULES = {
   encore: 8,
 } as const;
 
-/** How the walk feels: rates of change, so nothing snaps. */
+/** How the rounds feel: rates of change, so nothing snaps. */
 export const FEEL = {
-  /** Player speed ramp, fraction of top speed per second (full speed in under 0.1 s). */
-  playerAccel: 12,
-  /** Player slowdown on letting go, per second (a short glide, not a skid). */
-  playerBrake: 9,
   /** Autopilot speed ramp up and down, per second. */
   autoAccel: 1.6,
   autoBrake: 3,
@@ -80,8 +75,8 @@ export const FEEL = {
   retry: 1.5,
 } as const;
 
-/** Stick input; `sprint` (Shift) lets the player run past top walking speed. */
-export type Input = { forward: number; turn: number; sprint?: boolean };
+/** A stick: how far forward (−1 back), and round to the left (+). */
+export type Input = { forward: number; turn: number };
 
 /** What the autopilot remembers between steps (internal; the host need not read it). */
 export type NavMemory = {
@@ -120,10 +115,10 @@ export type GameState = {
   /** Index of the city whose letter the lion carries, or −1. */
   carrying: number;
   delivered: boolean[];
-  /** Seconds since the last player input (autopilot when ≥ RULES.idle). */
+  /** Seconds since the last player input: it goes back to its rounds at RULES.idle (prowl.ts). */
   idleFor: number;
-  /** Total walk phase, for the gait. */
-  stride: number;
+  /** Ground covered so far, metres: the paws keep time with it. */
+  travel: number;
   /** Ground actually covered this step (0..1 of RULES.walk), for the gait. */
   moving: number;
   /** Set on the step a letter is delivered. */
@@ -154,7 +149,7 @@ export function createGame(start: Vec3, heading: Vec3, cities: number): GameStat
     carrying: -1,
     delivered: Array.from({ length: cities }, () => false),
     idleFor: RULES.idle,
-    stride: 0,
+    travel: 0,
     moving: 0,
     justDelivered: -1,
     finishedFor: -1,
@@ -251,42 +246,29 @@ function approach(v: number, to: number, up: number, down: number): number {
   return v < to ? Math.min(to, v + rate) : Math.max(to, v - rate);
 }
 
+/** The rounds take the lion over, already going `speed` (a fraction of RULES.walk): what it remembered of its way is stale. */
+export function resumeRounds(s: GameState, speed: number) {
+  const nav = (s.nav ??= createNav());
+  Object.assign(nav, { vel: clamp(speed, 0, 1), turnRate: 0, best: Infinity, stalled: 0, unstick: 0, stuckFor: 0, aim: null, path: null, planFor: 0, retry: 0, pause: 0 });
+}
+
 /**
- * One step. Player input wins whenever it is non-zero (turning at once,
- * speed up to full in a blink); otherwise the autopilot drives once the
- * player has been idle long enough, with eased speed and smooth turns. Steps
- * that would end inside something slide along it. When every letter is
- * delivered the round starts over.
+ * One step of the rounds: eased speed and smooth turns. Steps that would end
+ * inside something slide along it. When every letter is delivered the round
+ * starts over.
  */
-export function stepGame(s: GameState, input: Input, dt: number, letters: readonly Vec3[], hub: Vec3, blocked?: (p: Vec3) => boolean): GameState {
+export function stepGame(s: GameState, dt: number, letters: readonly Vec3[], hub: Vec3, blocked?: (p: Vec3) => boolean): GameState {
   s.justDelivered = -1;
   const nav = (s.nav ??= createNav());
-  const playing = input.forward !== 0 || input.turn !== 0;
-  const resumed = !playing && s.idleFor < RULES.idle && s.idleFor + dt >= RULES.idle;
-  s.idleFor = playing ? 0 : s.idleFor + dt;
-  const auto = !playing && s.idleFor >= RULES.idle;
-  if (resumed) Object.assign(nav, { best: Infinity, stalled: 0, unstick: 0, stuckFor: 0, aim: null, path: null, planFor: 0, retry: 0 });
-
-  let prefer: Vec3 | undefined;
-  if (playing) {
-    const top = input.sprint && input.forward > 0 ? RULES.sprint : 1;
-    nav.vel = approach(nav.vel, clamp(input.forward * top, -0.5, top), FEEL.playerAccel * dt, FEEL.playerBrake * dt);
-    nav.turnRate = clamp(input.turn, -1, 1) * RULES.turn;
-    s.target = nextTarget(s, letters, hub).target;
-  } else if (auto) {
-    const d = autopilot(s, letters, hub, blocked);
-    if (d.letter !== nav.letter || d.target === null || d.path !== nav.path) nav.best = Infinity;
-    Object.assign(nav, { way: d.way, letter: d.letter, aim: d.aim, path: d.path, pathAt: d.pathAt, pathFor: d.target ? d.letter : NONE });
-    if (d.failed) nav.retry = FEEL.retry;
-    s.target = d.target;
-    prefer = d.aim;
-    nav.vel = approach(nav.vel, d.forward, FEEL.autoAccel * dt, FEEL.autoBrake * dt);
-    const want = d.turn * RULES.turn;
-    nav.turnRate += clamp(want - nav.turnRate, -FEEL.turnAccel * dt, FEEL.turnAccel * dt);
-  } else {
-    nav.vel = approach(nav.vel, 0, 0, FEEL.playerBrake * dt);
-    nav.turnRate = 0;
-  }
+  const d = autopilot(s, letters, hub, blocked);
+  if (d.letter !== nav.letter || d.target === null || d.path !== nav.path) nav.best = Infinity;
+  Object.assign(nav, { way: d.way, letter: d.letter, aim: d.aim, path: d.path, pathAt: d.pathAt, pathFor: d.target ? d.letter : NONE });
+  if (d.failed) nav.retry = FEEL.retry;
+  s.target = d.target;
+  const prefer = d.aim;
+  nav.vel = approach(nav.vel, d.forward, FEEL.autoAccel * dt, FEEL.autoBrake * dt);
+  const want = d.turn * RULES.turn;
+  nav.turnRate += clamp(want - nav.turnRate, -FEEL.turnAccel * dt, FEEL.turnAccel * dt);
 
   // Turn about the local up (positive = to the left, seen from above).
   if (nav.turnRate) s.heading = tangent(s.pos, rotate(s.heading, s.pos, nav.turnRate * dt));
@@ -297,9 +279,9 @@ export function stepGame(s: GameState, input: Input, dt: number, letters: readon
   s.heading = step.heading;
   s.moving = step.moved / (RULES.walk * Math.max(dt, 1e-6));
   s.speed01 = Math.abs(nav.vel);
-  s.stride += step.moved * 110;
+  s.travel += step.moved * R;
 
-  if (auto) watchProgress(s, nav, intended, step.moved, dt, blocked);
+  watchProgress(s, nav, intended, step.moved, dt, blocked);
   nav.pause = Math.max(0, nav.pause - dt);
   if (s.celebrate !== undefined && s.celebrate >= 0) s.celebrate += dt;
 

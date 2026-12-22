@@ -113,6 +113,7 @@ import {
   type Puff,
   type Toss,
 } from './soul-motion';
+import { passed, whirl, type Shock } from './roar';
 import { R, ZONES, propFrame } from './world';
 
 type Three = typeof THREE_NS;
@@ -147,6 +148,8 @@ const C = {
 };
 
 const PUFF = 5;
+
+const QUIET: Shock = { age: -1, s: 0, o: 0 };
 
 export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: boolean }) {
   const small = opts.small;
@@ -408,6 +411,26 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   /* ── The frame ──────────────────────────────────────────────────── */
 
   const lion = { s: 0, o: 0 };
+  /** The roar the leaves are flying from. */
+  const shock: Shock = { age: -1, s: 0, o: 0 };
+  const blown = { out: 0, up: 0, turn: 0, ds: 0, dO: 0 };
+  /** How far the roar has thrown leaf i, which would be at (s, o). */
+  function blow(i: number, s: number, o: number) {
+    const ds = wrapDelta(s - shock.s), dO = o - shock.o, d = Math.hypot(ds, dO) || 1;
+    whirl(passed(shock.age, d), d, (leafSeed[i] * 3.7) % 1, blown);
+    blown.ds = (ds / d) * blown.out;
+    blown.dO = (dO / d) * blown.out;
+  }
+  /** The roar is over: where each leaf was thrown is where it falls from now on. */
+  function settleLeaves() {
+    for (let i = 0; i < nLeaves; i++) {
+      if (leafAge[i] < 0 || leafLen[i] <= 0) continue;
+      leafAt(leafAge[i], leafH0[i], leafSeed[i], lf);
+      blow(i, leafS[i] + lf.ds, leafO[i] + lf.dO);
+      leafS[i] += blown.ds;
+      leafO[i] += blown.dO;
+    }
+  }
   const pose = newPose();
   const mood: Idle = { sway: 0, nod: 0, talk: 0, glance: 0 };
   const bk: Busk = { sway: 0, lean: 0, bob: 0, tilt: 0, knee: 0 };
@@ -705,7 +728,15 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
         continue;
       }
       leafAt(leafAge[i], leafH0[i], leafSeed[i], lf);
-      rootAt(leafS[i] + lf.ds, leafO[i] + lf.dO, lf.yaw, lf.h, root);
+      let ls = leafS[i] + lf.ds, lo = leafO[i] + lf.dO;
+      if (shock.age >= 0) {
+        blow(i, ls, lo);
+        ls += blown.ds;
+        lo += blown.dO;
+        lf.h += blown.up;
+        lf.yaw += blown.turn;
+      }
+      rootAt(ls, lo, lf.yaw, lf.h, root);
       part(BOX, leafColor[i], root, 0, 0, 0, 0.12 * lf.scale, 0.008 * lf.scale, 0.085 * lf.scale, lf.rx, 0, lf.rz);
     }
 
@@ -834,9 +865,14 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       meshes: meshes.length,
       draws: meshes.length * 3 - 1,
     },
-    update(time: number, dt: number, lionDir: [number, number, number]) {
+    /** One frame. `roar` is the lion's voice, if it has just used it (roar.ts). */
+    update(time: number, dt: number, lionDir: [number, number, number], roar: Shock = QUIET) {
       streetOf(lionDir[0], lionDir[1], lionDir[2], lion);
-      for (let i = 0; i < birds.length; i++) stepBird(birds[i], dt, perches, nPerch, lion.s, lion.o, sim);
+      if (shock.age >= 0 && roar.age < shock.age) settleLeaves();
+      shock.age = roar.age;
+      shock.s = roar.s;
+      shock.o = roar.o;
+      for (let i = 0; i < birds.length; i++) stepBird(birds[i], dt, perches, nPerch, lion.s, lion.o, sim, roar.age >= 0 && roar.age < 0.5);
       stepFlush(flush, dt, dog.s, dog.o, dog.heading, perches, nPerch, -4.0, -1.4, sim);
       for (let i = 0; i < nLeaves; i++) {
         leafAge[i] += dt;

@@ -3,9 +3,10 @@
  * mixed by where the lion is. Everything is synthesised with Web Audio:
  * noise beds for breeze, traffic, river and the murmur of the walk; FM and
  * noise chirps for birds; two detuned reeds for a far horn; a filtered
- * saw-and-square reed for the sax near Low's steps; filtered ticks for paws.
+ * saw-and-square reed for the sax by the Flatiron; filtered ticks for paws;
+ * and the lion's own voice, leaps and landings, and the letters' bells.
  *
- * All of the deciding (levels, timing, notes, footfalls) is sound-mix.ts.
+ * All of the deciding (levels, timing, notes, what a roar is made of) is sound-mix.ts.
  * This file only builds nodes from those numbers. Nothing here touches
  * `window` until start(), which must be called from a user gesture: that is
  * when the AudioContext is created.
@@ -13,8 +14,7 @@
 import {
   LAYERS,
   birdCall,
-  footSide,
-  footfalls,
+  cueOf,
   footstep,
   hornCall,
   lap,
@@ -29,6 +29,8 @@ import {
   seeded,
   swell,
   type BirdCall,
+  type Cue,
+  type Voice,
   type Footstep,
   type Horn,
   type Lap,
@@ -45,8 +47,9 @@ export type SoundState = {
   offset: number;
   /** Ground covered this frame, 0..1 of walking speed. */
   moving: number;
-  /** The gait's phase (radians), as the lion is posed with. */
-  stride: number;
+  /** Paws put down this frame: how many, and which side the last was (0 left, 1 right). */
+  paws?: number;
+  side?: 0 | 1;
   /** Seconds, the host's clock. */
   time: number;
   /** Metres along the loop. Optional: with it, zones crossfade over their boundaries. */
@@ -60,6 +63,8 @@ export type Soundscape = {
   stop(): void;
   /** Every frame: where the lion is and how it walks. Cheap when not playing. */
   update(state: SoundState): void;
+  /** Something the lion did, or that it set off, `pan` −1 left to 1 right. Nothing when not playing. */
+  play(cue: Cue, k?: number, pan?: number): void;
   /** Stops every source, disconnects every node, closes the context. */
   dispose(): void;
   readonly playing: boolean;
@@ -84,6 +89,7 @@ const LEVEL = {
   sax: 0.032,
   step: 0.06,
   thump: 0.022,
+  move: 0.42,
 };
 
 type Color = 'white' | 'pink' | 'brown';
@@ -186,8 +192,10 @@ function build(ctx: AudioContext, seed: number) {
     voices: channel(1, 0.3),
     sax: channel(0.5, 0.9),
     steps: channel(1, 0.04),
+    moves: channel(1, 0.3),
   };
-  ch.steps.gain.value = 1; // paws follow the stride, not the zone
+  ch.moves.gain.value = 1;
+  ch.steps.gain.value = 1; // paws and the lion's own sounds are where it is, not the zone's
   const layerChannels: Record<Layer, GainNode[]> = {
     birds: [ch.birds],
     breeze: [ch.breeze],
@@ -415,6 +423,49 @@ function build(ctx: AudioContext, seed: number) {
     event(nodes, plays);
   };
 
+  /** A cue's voices, each a tone or a band of noise through its own envelope. */
+  const playVoices = (voices: Voice[], panTo: number) => {
+    const at = ctx.currentTime + 0.004, pan = panner(panTo);
+    pan.connect(ch.moves);
+    const nodes: AudioNode[] = [pan], plays: [AudioScheduledSourceNode, number, number][] = [];
+    for (const v of voices) {
+      const t = at + v.t, env = gainNode(0);
+      shape(env.gain, t, v.dur, v.gain * LEVEL.move, v.attack);
+      let out: AudioNode = env;
+      if (v.growl) {
+        const rough = gainNode(0.6), lfo = ctx.createOscillator(), depth = gainNode(0.4);
+        lfo.type = 'triangle';
+        lfo.frequency.value = v.growl;
+        lfo.connect(depth).connect(rough.gain);
+        env.connect(rough);
+        out = rough;
+        nodes.push(rough, lfo, depth);
+        plays.push([lfo, t, t + v.dur + 0.05]);
+      }
+      out.connect(pan);
+      if (v.wave === 'noise') {
+        const src = noiseSource('white', true), bp = filter('bandpass', v.freqs[0], v.q ?? 1);
+        contour(bp.frequency, t, v.dur, v.freqs);
+        src.connect(bp).connect(env);
+        nodes.push(src, bp, env);
+        plays.push([src, t, t + v.dur + 0.05]);
+      } else {
+        const o = ctx.createOscillator();
+        o.type = v.wave;
+        contour(o.frequency, t, v.dur, v.freqs);
+        // Take the buzz off a sawtooth: it is a throat, not a synth.
+        if (v.wave === 'sawtooth') {
+          const lp = filter('lowpass', 1100, 0.9);
+          o.connect(lp).connect(env);
+          nodes.push(lp);
+        } else o.connect(env);
+        nodes.push(o, env);
+        plays.push([o, t, t + v.dur + 0.05]);
+      }
+    }
+    event(nodes, plays);
+  };
+
   // ── Mix and schedule ──────────────────────────────────────────
   let mix: LayerGains = mixAt({ zone: 'square', offset: 0, s: 0 });
   const now0 = ctx.currentTime;
@@ -481,13 +532,18 @@ function build(ctx: AudioContext, seed: number) {
     owned.length = 0;
   };
 
-  return { ctx, master, setMix, tick, playStep, dispose };
+  return { ctx, master, setMix, tick, playStep, playVoices, dispose };
 }
 
-export function createSoundscape(): Soundscape {
+/**
+ * `at` is where the lion is now. A host that never calls update() (with reduced
+ * motion the page draws one still frame) is still heard from there: without it
+ * no layer ever got a level, and the switch said "on" to silence.
+ */
+export function createSoundscape(at: SoundState): Soundscape {
   let g: ReturnType<typeof build> | null = null;
   let wanted = false, disposed = false, timer = 0, suspendTimer = 0;
-  let prevStride: number | null = null, lastMixAt = -Infinity, last: SoundState | null = null;
+  let lastMixAt = -Infinity, last = at;
   const seed = (Math.random() * 2 ** 32) >>> 0;
 
   const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -502,7 +558,7 @@ export function createSoundscape(): Soundscape {
     master.gain.cancelScheduledValues(now);
     master.gain.setValueAtTime(master.gain.value, now);
     master.gain.setTargetAtTime(MASTER, now, FADE_IN / 3);
-    if (last) apply(last, true);
+    apply(last, true);
     g.tick();
     if (!timer) timer = window.setInterval(() => g?.tick(), TICK_MS);
   };
@@ -528,11 +584,10 @@ export function createSoundscape(): Soundscape {
     if (!g) return;
     const now = g.ctx.currentTime;
     // Paws: every frame, so a landing is never late.
-    const n = prevStride === null ? 0 : footfalls(prevStride, state.stride);
-    prevStride = state.stride;
+    const n = Math.min(2, state.paws ?? 0);
     if (n > 0 && !force) {
       const ground = state.s !== undefined && Number.isFinite(state.s) ? groundAt(state.s, state.offset) : 'paving';
-      for (let i = 0; i < n; i++) g.playStep(footstep(ground, state.moving, footSide(state.stride)), now + 0.005 + i * 0.06);
+      for (let i = 0; i < n; i++) g.playStep(footstep(ground, state.moving, state.side ?? 0), now + 0.005 + i * 0.03);
     }
     // Levels: ten times a second is plenty for glides of most of a second.
     if (force || now - lastMixAt >= 0.1) {
@@ -561,11 +616,10 @@ export function createSoundscape(): Soundscape {
     },
     update(state) {
       last = state;
-      if (!running()) {
-        prevStride = state.stride;
-        return;
-      }
-      apply(state);
+      if (running()) apply(state);
+    },
+    play(cue, k = 0, pan = 0) {
+      if (running()) g!.playVoices(cueOf(cue, k), pan);
     },
     dispose() {
       disposed = true;

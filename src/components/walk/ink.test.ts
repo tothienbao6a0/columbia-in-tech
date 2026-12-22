@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { STREET } from './horizon';
 import { DEG, baseDrop, horizonDip } from './horizon-motion';
-import { COMPOSITE_FRAGMENT, GRADE, INK, NORMAL_FRAGMENT, NORMAL_VERTEX, createNormalMaterial, depthEdge, grade, inksAsGround, isBackdrop, isGround, isLeaf, isSky, lineAlpha } from './ink';
+import { COMPOSITE_FRAGMENT, GRADE, INK, NORMAL_FRAGMENT, NORMAL_VERTEX, createInk, createNormalMaterial, depthEdge, grade, inksAsGround, isBackdrop, isGround, isLeaf, isSky, lineAlpha } from './ink';
 import { R } from './world';
 
 /** GLSL ES 3.0 reserved words that are easy to reach for as identifiers. */
@@ -176,5 +176,35 @@ describe('ink shaders', () => {
       const w = words(src);
       for (const r of RESERVED) expect(w.has(r), r).toBe(false);
     }
+  });
+});
+
+describe('the lion at the lens', () => {
+  it('keeps its ink wherever it stands: what bends on bones is solid, and is not thinned out near the lens like the street', () => {
+    // Its lines once went within 2 m while its colour stayed, so in a roar the outlines behind drew over its face.
+    expect(NORMAL_VERTEX).toMatch(/#ifdef USE_SKINNING[\s\S]*vSolid = 1\.0;/);
+    expect(NORMAL_VERTEX).toContain('#include <skinning_vertex>');
+    expect(NORMAL_FRAGMENT).toMatch(/vSolid < 0\.5 && !nearInked/);
+  });
+});
+
+describe('compiling at load', () => {
+  it('asks every program about itself once it is ready, so nothing seen for the first time in play stops a frame to do it', async () => {
+    // The first question to a program waits for every frame the GPU still has queued: 75 to 190 ms, the first time a letter or a speed line showed.
+    let ready = false;
+    const asked: string[] = [];
+    const program = (name: string) => ({
+      getUniforms: () => (expect(ready).toBe(true), asked.push(`${name} uniforms`)),
+      getAttributes: () => (expect(ready).toBe(true), asked.push(`${name} attributes`)),
+    });
+    const renderer = {
+      setRenderTarget() {},
+      compileAsync: () => new Promise<void>((r) => setTimeout(() => ((ready = true), r()), 5)),
+      info: { programs: [program('street'), program('letters')] },
+    } as unknown as THREE.WebGLRenderer;
+    const ink = createInk(THREE, new THREE.Color(), 0);
+    await ink.compile(renderer, new THREE.Scene());
+    expect(asked).toEqual(['street uniforms', 'street attributes', 'letters uniforms', 'letters attributes']);
+    ink.dispose();
   });
 });

@@ -5,13 +5,12 @@ import {
   LAYERS,
   MOTIFS,
   PENTATONIC,
-  PLANT,
   ROOT,
   ZONE_MIX,
   birdCall,
-  footSide,
-  footfalls,
+  cueOf,
   footstep,
+  type Cue,
   hornCall,
   lap,
   loopDiff,
@@ -141,40 +140,36 @@ describe('mix by place', () => {
 });
 
 describe('footsteps', () => {
-  it('lands a diagonal pair every π of stride, at π/2', () => {
-    expect(footfalls(0, PLANT - 0.01)).toBe(0);
-    expect(footfalls(PLANT - 0.01, PLANT + 0.01)).toBe(1);
-    expect(footfalls(PLANT + 0.01, PLANT + Math.PI - 0.01)).toBe(0);
-    expect(footfalls(PLANT + 0.01, PLANT + Math.PI + 0.01)).toBe(1);
-  });
-
-  it('counts one paw per plant over a long walk in small frames', () => {
-    let prev = 0, n = 0;
-    for (let s = 0.07; s <= 20 * Math.PI; s += 0.07) {
-      n += footfalls(prev, s);
-      prev = s;
-    }
-    expect(n).toBe(Math.floor((20 * Math.PI - PLANT) / Math.PI) + 1);
-  });
-
-  it('never drums after a hitch, and never taps standing still or backwards', () => {
-    expect(footfalls(0, 50)).toBe(2);
-    expect(footfalls(3, 3)).toBe(0);
-    expect(footfalls(5, 4)).toBe(0);
-    expect(footfalls(NaN, 4)).toBe(0);
-  });
-
-  it('alternates sides pair by pair', () => {
-    expect(footSide(PLANT + 0.1)).not.toBe(footSide(PLANT + Math.PI + 0.1));
-    expect(footSide(PLANT + 0.1)).toBe(footSide(PLANT + 2 * Math.PI + 0.1));
-  });
-
-  it('is silent when shuffling, softer on grass than on stone, quieter when slow', () => {
-    expect(footstep('paving', 0.02, 0).gain).toBe(0);
+  it('are shaped by the ground and the pace, and heavier at a sprint', () => {
     expect(footstep('lawn', 1, 0).gain).toBeLessThan(footstep('paving', 1, 0).gain);
     expect(footstep('paving', 0.3, 0).gain).toBeLessThan(footstep('paving', 1, 0).gain);
+    expect(footstep('paving', 2, 0).gain).toBeGreaterThan(footstep('paving', 1, 0).gain);
     expect(footstep('gravel', 1, 0).grains).toBeGreaterThan(1);
     expect(footstep('paving', 1, 0).pan).toBe(-footstep('paving', 1, 1).pan);
+  });
+});
+
+describe("the lion's own sounds", () => {
+  const cues: Cue[] = ['roar', 'pounce', 'land', 'skid', 'wall', 'catch', 'deliver', 'late', 'honk', 'finish'];
+  it('are all short, audible and playable: pitches above zero, attacks inside their length', () => {
+    for (const c of cues)
+      for (const k of c === 'land' ? [0, 0.5, 1] : [0, 1, 3, 12])
+        for (const v of cueOf(c, k)) {
+          expect(v.freqs.length).toBeGreaterThan(1);
+          expect(Math.min(...v.freqs)).toBeGreaterThan(20);
+          expect(v.gain).toBeGreaterThan(0);
+          expect(v.gain).toBeLessThan(0.5);
+          expect(v.attack).toBeLessThan(v.dur);
+          expect(v.t + v.dur).toBeLessThan(2.5);
+        }
+  });
+  it('climb with a run of catches, up the scale the rest of the street is in', () => {
+    const pitch = (k: number) => cueOf('catch', k)[0].freqs[0];
+    for (let k = 1; k < 9; k++) expect(pitch(k)).toBeGreaterThan(pitch(k - 1));
+    for (let k = 0; k < 9; k++) expect(snapToScale(pitch(k))).toBeCloseTo(pitch(k), 1);
+  });
+  it('land harder from higher', () => {
+    expect(cueOf('land', 1)[0].gain).toBeGreaterThan(cueOf('land', 0)[0].gain * 2);
   });
 });
 

@@ -19,6 +19,25 @@ and what we take from each:
   serious; type and spacing do the work, and nothing is on a page that the
   page does not need.
 
+## Alumni, not campus
+
+Feedback, Dec 2026: the Columbia campus gave the site a college feel, while the
+community is mostly working alumni. So:
+
+- **The world is two cities**, New York and San Francisco, where the chapters
+  are. It was Morningside Heights, with Low Library on the crest, and a campus
+  reads as admissions material.
+- **Work leads, Columbia follows.** Say what people do before where they
+  studied. School names appear where eligibility needs them and never open a
+  page; a class year is a quiet fact beside a name. No students, classes or
+  campus places in the copy unless a program is really about them.
+- **People before claims.** The home page goes: who is here, where they work,
+  how it started, a speaker dinner, the numbers, partners, Join. No
+  superlatives about ourselves: named people carry the status, and praising
+  ourselves costs warmth.
+- **Initiatives go in a working alum's order**: events, past speakers, the
+  council, then the fellowship and grants.
+
 ## Every page is a document
 
 Below the home hero, every page is one column of text on one vertical axis:
@@ -31,18 +50,25 @@ text), `Say` (the large statement paragraph), `Note` (muted supporting text),
 per page.
 
 - **Say it, don't decorate it.** A page is a headline, a few paragraphs and
-  the lists the facts need, and a plate only where the place means something. No card grids, icon tiles, logo
-  walls, carousels, maps or dark feature panels. Bao, Dec 2026, on the previous card-and-tile
+  the lists the facts need. No card grids, icon tiles,
+  carousels, maps or dark feature panels. Bao, Dec 2026, on the previous card-and-tile
   version: "why is there multiple things on multiple pages? … about page to
   have aura … should just be a paragraph or sth clean". The About page is the
-  model: a headline and three paragraphs, then who runs it, partners, where.
-- **Lists are text.** People, partners, companies and areas are written out,
-  in a list or a sentence (`listPhrase`), never as tiles or avatars. The one
-  exception is the home page's room, "In the room since 2017" (`home/Room.tsx`): real
+  model: a headline and a few short paragraphs, then who runs it, partners, where.
+- **Lists are text.** People, partners and areas are written out,
+  in a list or a sentence (`listPhrase`), never as tiles or avatars. There are
+  two exceptions, both on the home page. "Where members work"
+  (`home/Companies.tsx`) shows each company's own logo (Bao, Dec 2026), loose
+  on the page with no tiles: every file in `public/logos/` is cropped to its
+  edges and set in the heading ink (`#0f1b2d`), never brand colour, and sized
+  to equal area (`logoSize`) so none shouts. Map a new one by name in
+  `companyLogos` (`site.ts`); without one the name shows as copy. The other is
+  the room, "In the room since 2017" (`home/Room.tsx`): real
   faces are the case for the community's caliber (Bao, Dec 2026, after
   cosign.co). They sit small, round and in warm grey, the ink of the hero's
   world, and come to colour only when reached; the line under them names the
-  person in copy. Portraits are each person's LinkedIn photo, 320px, in
+  person in copy (on a touch screen the first tap names them, the second opens
+  their link). Portraits are each person's LinkedIn photo, 320px, in
   `public/people/`, mapped by name in `portraits` (`site.ts`); a test fails if
   a file is missing.
 - **The ask stays in reach.** The home page has one Join button,
@@ -65,7 +91,8 @@ per page.
   item is two lines of copy: ink then muted (people: name and class, then
   role and org; a class year never breaks, see `unbroken`). Inside a row there
   are two gaps: the paragraph gap between copy, and one block gap (`mt-12`).
-- **Numbers are a flourish**: the home stats count up once; a number's `$`
+- **Numbers hold still.** The home stats are set, not counted up: animating
+  our own size asks to be admired. A number's `$`
   and `+` are set small, raised and in the accent (`.affix`), so the figure
   leads.
 
@@ -89,30 +116,23 @@ wght 500 cut on a navy tile, heavier for 16px. The footer spells the name out
 once, full width: "Columbia ∈ Tech", and the bar slides into the C as it
 arrives.
 
-## Plates: the hero's world, where it means something
+## The world in the footer
 
-The pictures on the site are views of the home hero's own world, rendered by
-its own renderer (`src/components/walk`, a held camera pose) into
-`public/art/*.webp`: same ink, light and little planet. No other imagery, except the
-portraits in the home page's room (see Lists are text).
+The footer closes every page on the hero's own world, live:
+`src/components/walk/FooterWorld.tsx` shows a still at once, then loads the
+world as the footer comes near and fades it in over it, held on the same pose
+(`still.ts` `FOOTER_VIEW`), its life moving. It draws only while on screen;
+reduced motion and no WebGL keep the still. Re-shoot the still in `public/art/`
+when the pose or the world changes (development: `__footer.view()` to frame it,
+then grab the canvas).
 
-- A plate goes only where the place says something about the page. Membership
-  opens on the steps of Low (the way in), full bleed under its title. About,
-  Initiatives and the 404 used to open on St. John the Divine, Morningside
-  Park and its stairs; Bao, Dec 2026: "they are not relevant", so they open on
-  their words alone. The footer closes every page on Low, and that one is live:
-  `src/components/walk/FooterWorld.tsx` shows the still at once, then loads
-  the world itself as the footer comes near and fades it in over it, held on
-  the same pose (`still.ts` `FOOTER_VIEW`), its people, traffic, birds and
-  lion moving. It draws only while on screen; reduced motion and no WebGL
-  keep the still. Re-shoot `public/art/morningside.webp` when the pose or the
-  world changes (development: `__footer.view()` to frame it, then grab the
-  canvas). The home page has no opening plate: it already opens on the world.
-- `src/components/Plate.tsx` is the one way to show them. The mint sky fades
-  up into the paper and the ground down into the page (`.plate` mask, which
-  holds still while the picture drifts ±4% against the scroll; off under
-  reduced motion). The opening plate loads eagerly as the page's LCP.
-- Alt text names the real place (`art` in `src/data/site.ts`).
+No page opens on a picture. About, Initiatives and the 404 once opened on
+views of the world (Bao, Dec 2026: "they are not relevant"), and Membership on
+the steps of Low with students in the sun, which went with the campus.
+
+The share card (`src/app/opengraph-image.jpg`, `twitter-image.jpg`) has the
+hero line baked into a render of the world. Re-shoot it when either changes
+(`scripts/og/card.py`), and keep the two `.alt.txt` files in step.
 
 ## Craft details
 
@@ -158,7 +178,7 @@ portraits in the home page's room (see Lists are text).
   (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects
   `prefers-reduced-motion`; content is visible with no JS.
 - No emoji, no stock photos, no gradient-wash backgrounds, no fake data. The
-  only pictures are plates from the hero's world and the room's portraits.
+  only pictures are the hero's world, the room's portraits and the company logos.
 - Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text, ≥44px targets,
   works at 375px with no horizontal scroll.
 

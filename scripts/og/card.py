@@ -1,7 +1,11 @@
 """
 The share card (src/app/opengraph-image.jpg and twitter-image.jpg): the hero
-line in Allo (Regular, ROND 55, as on the site) over the render of Low in
-scripts/og/base.jpg. Re-run it when the hero line (site.tagline) changes, and
+line in Allo (Regular, ROND 55, as on the site) over the planet, New York on
+the left of its crest and San Francisco on the right (scripts/og/base.jpg).
+The base is __walk.capture() on the home page in development, 1200 x 630 at
+2x, on (206, 232, 224), with the fog off and this pose:
+  __walk.pose({pos: [70.4, -424.21, -88.73], look: [79.51, -4.47, -100.21], up: [0.62, -0.03, -0.78], fov: 34, sky: 0})
+ Re-run it when the hero line (site.tagline) changes, and
 update the two *.alt.txt files; src/data/site.test.ts fails until you do.
 
   python3 -m venv /tmp/og && /tmp/og/bin/pip install fonttools brotli pillow
@@ -63,8 +67,8 @@ def tracked(runs, size, fontpath, track, y):
             x += a
 
 tracked([('Columbia in Tech', MUTED)], 22, text, 0, 58)
-tracked([('Columbia’s sharpest minds', INK)], 58, display, -0.028, 128)
-tracked([('in tech, ', INK), ('in one place.', ACCENT)], 58, display, -0.028, 185)
+tracked([('Columbia alumni in tech,', INK)], 58, display, -0.028, 128)
+tracked([('from New York to San Francisco.', ACCENT)], 58, display, -0.028, 185)
 
 layer = layer.resize((W, H), Image.LANCZOS)
 card = base.convert('RGBA'); card.alpha_composite(layer)

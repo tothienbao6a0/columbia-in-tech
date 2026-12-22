@@ -9,7 +9,7 @@ Needs Node 22 and pnpm.
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:4321
+pnpm dev        # http://localhost:3000
 pnpm test
 pnpm build      # output in .next/
 ```
@@ -30,6 +30,7 @@ How things should look: `docs/design.md`. More routes in `docs/README.md`.
   drop off there, on phones especially. The team picks the service (the code
   expects a MailerLite embedded-form URL) and creates the list; then it is one
   line in `src/data/site.ts`. (Parked by Bao, 2026-12-16.)
+- **Company list**: confirm members work at every name in `memberCompanies`.
 - **Team photos and LinkedIn links** for `about.team`.
 - **Success stories**: three or four real quotes for `stories`.
 - **Member geography**: real member counts by city before the map shows sizes.

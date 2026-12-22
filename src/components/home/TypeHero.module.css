@@ -103,7 +103,7 @@
 
 /* The sentence is the hero, centred, in Allo with its roundness showing. */
 .title {
-  max-width: 19ch;
+  max-width: 26ch;
   font-size: clamp(1.9rem, 3.5vw, 3.6rem);
   font-weight: 400;
   letter-spacing: -0.028em;
@@ -118,6 +118,7 @@
 }
 
 .accent {
+  display: block;
   /* Solid, not translucent: it sits over a painted sky that changes as you walk. */
   color: #4f6a86;
 }

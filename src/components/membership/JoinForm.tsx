@@ -19,9 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import {
   FIELD_LABELS,
-  MIN_CLASS_YEAR,
   buildMailto,
-  maxClassYear,
   validate,
   type FieldName,
   type SignupErrors,
@@ -33,12 +31,6 @@ type Props = {
   email: string;
   schools: string[];
   cities: string[];
-  /**
-   * maxClassYear() as of the server render. The page is static, so this is
-   * the build year; the hint renders it first and switches to the visitor's
-   * year after hydration, which keeps the first client render identical.
-   */
-  initialMaxYear: number;
 };
 
 const ORDER = Object.keys(FIELD_LABELS) as FieldName[];
@@ -55,7 +47,7 @@ const EMPTY: Required<SignupFields> = {
 const field =
   'h-12 rounded-xl border-0 bg-surface px-4 text-base shadow-[inset_0_0_0_1px_transparent] transition-[box-shadow,background-color] hover:bg-surface-2 focus-visible:bg-background placeholder:text-muted-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/35 aria-invalid:ring-[3px] aria-invalid:ring-destructive/25';
 
-export default function JoinForm({ action, email, schools, cities, initialMaxYear }: Props) {
+export default function JoinForm({ action, email, schools, cities }: Props) {
   const [hydrated, setHydrated] = React.useState(false);
   const [values, setValues] = React.useState<Required<SignupFields>>(EMPTY);
   const [touched, setTouched] = React.useState<Set<FieldName>>(new Set());
@@ -66,11 +58,9 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
 
   const formRef = React.useRef<HTMLFormElement>(null);
   const successRef = React.useRef<HTMLDivElement>(null);
-  const [maxYear, setMaxYear] = React.useState(initialMaxYear);
 
   React.useEffect(() => {
     setHydrated(true);
-    setMaxYear(maxClassYear());
   }, []);
   React.useEffect(() => {
     if (done) successRef.current?.focus();
@@ -320,16 +310,10 @@ export default function JoinForm({ action, email, schools, cities, initialMaxYea
           onChange={(e) => set('classYear', e.target.value)}
           onBlur={() => blur('classYear')}
           aria-invalid={errors.classYear ? true : undefined}
-          aria-describedby={describe('classYear', errors.classYear ? undefined : 'h-classYear')}
+          aria-describedby={describe('classYear')}
           className={cn(field, 'tabular-nums')}
         />
-        {errors.classYear ? (
-          err('classYear')
-        ) : (
-          <p id="h-classYear" className="px-1 text-sm text-muted-foreground">
-            {MIN_CLASS_YEAR} to {maxYear}
-          </p>
-        )}
+        {err('classYear')}
       </div>
 
       <div className="sm:col-span-2">{selectField('city', 'City', cities)}</div>

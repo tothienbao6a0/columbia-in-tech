@@ -18,7 +18,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import Walk, { CONVERGE_EVENT } from '@/components/walk/Walk';
 import { plan, wordFrame } from '@/lib/intro';
-import { cn } from '@/lib/utils';
 import { heroGame } from '@/data/site';
 import styles from './TypeHero.module.css';
 
@@ -117,18 +116,24 @@ export default function TypeHero({ sentence, accent }: Props) {
     return finish;
   }, [words]);
 
+  const line = (from: number, to: number) =>
+    words.slice(from, to).map((w, i) => (
+      <span key={from + i} aria-hidden="true">
+        <span data-w className={styles.word}>
+          {w}
+        </span>
+        {from + i < to - 1 ? ' ' : null}
+      </span>
+    ));
+
   return (
     <section ref={heroRef} className={styles.hero} data-intro="pending" aria-labelledby="hero-title">
       <Walk className={styles.globe} />
       <h1 id="hero-title" className={styles.title} aria-label={sentence}>
-        {words.map((w, i) => (
-          <span key={i} aria-hidden="true">
-            <span data-w className={cn(styles.word, i >= accentFrom && styles.accent)}>
-              {w}
-            </span>
-            {i < words.length - 1 ? ' ' : null}
-          </span>
-        ))}
+        {line(0, accentFrom)}
+        {accentFrom < words.length && ' '}
+        {/* The accent phrase keeps to its own line. */}
+        <span className={styles.accent}>{line(accentFrom, words.length)}</span>
       </h1>
       {/* The way in: the planet itself, floating below (drawn by Walk underneath), opened by a click. */}
       <button type="button" data-orb className={styles.orb} aria-label={heroGame.enter}>

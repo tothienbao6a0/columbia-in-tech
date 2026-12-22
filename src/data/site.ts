@@ -7,14 +7,16 @@
  * real. Empty lists hide their section.
  */
 
+import type { Logo } from '@/lib/logos';
+
 export const site = {
   name: 'Columbia in Tech',
   short: 'CIT',
   url: 'https://www.columbiaintech.com',
   email: 'team@columbiaintech.com',
-  tagline: 'Columbia’s sharpest minds in tech, in one place.',
+  tagline: 'Columbia alumni in tech, from New York to San Francisco.',
   description:
-    'Columbia in Tech is a community of Columbia founders, operators, and investors in technology. Open to undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
+    'Columbia in Tech is a community of founders, operators, and investors in technology who went to Columbia. Open to undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
   disclaimer:
     'Columbia in Tech is an alumni volunteer-led effort. It is not an official program and has no legal affiliation with Columbia University.',
   founded: 2017,
@@ -34,21 +36,26 @@ export const nav = [
  */
 export const pages = {
   home: {
-    heroAccent: 'in one place.',
-    introLabel: 'Who we are',
+    heroAccent: 'from New York to San Francisco.',
     glanceLabel: 'At a glance',
     // Pairs with `stats` by position: 2–4 words each.
     statLabels: ['On the monthly letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
     roomLabel: `In the room since ${site.founded}`,
-    roomLine: 'The people who keep coming back for the classes after them.',
     roomNote: 'Our council, Hsing Fellowship mentors, and past speakers.',
-    companiesLabel: 'Where members lead',
+    companiesLabel: 'Where members work',
+    originLabel: 'How it started',
+    dinnerLabel: 'A speaker dinner',
+    dinner:
+      'About fifteen seats and one guest: a founder, operator, or investor. There is no panel. The table is small so that people can speak candidly.',
+    speakersLead: 'Past speakers include',
+    eventsLink: 'See all our events',
     partnersLabel: 'With',
     joinLabel: 'Join',
     joinAccent: "you’re in.",
   },
   membership: {
     label: 'Membership',
+    description: 'What members of Columbia in Tech get, who can join, and how to sign up.',
     title: 'Join Columbia in Tech.',
     accent: 'in Tech.',
     whoLabel: 'Who can join',
@@ -64,8 +71,9 @@ export const pages = {
   },
   initiatives: {
     label: 'Initiatives',
-    title: "Programs for what’s next.",
-    accent: "what’s next.",
+    description: 'Speaker dinners, reunions, the Distinguished Alumni Council, the Hsing Fellowship, and CIT Grants.',
+    title: 'Dinners, grants, and a fellowship.',
+    accent: 'and a fellowship.',
     fellowship: {
       label: 'Hsing Fellowship',
       numbers: ['Fellows', 'Speakers', 'Dinners'],
@@ -78,7 +86,7 @@ export const pages = {
     council: { label: 'Alumni Council' },
     events: { label: 'Events' },
     other: { label: 'Also' },
-    archive: { label: 'At the table' },
+    archive: { label: 'Past speakers' },
   },
   about: {
     label: 'About',
@@ -90,15 +98,6 @@ export const pages = {
     storiesLabel: 'In their words',
   },
   notFound: { label: 'Not found', title: 'Lost?', line: 'No page here.' },
-};
-
-/**
- * The plate: a view rendered from the hero's own world of Morningside Heights,
- * on the Membership page only (Bao, Dec 2026: the others were not relevant).
- * Alt text names the real place it shows.
- */
-export const art = {
-  lowSteps: 'The steps of Low Library, Alma Mater at their centre and students sitting in the sun, drawn in ink.',
 };
 
 /**
@@ -125,7 +124,7 @@ export const stats: Stat[] = [
   { value: 100000, prefix: '$', suffix: '+', label: 'Pledged to CIT Grants over ten years' },
 ];
 
-/** Where members and council lead. Rendered as type, not trademark logos. */
+/** Where members and council work. The home page shows each one's logo (companyLogos); text surfaces use the name. */
 export const memberCompanies = [
   'Perplexity',
   'Anthropic',
@@ -147,9 +146,35 @@ export const memberCompanies = [
   'Lyft',
 ];
 
+/**
+ * Each company's own logo (public/logos/), by name: cropped to its edges and
+ * set in the heading ink. Width and height are the file's viewBox. A company
+ * not listed here is shown as its name.
+ */
+export const companyLogos: Record<string, Logo> = {
+  Perplexity: { src: '/logos/perplexity.svg', width: 512, height: 110.82 },
+  Anthropic: { src: '/logos/anthropic.svg', width: 512, height: 57.49 },
+  'Kleiner Perkins': { src: '/logos/kleiner-perkins.svg', width: 207.94, height: 19 },
+  Plaid: { src: '/logos/plaid.svg', width: 76.51, height: 28 },
+  'Cash App': { src: '/logos/cash-app.svg', width: 897.4, height: 210 },
+  Twilio: { src: '/logos/twilio.svg', width: 512, height: 154.03 },
+  ThoughtSpot: { src: '/logos/thoughtspot.svg', width: 209, height: 33 },
+  Alation: { src: '/logos/alation.svg', width: 100.44, height: 23 },
+  Merge: { src: '/logos/merge.svg', width: 126.06, height: 26.03 },
+  'Modern Treasury': { src: '/logos/modern-treasury.svg', width: 228.81, height: 20 },
+  Lime: { src: '/logos/lime.svg', width: 1427.2, height: 516.2 },
+  'Omada Health': { src: '/logos/omada-health.svg', width: 170.1, height: 40 },
+  Square: { src: '/logos/square.svg', width: 18103.61, height: 4538.22 },
+  'Bain Capital Ventures': { src: '/logos/bain-capital-ventures.svg', width: 86.17, height: 31.31 },
+  NVIDIA: { src: '/logos/nvidia.svg', width: 512, height: 97.22 },
+  LinkedIn: { src: '/logos/linkedin.svg', width: 512, height: 128 },
+  YouTube: { src: '/logos/youtube.svg', width: 512, height: 114.5 },
+  Lyft: { src: '/logos/lyft.svg', width: 26, height: 17.56 },
+};
+
 export const membership = {
   intro:
-    'If you studied at Columbia College, SEAS, General Studies, or Barnard and work in tech, the letter, the chapters, and the events are yours.',
+    'If you work in tech and were an undergraduate at Columbia College, SEAS, General Studies, or Barnard, the letter, the chapters, and the events are yours.',
   note: "No application. If you’re eligible, you’re in.",
   eligible: [
     { school: 'Columbia College', code: 'CC' },
@@ -171,7 +196,7 @@ export const fellowship = {
   name: 'Hsing Fellowship',
   long: 'Hsing Fellowship for Young Alumni in Tech',
   summary:
-    'A year-long fellowship for recent graduates in their first three years in technology. A small cohort, mentored by senior alumni across every path in tech.',
+    'A year-long fellowship for alumni in their first three years in technology. A small cohort, mentored by senior alumni across every path in tech.',
   structure: [
     'A kickoff Community Day',
     'Four dinners with alumni guests, about one every six weeks',
@@ -207,7 +232,7 @@ export const fellowship = {
 export const grants = {
   pledge: '$100,000+ over ten years',
   summary:
-    'Our organizing team has pledged $100,000+ over the next ten years to fund student- and alumni-led initiatives advancing the Columbia community in technology.',
+    'Our organizing team has pledged $100,000+ over the next ten years to fund alumni- and student-led initiatives advancing the Columbia community in technology.',
   areas: [
     'Career placement',
     'Peer & senior mentorship',
@@ -222,7 +247,7 @@ export const grants = {
 
 export const council = {
   summary:
-    'A tenured board drawn from all four undergraduate schools. Sounding boards, connectors, hosts, and speakers who keep every class connected to the ones before it.',
+    'A tenured board of senior alumni. They act as sounding boards, make introductions, host, and speak.',
   year: 2024,
   members: [
     { name: 'Dmitry Shevelenko', role: 'Chief Business Officer', org: 'Perplexity', cls: "CC ’08" },
@@ -242,11 +267,11 @@ export const council = {
 export const otherInitiatives = [
   {
     name: 'Alumni Office Hours',
-    body: '1:1 and small-group time with alumni for anyone building a project, weighing a career move, or entering tech from an under-represented background. Run with CORE, the Columbia Organization of Rising Entrepreneurs.',
+    body: '1:1 and small-group time with alumni for anyone weighing a career move, building a project, or entering tech from an under-represented background. Run with CORE, the Columbia Organization of Rising Entrepreneurs.',
   },
   {
     name: 'Q&As',
-    body: 'Conversations with alumni building at the frontier, shared with members in the monthly letter. Past guests include Rob Broderick and Chloe Shih.',
+    body: 'Conversations with alumni about what they are building, shared with members in the monthly letter. Past guests include Rob Broderick and Chloe Shih.',
   },
 ];
 
@@ -254,12 +279,12 @@ export const eventFormats = [
   {
     name: 'Speaker Dinners',
     meta: '~15 seats',
-    body: 'One founder, operator, or investor and a table of alumni. In person or virtual. Built for candor, not panels.',
+    body: 'One founder, operator, or investor and a table of alumni, in person or virtual. There is no panel, and the table is small so that people can speak candidly.',
   },
   {
     name: 'Spring & Summer Reunions',
     meta: 'Annual',
-    body: 'Our largest gatherings, late July or early August, with Bay Area summer interns welcome. Over 150 alumni have come to a single one.',
+    body: 'Our largest gatherings, held in late July or early August. More than 150 alumni have come to a single one.',
   },
   {
     name: 'Summer Hike',
@@ -330,8 +355,8 @@ export const about = {
   mission: {
     headline: 'Great careers and companies are not built in isolation.',
     body: [
-      'Our four years at Morningside Heights end. The people we met there stay, and Columbia in Tech keeps them close, class after class.',
-      "We are founders, operators, and investors who give each other candid advice, warm introductions, and lucky meetings arranged on purpose. What one of us learns, the next class gets for free.",
+      'Columbia in Tech is for the years after Columbia. It keeps alumni in touch as their careers move between companies, roles, and cities.',
+      "We are founders, operators, and investors who give each other candid advice, warm introductions, and lucky meetings arranged on purpose. What one of us learns at work, the rest of us get to hear about.",
     ],
   },
   vision:
@@ -362,10 +387,10 @@ export const about = {
   },
 };
 
-/** The hero's little game: a lion carries alumni letters home to Columbia. */
+/** The hero's little game: a lion carries alumni letters around the two cities. */
 export const heroGame = {
   sound: 'Sound on/off',
-  enter: 'Walk Morningside',
+  enter: 'Walk New York and San Francisco',
   leave: 'Back to the page (Esc)',
 };
 

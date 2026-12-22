@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { personLine, room, unbroken } from './people';
+import { namesByOrg, personLine, room, unbroken } from './people';
 
 describe('personLine', () => {
   it('joins role and org', () => {
@@ -18,6 +18,17 @@ describe('unbroken', () => {
   it('joins a class year with a non-breaking space', () => {
     expect(unbroken('SEAS ’15')).toBe('SEAS\u00a0’15');
     expect(unbroken('CC  ’08')).toBe('CC\u00a0’08');
+  });
+});
+
+describe('namesByOrg', () => {
+  it('names people at one company together, in order', () => {
+    const people = [{ name: 'A', org: 'X' }, { name: 'B', org: 'Y' }, { name: 'C', org: 'Y' }, { name: 'D', org: 'Z' }];
+    expect(namesByOrg(people)).toBe('A of X, B and C of Y, and D of Z');
+  });
+  it('leaves out anyone without a company', () => {
+    expect(namesByOrg([{ name: 'A', org: 'X' }, { name: 'B' }])).toBe('A of X');
+    expect(namesByOrg([])).toBe('');
   });
 });
 

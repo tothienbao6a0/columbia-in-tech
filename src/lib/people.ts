@@ -1,5 +1,6 @@
 /** Pure helpers for showing people. No DOM. */
 import type { Person } from '../data/site';
+import { listPhrase } from './home-copy';
 
 /** "Chief Business Officer, Perplexity"; either half alone; "" when neither. */
 export function personLine(p: Pick<Person, 'role' | 'org'>): string {
@@ -9,6 +10,16 @@ export function personLine(p: Pick<Person, 'role' | 'org'>): string {
 /** Keep a short phrase on one line: "SEAS ’15" never breaks between its parts. */
 export function unbroken(text: string): string {
   return text.replace(/\s+/g, '\u00a0');
+}
+
+/**
+ * People in one sentence, by where they work: "A of X, and B and C of Y".
+ * People at the same company are named together; anyone without one is left out.
+ */
+export function namesByOrg(people: Person[]): string {
+  const orgs = new Map<string, string[]>();
+  for (const { name, org } of people) if (org) orgs.set(org, [...(orgs.get(org) ?? []), name]);
+  return listPhrase([...orgs].map(([org, names]) => `${listPhrase(names)} of ${org}`));
 }
 
 /** A person with a portrait to show. */

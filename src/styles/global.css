@@ -348,31 +348,6 @@ body::before {
   }
 }
 
-/*
- * Plates: the sky fades up into the paper, the ground down into the page.
- * The mask sits on the figure, so the fade holds still while the picture drifts.
- */
-.plate {
-  mask-image: linear-gradient(to bottom, transparent 4%, #000 46%, #000 76%, transparent 100%);
-}
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .plate-img {
-      animation: plate-drift linear both;
-      animation-timeline: view();
-      animation-range: cover 0% cover 100%;
-    }
-  }
-}
-@keyframes plate-drift {
-  from {
-    transform: translateY(-4%) scale(1.08);
-  }
-  to {
-    transform: translateY(4%) scale(1.08);
-  }
-}
-
 /* The mark's bar, the "in", slides into the C when the footer's sign-off arrives. */
 .js [data-reveal] .mark-bar {
   transform-box: fill-box;

@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Accented from '@/components/Accented';
 import Cta from '@/components/Cta';
-import { Doc, Lit, Note, Row, Say } from '@/components/Doc';
+import { Doc, Lit, More, Note, Row, Say } from '@/components/Doc';
+import Companies from '@/components/home/Companies';
 import JoinDock from '@/components/home/JoinDock';
 import Room from '@/components/home/Room';
-import StatTicker from '@/components/home/StatTicker';
+import Stats from '@/components/home/Stats';
 import TypeHero from '@/components/home/TypeHero';
-import { about, council, fellowship, memberCompanies, membership, pages, pastSpeakers, portraits, site, stats } from '@/data/site';
+import { about, companyLogos, council, fellowship, memberCompanies, membership, pages, pastSpeakers, portraits, site, stats } from '@/data/site';
 import { firstSentence, listPhrase, withShortLabels } from '@/lib/home-copy';
-import { room } from '@/lib/people';
+import { namesByOrg, room } from '@/lib/people';
 
 const title = `${site.name} — ${site.tagline}`;
 
@@ -21,48 +22,64 @@ export const metadata: Metadata = {
 const copy = pages.home;
 const [who, open] = firstSentence(site.description);
 const faces = room([council.members, fellowship.mentors, pastSpeakers], portraits);
+const [origin] = firstSentence(about.origin);
+const speakers = namesByOrg(pastSpeakers);
 const partners = about.partners.filter((p) => p.home).map((p) => p.name);
 const joinHref = '/membership#join';
 const joinLabel = `Join ${site.name}`;
 
 /**
- * Below the hero the home page is a short document that makes one case and
- * asks one thing: who we are, who is in the room (since when), four numbers,
- * where members lead, who we work with, then Join. The ask never leaves the screen: the dock carries it from
- * the hero's button down to the closing row.
+ * Below the hero the home page is a short document that shows who is here
+ * before it says anything else: the people, where they work, how it started,
+ * what an evening is like, four numbers, who we work with, then Join and who
+ * can. The ask never leaves the screen: the dock carries it from the hero's
+ * button down to the closing row.
  */
 export default function HomePage() {
   return (
     <>
       <TypeHero sentence={site.tagline} accent={copy.heroAccent} />
       <Doc className="pt-28 sm:pt-40">
-        <Row label={copy.introLabel}>
+        <Row label={copy.roomLabel}>
           <Say>
-            <Lit>{who}</Lit>{' '}
-            {open && (
-              <span className="text-muted-foreground">
-                <Lit>{open}</Lit>
-              </span>
-            )}
+            <Lit>{who}</Lit>
           </Say>
+          {faces.length > 0 && (
+            <div className="mt-12">
+              <Room faces={faces} note={copy.roomNote} />
+            </div>
+          )}
         </Row>
-
-        {faces.length > 0 && (
-          <Row label={copy.roomLabel}>
-            <Say className="mb-12">{copy.roomLine}</Say>
-            <Room faces={faces} note={copy.roomNote} />
-          </Row>
-        )}
-
-        {stats.length > 0 && (
-          <Row label={copy.glanceLabel}>
-            <StatTicker stats={withShortLabels(stats, copy.statLabels)} />
-          </Row>
-        )}
 
         {memberCompanies.length > 0 && (
           <Row label={copy.companiesLabel}>
-            <Say>{memberCompanies.join(', ')}</Say>
+            <Companies names={memberCompanies} logos={companyLogos} />
+          </Row>
+        )}
+
+        <Row label={copy.originLabel}>
+          <Say>
+            <Lit>{origin}</Lit>
+          </Say>
+        </Row>
+
+        <Row label={copy.dinnerLabel}>
+          <Say>
+            <Lit>{copy.dinner}</Lit>
+          </Say>
+          {speakers && (
+            <Note>
+              {copy.speakersLead} {speakers}.
+            </Note>
+          )}
+          <p className="mt-12">
+            <More href="/initiatives#events">{copy.eventsLink}</More>
+          </p>
+        </Row>
+
+        {stats.length > 0 && (
+          <Row label={copy.glanceLabel}>
+            <Stats stats={withShortLabels(stats, copy.statLabels)} />
           </Row>
         )}
 
@@ -76,6 +93,7 @@ export default function HomePage() {
           <Say>
             <Accented text={membership.note} accent={copy.joinAccent} />
           </Say>
+          {open && <Note>{open}</Note>}
           <Cta href={joinHref} className="mt-12">
             {joinLabel}
           </Cta>

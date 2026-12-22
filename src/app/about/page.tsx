@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * About is an essay, not a set of sections: the headline, three short
+ * About is an essay, not a set of sections: the headline, a few short
  * paragraphs, then who runs it, who it runs with, and where.
  */
 export default function AboutPage() {
@@ -24,7 +24,7 @@ export default function AboutPage() {
         title={<Accented text={about.mission.headline} accent={copy.accent} />}
         lede={
           <div>
-            {about.mission.body.slice(1).map((p) => (
+            {about.mission.body.map((p) => (
               <Say key={p}>
                 <Lit>{p}</Lit>
               </Say>

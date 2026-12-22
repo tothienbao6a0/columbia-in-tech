@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { membership, site, stats } from '../data/site';
+import { membership, pages, site, stats } from '../data/site';
 import { firstSentence, listPhrase, splitAccent, withShortLabels } from './home-copy';
 
 describe('splitAccent', () => {
   it('splits the tagline before its accent phrase', () => {
-    expect(splitAccent(site.tagline, 'in one place.')).toEqual([
-      'Columbia’s sharpest minds in tech,',
-      'in one place.',
+    expect(splitAccent(site.tagline, pages.home.heroAccent)).toEqual([
+      'Columbia alumni in tech,',
+      'from New York to San Francisco.',
     ]);
   });
 
@@ -41,7 +41,7 @@ describe('withShortLabels', () => {
 describe('firstSentence', () => {
   it('splits the site description after its first sentence', () => {
     const [first, rest] = firstSentence(site.description);
-    expect(first).toBe('Columbia in Tech is a community of Columbia founders, operators, and investors in technology.');
+    expect(first).toBe('Columbia in Tech is a community of founders, operators, and investors in technology who went to Columbia.');
     expect(rest.startsWith('Open to undergraduate alumni')).toBe(true);
   });
 

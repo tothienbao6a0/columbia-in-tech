@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { personLine, unbroken, type Face } from '@/lib/people';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
  */
 export default function Room({ faces, note }: { faces: Face[]; note: string }) {
   const [at, setAt] = useState<number | null>(null);
+  // A finger has no hover: its first tap on a linked face says who it is, the second opens the link.
+  const firstTap = useRef(false);
   const face = at === null ? null : faces[at];
 
   return (
@@ -38,10 +40,21 @@ export default function Room({ faces, note }: { faces: Face[]; note: string }) {
             />
           );
           const events = { onMouseEnter: () => setAt(i), onFocus: () => setAt(i), onBlur: () => setAt(null) };
+          const taps = {
+            onPointerDown: (e: PointerEvent) => {
+              firstTap.current = e.pointerType === 'touch' && !lit;
+            },
+            onClick: (e: { preventDefault: () => void }) => {
+              if (!firstTap.current) return;
+              firstTap.current = false;
+              e.preventDefault();
+              setAt(i);
+            },
+          };
           return (
             <li key={f.name} className="room-seat" style={{ '--i': i } as CSSProperties}>
               {f.href ? (
-                <a href={f.href} target="_blank" rel="noopener noreferrer" className="group block rounded-full" {...events}>
+                <a href={f.href} target="_blank" rel="noopener noreferrer" className="group block rounded-full" {...events} {...taps}>
                   {body}
                   <span className="sr-only">(LinkedIn, opens in a new tab)</span>
                 </a>

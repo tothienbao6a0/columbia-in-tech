@@ -74,11 +74,11 @@ export function renderLlmsTxt(data: SiteData): string {
 
   out.push(
     ...section('Pages', [
-      `- [Home](${u('/')}): who we are, the community at a glance`,
+      `- [Home](${u('/')}): who is in the community, how it started, a speaker dinner, the community at a glance`,
       `- [Membership](${u('/membership')}): eligibility, what members get, how to join`,
       `- [Join](${join}): sign up for the monthly letter and invitations`,
       `- [Hsing Fellowship](${u('/initiatives#fellowship')}): ${fellowship.long}`,
-      `- [CIT Grants](${u('/initiatives#grants')}): funding for student- and alumni-led initiatives`,
+      `- [CIT Grants](${u('/initiatives#grants')}): funding for alumni- and student-led initiatives`,
       `- [Council](${u('/initiatives#council')}): the Distinguished Alumni Council`,
       `- [Events](${u('/initiatives#events')}): speaker dinners, reunions, talks`,
       `- [About](${u('/about')}): mission, vision, origin, team, partners, geography`,

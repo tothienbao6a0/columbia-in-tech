@@ -1,0 +1,345 @@
+/* Demo 2. One face, one weight, three sizes; the light does the rest. */
+
+body:has(.page) > header,
+body:has(.page) > footer {
+  display: none;
+}
+
+.page {
+  --ink: #0b1a30;
+  --ground: #fff;
+  --edge: clamp(1.25rem, 2.6vw, 2.5rem);
+  position: relative;
+  color: var(--ink);
+  background: #f1f1ef;
+}
+/* The way back out: the wall is dark, so every word is light. */
+.page[data-night] {
+  --ink: #f4efe9;
+  --ground: #0b0e16;
+}
+.page :is(a, h2) {
+  transition: color 0.4s ease;
+}
+.page :global(.text-heading) {
+  color: inherit;
+}
+.light {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100lvh;
+}
+.page > :not(.light) {
+  position: relative;
+}
+
+.page > .bar {
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(var(--edge) - 0.75rem) var(--edge);
+}
+.bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.bar :global(.accent) {
+  color: inherit;
+}
+.small {
+  font-size: 0.875rem;
+}
+
+.first h1,
+.name,
+.say p,
+.end h2 {
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+/* ── The wall ── */
+.door {
+  height: 290vh;
+}
+.first {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--edge);
+  opacity: calc(1 - var(--gone, 0));
+}
+.first h1 {
+  max-width: 15em;
+  font-size: clamp(1.625rem, 2.5vw, 2.75rem);
+  line-height: 1.08;
+}
+.flatMark {
+  display: none;
+}
+.page[data-flat] {
+  background: linear-gradient(#f1f1ef 60vh, #cfe6f7 160vh, #ffe3c8);
+}
+.page[data-flat] .door {
+  height: 100svh;
+}
+.page[data-flat] .flatMark {
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 44vh;
+}
+
+/* ── Inside ── */
+.room {
+  padding: 12vh var(--edge) 30vh;
+}
+.frame {
+  position: sticky;
+  z-index: 1;
+  top: calc(50vh - var(--photo) / 2);
+  height: 0;
+  --photo: min(25vw, 46vh);
+}
+.frame figure {
+  position: absolute;
+  right: 0;
+  width: var(--photo);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+.frame figure[data-on] {
+  opacity: 1;
+}
+.frame figure > div {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+}
+/* A window in the same wall: shade under its top and left edges, light on the sill. */
+.frame figure > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0.5rem 0.75rem 1.25rem -0.5rem rgb(8 16 32 / 0.5),
+    inset -0.125rem -0.1875rem 0.25rem rgb(255 255 255 / 0.55);
+}
+/* A few of the photos are tilted in their own frames: crop past the corners. */
+.frame img {
+  width: 100%;
+  height: auto;
+  scale: 1.13;
+  filter: grayscale(1) contrast(1.06) brightness(1.04);
+}
+.frame figcaption {
+  padding-top: 0.9rem;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+}
+.people li {
+  padding-block: 0.09em;
+  font-size: clamp(2.25rem, 5.6vw, 6rem);
+  line-height: 1;
+  max-width: calc(100% - min(25vw, 46vh) - 3vw);
+}
+.name {
+  display: block;
+  opacity: var(--ink-at, 0.3);
+}
+/* Said by the caption beside the photo; here for the plain page and for screen readers. */
+.role {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.people li[data-on] .name,
+.page[data-flat] .name {
+  opacity: 1;
+}
+.page[data-flat] .role {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+.page[data-flat] .frame {
+  display: none;
+}
+
+.work {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(3rem, 9vh, 6rem);
+  min-height: 100vh;
+  padding: var(--edge);
+}
+.work h2 {
+  font-size: clamp(1.875rem, 4vw, 4.25rem);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+}
+.work ul {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  justify-content: space-between;
+  align-items: center;
+  gap: clamp(3rem, 10vh, 6.5rem) 1em;
+  font-size: clamp(0.875rem, 1.4vw, 1.75rem);
+}
+
+.say {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  padding: var(--edge);
+}
+.say p {
+  max-width: 17em;
+  font-size: clamp(1.875rem, 4vw, 4.25rem);
+  line-height: 1.06;
+}
+
+.end {
+  height: 280vh;
+}
+.closing {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100svh;
+  padding: var(--edge);
+  opacity: var(--come, 1);
+  translate: 0 calc((1 - var(--come, 1)) * 1.5rem);
+}
+.words {
+  margin-block: auto;
+}
+/* The mark is above the words, not beside them: they stand on the footer. */
+.end[data-stack] .words {
+  margin-bottom: clamp(1.5rem, 5vh, 3.5rem);
+}
+/* Not there to be clicked until it can be seen; keyboard focus still reaches it. */
+.end:not([data-ready]) .closing {
+  pointer-events: none;
+}
+.page[data-flat] .bar {
+  position: absolute;
+}
+.page[data-flat] .end {
+  height: auto;
+}
+.end h2 {
+  font-size: clamp(2.75rem, 6vw, 7.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+}
+.end h2 span {
+  display: block;
+}
+.join {
+  display: inline-flex;
+  align-items: center;
+  height: 3.5rem;
+  margin-top: 2.5rem;
+  padding: 0 2rem;
+  border-radius: 99rem;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 1.125rem;
+  transition: scale 0.2s, background-color 0.2s;
+}
+.join:hover {
+  background: color-mix(in oklab, var(--ink) 86%, var(--ground));
+}
+.join:active {
+  scale: 0.97;
+}
+.end footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 3rem;
+  width: 100%;
+  font-size: 0.875rem;
+}
+.end nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+.end nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.end footer p {
+  max-width: 34rem;
+}
+
+@media (max-width: 1000px) {
+  .work ul {
+    grid-template-columns: repeat(3, auto);
+    font-size: 2.3vw;
+  }
+}
+@media (max-width: 700px) {
+  .join {
+    margin-top: 1.5rem;
+  }
+  .end footer {
+    gap: 0.75rem;
+    font-size: 0.8125rem;
+  }
+  .work ul {
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    gap: 2.25rem 3.5rem;
+    font-size: 1.05rem;
+  }
+  .frame {
+    --photo: 36vw;
+    top: calc(50vh - var(--photo) / 2);
+  }
+  .frame figcaption {
+    font-size: 0.875rem;
+  }
+  .people li {
+    max-width: calc(100% - 41vw);
+  }
+}
+/* A phone on its side. */
+@media (max-height: 500px) {
+  .work {
+    padding-top: 5rem;
+  }
+  .end h2 {
+    font-size: 2rem;
+  }
+  .join {
+    height: 2.75rem;
+    margin-top: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame figure {
+    transition: none;
+  }
+}

@@ -1,11 +1,18 @@
 /*
- * A sheet of silk lying on a table, gathered by one hand at its far edge and drawn away.
- * XPBD with small steps. Lengths are in screen heights. silk.bin is:
+ * A sheet of silk lying on a table, drawn away by one hand. XPBD with small steps. Lengths are in screen heights.
+ *
+ * silk.bin, gathered at its far edge and drawn off:
  *   node sim.ts u2.raw h=.0139 t=2.2 keys=24 x=1.55 y0=1.04 y1=.95 g=3 mu=.5 bend=2e-6 rbend=1e-7 reach=5 k0=4 k1=11 \
  *     s0=.08 s1=.34 ang=-.9 curl=.35 seed=27 slant=.8 speed=1 tight=1.95 open=0 quick=0 gather=.8 held=1.5 tug=.2 \
  *     gx=.65 half=.75 pleats=5 let=1.45
  *   node drape.ts u2.raw laid.raw
  *   node pack.ts laid.raw ../silk.bin 2 1
+ *
+ * throw.bin, taken by a near corner and thrown over itself:
+ *   node sim.ts throw.raw h=.0139 t=2.4 keys=24 x=1.55 y0=1.04 y1=.95 g=3 mu=.4 bend=2e-6 rbend=1e-7 reach=5 s0=0 s1=0 curl=0 \
+ *     settle=.3 pre=.1 calm=.1 let=9 throw=1 way=.62 rise=.42 fall=.24 rush=2 pinch=.8 grip=.42 tip=.26 pleat=.03 often=36 \
+ *     sway=.1 turned=1
+ *   node pack.ts throw.raw ../throw.bin 2 1
  */
 import { writeFileSync } from 'node:fs';
 const arg = Object.fromEntries(process.argv.slice(3).map((a) => a.split('=')));
@@ -61,12 +68,27 @@ const LET = P('let', 9);
 const PRE = P('pre', 1.6), calm = P('calm', 1.2);
 const gx = P('gx', 0.42), half = P('half', 0.5), pleats = P('pleats', 6), slant = P('slant', 0.3);
 const g0 = Math.round((gx - half - X0) / h), g1 = Math.round((gx + half - X0) / h), top = NV - 1;
-const start = new Float64Array((g1 - g0 + 1) * 3), hold = new Float64Array((g1 - g0 + 1) * 3);
+/* Or it takes the near corner, and throws the sheet over itself and away. */
+const THROW = P('throw', 0), grip = P('grip', 0.2), held: number[] = [];
+if (THROW) { for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const from = Math.hypot(i * h, j * h); if (from < grip && from >= P('tip', 0)) held.push(id(i, j)); } } else for (let i = g0; i <= g1; i++) held.push(id(i, top));
+const start = new Float64Array(held.length * 3), hold = new Float64Array(held.length * 3);
+const fling = (t: number) => {
+  const way = P('way', 0.62), ex = Math.cos(way), ey = Math.sin(way), s = Math.max(0, t), a = P('rush', 1.6), go = (a * s * s) / (1 + P('steady', 0.25) * s);
+  const turn = P('over', 2.6) * smooth(0, P('turned', 0.9), s), up = P('rise', 0.36) * smooth(0, 0.7, s) - P('fall', 0.2) * smooth(0.7, 1.7, s);
+  const sway = P('sway', 0) * Math.sin(s * 2.4);
+  let mx = 0, my = 0; for (let k = 0; k < held.length; k++) { mx += start[k * 3]! / held.length; my += start[k * 3 + 1]! / held.length; }
+  for (let k = 0; k < held.length; k++) {
+    const x = start[k * 3]! - mx, y = start[k * 3 + 1]! - my, along = x * ex + y * ey, side = -x * ey + y * ex;
+    const f = along * Math.cos(turn), z = -along * Math.sin(turn), c = side * (1 - P('pinch', 0.5) * smooth(0, 0.6, s)) + sway;
+    hold[k * 3] = mx + (go + f) * ex - c * ey; hold[k * 3 + 1] = my + (go + f) * ey + c * ex; hold[k * 3 + 2] = Math.max(0.002, start[k * 3 + 2]! + up + z + P('pleat', 0) * smooth(0, 0.6, s) * Math.cos(side * P('often', 60)));
+  }
+};
 const hand = (t: number) => {
+  if (THROW) return fling(t);
   // Before the recording (t < 0) it has already taken hold and drawn in a little, which is what gives the sheet its
   // folds as it lies. After, it starts slowly, like something with weight, and opens again as it goes.
-  const n = g1 - g0 + 1, held = P('held', 1.2), run = P('speed', 1.05), took = smooth(-PRE, -PRE * 0.45, t);
-  const th = held * took + (P('tight', 1.8) - held) * smooth(0, P('gather', 1), t) - P('open', 0.9) * smooth(P('o0', 1.2), P('o1', 1.9), t);
+  const n = g1 - g0 + 1, pinch = P('held', 1.2), run = P('speed', 1.05), took = smooth(-PRE, -PRE * 0.45, t);
+  const th = pinch * took + (P('tight', 1.8) - pinch) * smooth(0, P('gather', 1), t) - P('open', 0.9) * smooth(P('o0', 1.2), P('o1', 1.9), t);
   const s = Math.max(0, t), ease = s < 1 ? (s * s) / 2 : s - 0.5 + P('quick', 0.4) * (s - 1) ** 2, up = P('tug', 0.12) * took + ease * run, lift = P('lift', 0.14) * smooth(0, 1.2, t) + P('air0', 0.03) * took;
   let x = 0, z = 0; const xs = new Float64Array(n), zs = new Float64Array(n);
   for (let k = 0; k < n; k++) { const a = th * Math.sin((k / (n - 1)) * Math.PI * 2 * pleats); xs[k] = x; zs[k] = z; x += Math.cos(a) * h; z += Math.sin(a) * h; }
@@ -104,7 +126,7 @@ const normals = () => { for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++
 } };
 
 const frame = (t: number, pulling: boolean, still = !pulling) => {
-  if (t > LET) for (let k = 0; k <= g1 - g0; k++) w[id(g0 + k, top)] = 1;
+  if (t > LET) for (const i of held) w[i] = 1;
   near(); normals();
   for (let s = 0; s < sub; s++) {
     if (pulling) hand(t + s * dt);
@@ -117,7 +139,7 @@ const frame = (t: number, pulling: boolean, still = !pulling) => {
       v[a] = (v[a]! - vn * nrm[a]!) * damp; v[a + 1] = (v[a + 1]! - vn * nrm[a + 1]!) * damp; v[a + 2] = (v[a + 2]! - vn * nrm[a + 2]! - G * dt) * damp;
       v[a]! += whisk * slant; v[a + 1]! += whisk;
       p[a]! += v[a]! * dt; p[a + 1]! += v[a + 1]! * dt; p[a + 2]! += v[a + 2]! * dt; }
-    if (pulling && !loose) for (let k = 0; k <= g1 - g0; k++) { const a = id(g0 + k, top) * 3; p[a] = hold[k * 3]!; p[a + 1] = hold[k * 3 + 1]!; p[a + 2] = hold[k * 3 + 2]!; }
+    if (pulling && !loose) for (let k = 0; k < held.length; k++) { const a = held[k]! * 3; p[a] = hold[k * 3]!; p[a + 1] = hold[k * 3 + 1]!; p[a + 2] = hold[k * 3 + 2]!; }
     for (let c = 0; c < M; c++) {
       const i = ca[c]!, j = cb[c]!, wi = w[i]!, wj = w[j]!, ws = wi + wj; if (!ws) continue;
       const a = i * 3, b = j * 3, x = p[a]! - p[b]!, y = p[a + 1]! - p[b + 1]!, z = p[a + 2]! - p[b + 2]!, l = Math.sqrt(x * x + y * y + z * z) || 1e-9;
@@ -138,8 +160,8 @@ for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) if (i === 0 || j === 0
 for (let k = 0; k < NU * NV; k++) if (!w[k]) p[k * 3 + 2] = 0.004;
 for (let f = 0; f < settle * 60; f++) frame(0, false);
 w.fill(1); v.fill(0); ck.set(pull);
-for (let k = 0; k <= g1 - g0; k++) { const a = id(g0 + k, top); for (let d = 0; d < 3; d++) start[k * 3 + d] = p[a * 3 + d]!; }
-for (let k = 0; k <= g1 - g0; k++) w[id(g0 + k, top)] = 0;
+for (let k = 0; k < held.length; k++) { const a = held[k]!; for (let d = 0; d < 3; d++) start[k * 3 + d] = p[a * 3 + d]!; }
+for (const i of held) w[i] = 0;
 for (let f = 0; f < PRE * 60; f++) frame(-PRE + f / 60, true, f / 60 > PRE * 0.5);
 for (let f = 0; f < calm * 60; f++) { v.fill(0); frame(-1 / 60 / sub, true, true); }
 const keys: Float32Array[] = [Float32Array.from(p)];

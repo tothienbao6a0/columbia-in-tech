@@ -1,7 +1,7 @@
 /*
- * How a sheet lies before anyone touches it. Left to itself in the simulation the cloth buckles into short closed
- * hollows; silk that someone has laid out has long open folds. So the lie is drawn here, as cloth of the right
- * length, and handed over to the recording during its first moments:
+ * Lays the sheet flat before anyone touches it. Left to itself in the simulation the cloth buckles into short closed
+ * hollows, and the folds it rests in are drawn by the page (../lie.ts); so here it lies smooth, and is handed over to the
+ * recording during its first moments:
  *   node drape.ts in.raw out.raw key=value...
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -11,26 +11,9 @@ const file = readFileSync(process.argv[2]!), head = new Int32Array(file.buffer.s
 const [NU, NV, KEYS, cut] = head as unknown as [number, number, number, number], raw = new Float32Array(file.buffer.slice(file.byteOffset + 16));
 const wide = Math.floor(cut / 65536) / 1000, tall = (cut % 65536) / 1000, h = wide / (NU - 1), X0 = -wide / 2, Y0 = P('y1', 0.95) - tall;
 
-let seed = P('seed', 37);
-const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const p = new Float64Array(NU * NV * 3);
 
-/* Folds coming down out of a corner far beyond the frame, tight up there, relaxing until they are flat. None begins
-   in view, and none closes: each is steeper on its shaded side, with its crest to the light. */
-const from = [P('ax', 2.6), P('ay', 3.2)] as const, COUNT = P('folds', 9);
-const FOLDS = Array.from({ length: COUNT }, (_, k) => ({
-  at: P('a0', 0.7) + (P('a1', 1.15) - P('a0', 0.7)) * ((k + (rnd() - 0.5) * P('stray', 0.5)) / (COUNT - 1)),
-  tall: P('tall', 0.08) * (0.55 + 0.9 * rnd()), wide: P('wide', 0.045) * (0.75 + 0.6 * rnd()), f: rnd() * 6.28, sway: P('sway', 0.03) * (0.5 + rnd()), ends: P('ends', -0.45) + (rnd() - 0.5) * P('ragged', 0.8),
-}));
-const rise = (x: number, y: number) => {
-  const X = from[0] - x, Y = from[1] - y, r = Math.hypot(X, Y), turn = Math.atan2(Y, X), down = Math.max(0, 0.7 - y); let z = 0;
-  for (const e of FOLDS) {
-    const wide = e.wide * (1 + P('fan', 0.9) * down), d = -(turn - e.at) * r + e.sway * Math.sin(2.6 * r + e.f), t = d / (wide * (d > 0 ? P('lit', 1.6) : P('dark', 0.7))), c = P('crest', 0.35);
-    z += e.tall * smooth(e.ends, P('full', 0.75), y) * Math.exp(c - Math.sqrt(t * t + c * c));
-  }
-  return z;
-};
 /* Where the recording's sheet lies: how far the first tug has turned and moved it. The words are printed on this lie, and
    must be on the same cloth all the way. */
 let mx = 0, my = 0, ox = 0, oy = 0, count = 0, dot = 0, cross = 0;
@@ -40,25 +23,10 @@ mx /= count; my /= count; ox /= count; oy /= count;
 for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) if (seen(i, j)) { const o = (j * NU + i) * 3, x = X0 + i * h - mx, y = Y0 + j * h - my, a = raw[o]! - ox, b = raw[o + 1]! - oy; dot += x * a + y * b; cross += x * b - y * a; }
 const angle = Math.atan2(cross, dot), co = Math.cos(angle), si = Math.sin(angle);
 console.log('moved', (ox - mx).toFixed(3), (oy - my).toFixed(3), 'turned', angle.toFixed(3));
-{
-  // Cloth going up and over a fold takes in the cloth on either side of it. So it is laid out along lines square to the
-  // folds, each step shortened to keep its length: `took` is where a point of the flat sheet ends up along its line.
-  const lean = P('lean', 0.9), ex = Math.sin(lean), ey = -Math.cos(lean), W = 700, reach = 2.4, unit = (2 * reach) / (W - 1), took = new Float64Array(W * W), mid = Math.round((P('hold', 0) + reach) / unit);
-  for (let r = 0; r < W; r++) {
-    const l = -reach + r * unit, at = (q: number) => rise(q * ex - l * ey, q * ey + l * ex);
-    for (const way of [1, -1]) { let q = -reach + mid * unit, z = at(q); for (let c = mid; c >= 0 && c < W; c += way) {
-      took[r * W + c] = q;
-      let low = 0, step = unit; for (let n = 0; n < 18; n++) { const m = (low + step) / 2; if (Math.hypot(m, at(q + way * m) - z) < unit) low = m; else step = m; }
-      q += way * step; z = at(q);
-    } }
-  }
-  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
-    const fx = X0 + i * h - mx, fy = Y0 + j * h - my, x = ox + fx * co - fy * si, y = oy + fx * si + fy * co, l = -x * ey + y * ex, c = (x * ex + y * ey + reach) / unit, r = (l + reach) / unit, c0 = Math.floor(c), r0 = Math.floor(r), f = c - c0, g = r - r0, o = (j * NU + i) * 3;
-    const q = (took[r0 * W + c0]! * (1 - f) + took[r0 * W + c0 + 1]! * f) * (1 - g) + (took[(r0 + 1) * W + c0]! * (1 - f) + took[(r0 + 1) * W + c0 + 1]! * f) * g;
-    p[o] = q * ex - l * ey; p[o + 1] = q * ey + l * ex; p[o + 2] = 0.003 + rise(p[o]!, p[o + 1]!);
-  }
+for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+  const x = X0 + i * h - mx, y = Y0 + j * h - my, o = (j * NU + i) * 3;
+  p[o] = ox + x * co - y * si; p[o + 1] = oy + x * si + y * co; p[o + 2] = 0.003;
 }
-if (p.some(Number.isNaN)) throw new Error('Folds too steep');
 
 /* The recording's first moments still hold its short hollows. Averaged along the folds they become folds too, less and
    less so until the cloth is well under way; from `clear` on it is the recording, untouched. */

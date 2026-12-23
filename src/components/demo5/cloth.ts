@@ -1,6 +1,6 @@
 /*
  * The recorded silk, and the arithmetic of the scroll. A sheet was simulated once (bake/sim.ts), lying down,
- * then gathered by its far edge and drawn away, and its folds at rest laid out (bake/drape.ts); silk.bin holds its shape at a few dozen moments. Any scroll
+ * then drawn away by its far edge (silk.bin), or thrown over from a corner (throw.bin); each holds its shape at a few dozen moments. Any scroll
  * position is a shape between two of them, so the page runs backward as well as forward. No DOM here.
  */
 
@@ -71,6 +71,22 @@ export function floorAt(cloth: Cloth, at: number, out: Uint8Array): void {
   for (let i = 0; i < n; i++) out[i] = floor[k * n + i]! * (1 - f) + floor[(k + 1) * n + i]! * f + 0.5;
 }
 
+/**
+ * A band round the edge of the sheet, as one strip: each point of the edge, then the same point one whole sheet further
+ * out. `nu` by `nv` steps; at a corner it turns.
+ */
+export function hemOf(nu: number, nv: number): Float32Array {
+  const out: number[] = [], add = (x: number, y: number, dx: number, dy: number) => out.push(x, y, x + dx, y + dy);
+  const sides = [[0, 0, 1, 0, nu], [1, 0, 0, 1, nv], [1, 1, -1, 0, nu], [0, 1, 0, -1, nv]] as const;
+  for (const [x, y, ax, ay, steps] of sides) {
+    // Out is to the right of the way round.
+    for (let k = 0; k <= steps; k++) add(x + (ax * k) / steps, y + (ay * k) / steps, ay, -ax);
+    add(x + ax, y + ay, (ay + ax) * Math.SQRT1_2, (ay - ax) * Math.SQRT1_2);
+  }
+  add(0, 0, 0, -1);
+  return new Float32Array(out);
+}
+
 /* ── The scroll, in screens ── */
 
 /** How long a sheet lies still, and how long it takes to draw away. */
@@ -83,6 +99,17 @@ export function momentAt(s: number, sheets: number): { top: number; drawn: numbe
   const top = clamp(Math.floor(s / (REST + DRAW)), 0, sheets - 1);
   return { top, drawn: top === sheets - 1 ? 0 : clamp((s - top * (REST + DRAW) - REST) / DRAW) };
 }
+
+/**
+ * How far along its recording a sheet is. A thrown one starts beyond the edge of the screen, so it hurries at first: whatever
+ * way it leaves, the first touch of the wheel shows.
+ */
+export const alongOf = (by: number, drawn: number) => (by === 1 ? 1 - (1 - drawn) ** 1.35 : drawn);
+/** How much is left of the folds it rested in: pulled, they are drawn out soon; thrown, it keeps them till the hand has crossed it. */
+export const foldsLeft = (by: number, drawn: number) => 1 - (by === 1 ? smooth(0.2, 0.9, drawn) * 0.75 : smooth(0.02, 0.4, drawn));
+
+/** How far a thrown sheet has been hauled taut from its corner: once the hand is out of the picture, its pull shows in the folds of the reverse. */
+export const hauledBy = (by: number, drawn: number) => (by === 1 ? smooth(0.3, 0.56, drawn) : 0);
 
 /** Where a sheet lies at rest. */
 export const restOf = (sheet: number) => sheet * (REST + DRAW) + REST * 0.4;

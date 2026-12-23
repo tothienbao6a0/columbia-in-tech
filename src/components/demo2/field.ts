@@ -1,6 +1,6 @@
 /**
- * Demo 2's arithmetic: a distance field from a drawn shape, and the camera's
- * way in through the mark's bar. No DOM.
+ * Demo 2's arithmetic: a distance field from a drawn shape, and where the
+ * camera stands for each of the page's pictures. No DOM.
  */
 import { BAR, MARK } from '@/components/Logo';
 
@@ -73,6 +73,52 @@ export function soften(f: Float32Array, w: number, h: number): Float32Array {
   return pass(pass(f, 1, 0), 0, 1);
 }
 
+/** The corners of a closed outline drawn with absolute M, Q and Z, each curve cut into `cuts` straight pieces. */
+export function outline(path: string, cuts = 16): [number, number][] {
+  const n = path.match(/[MQZ]|-?[\d.]+/g)!, out: [number, number][] = [];
+  let x = 0, y = 0;
+  for (let i = 0; i < n.length; ) {
+    if (n[i] === 'M') {
+      out.push([(x = +n[i + 1]!), (y = +n[i + 2]!)]);
+      i += 3;
+    } else if (n[i] === 'Q' || n[i] === 'Z') i++;
+    else {
+      const [a, b, c, d] = [+n[i]!, +n[i + 1]!, +n[i + 2]!, +n[i + 3]!];
+      for (let k = 1; k <= cuts; k++) {
+        const t = k / cuts, s = 1 - t;
+        out.push([s * s * x + 2 * s * t * a + t * t * c, s * s * y + 2 * s * t * b + t * t * d]);
+      }
+      [x, y] = [c, d];
+      i += 4;
+    }
+  }
+  return out;
+}
+
+/**
+ * Within `band` pixels of the outline, the distance to the outline itself:
+ * pixels only know the edge to a fraction of a pixel, and that shows as facets
+ * when the camera is close. The sign stays the pixels' own, except beside the edge.
+ */
+export function sharpen(f: Float32Array, w: number, h: number, line: readonly (readonly [number, number])[], band = 5): Float32Array {
+  const near = new Float32Array(w * h).fill(Infinity), side = new Float32Array(w * h);
+  let area = 0;
+  line.forEach(([ax, ay], i) => {
+    const [bx, by] = line[(i + 1) % line.length]!, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    area += ax * by - bx * ay;
+    if (!l2) return;
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by) - band)); y < Math.min(h, Math.max(ay, by) + band); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - band)); x < Math.min(w, Math.max(ax, bx) + band); x++) {
+        const px = x + 0.5 - ax, py = y + 0.5 - ay, t = Math.min(1, Math.max(0, (px * dx + py * dy) / l2));
+        const d = Math.hypot(px - dx * t, py - dy * t);
+        if (d >= near[y * w + x]!) continue;
+        near[y * w + x] = d;
+        side[y * w + x] = dx * py - dy * px;
+      }
+  });
+  return f.map((v, i) => (near[i]! > band ? v : near[i]! * (near[i]! > 1.5 ? Math.sign(v) : side[i]! * area > 0 ? -1 : 1)));
+}
+
 /* The wall is measured in mark heights, y down, origin at the mark's centre. */
 const toWall = (x: number, y: number) => [(x - MARK.width / 2) / MARK.height, (y - MARK.height / 2) / MARK.height] as const;
 const [bx, by] = toWall(BAR.x + BAR.width / 2, BAR.y + BAR.height / 2);
@@ -84,6 +130,8 @@ export const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** The lens: how many screen heights away the screen stands. */
+export const FOCUS = 0.95;
 /** Pixels per mark height at rest: it fits the screen with air around it. */
 export const restScale = (w: number, h: number) => Math.min(h * 0.6, (w * 0.72 * MARK.height) / MARK.width);
 
@@ -91,22 +139,22 @@ export const restScale = (w: number, h: number) => Math.min(h * 0.6, (w * 0.72 *
 export type Framing = { x: number; y: number; size: number };
 export const CENTRED: Framing = { x: 0, y: 0, size: 1 };
 /** What the last shot has to leave room for, in CSS pixels: the words, the header, the footer and the page's edge. */
-export type Room = { w: number; h: number; words: { width: number; height: number }; bar: number; foot: number; edge: number };
+export type Room = { w: number; h: number; words: { width: number; height: number }; bar: number; foot: number; edge: number; most?: number };
 
 /**
- * The last shot: the mark takes the space the words leave. Beside them if it
+ * The first and last shots: the mark takes the space the words leave. Beside them if it
  * can be nearly as large there as above them, else above. Measured, since a
  * guess from the screen's shape alone once ran the words into the mark.
  */
-export function closing({ w, h, words, bar, foot, edge }: Room): Framing & { stack: boolean } {
+export function closing({ w, h, words, bar, foot, edge, most = 0.56 }: Room): Framing & { stack: boolean } {
   const aspect = MARK.width / MARK.height;
   const gap = Math.max(32, Math.min(w, h) * 0.06);
   const tall = h - bar - foot;
   const left = edge + words.width + gap;
-  const beside = Math.min(tall * 0.8, h * 0.56, (w - edge - left) / aspect);
+  const beside = Math.min(tall * 0.8, h * most, (w - edge - left) / aspect);
   const free = tall - words.height - gap * 2;
-  const above = Math.min(free, h * 0.56, (w * 0.62) / aspect);
-  const stack = above > beside * 1.25;
+  const above = Math.min(free, h * most, (w * 0.62) / aspect);
+  const stack = above > beside * 1.1;
   // A window too small for the mark still has a camera: a scale of zero divides by itself.
   const scale = Math.max(1, stack ? above : beside);
   const cx = stack ? w / 2 : (left + w - edge) / 2;
@@ -114,31 +162,10 @@ export function closing({ w, h, words, bar, foot, edge }: Room): Framing & { sta
   return { x: cx / w - 0.5, y: cy / h - 0.5, size: scale / restScale(w, h), stack };
 }
 
-/**
- * The camera at progress t (0 at rest, 1 through the door): where on the wall
- * the middle of the screen looks, and pixels per mark height. The scale grows
- * by a constant ratio, which is what steady travel looks like.
- */
-export function approach(t: number, w: number, h: number, frame: Framing = CENTRED): { x: number; y: number; scale: number } {
-  const from = restScale(w, h) * frame.size;
-  // Through: the bar covers the screen with room to spare on both axes.
-  const to = 1.5 * Math.max(h / (2 * (DOOR.hh - DOOR.r * 0.3)), w / (2 * (DOOR.hw - DOOR.r)));
-  const e = t * t * (3 - 2 * t);
-  const scale = from * (to / from) ** e;
-  // Keep the door moving to the centre in screen space, not on the wall, so it never swings out of frame.
-  const k = 1 - (from / scale) * (1 - e);
-  return { x: DOOR.x * k - (frame.x * w * (1 - e)) / scale, y: DOOR.y * k - (frame.y * h * (1 - e)) / scale, scale };
+/** A camera: where it stands, and how far its picture is slid across the lens (per unit of depth). It always looks straight ahead. */
+export type Shot = { x: number; y: number; z: number; shift: [number, number]; focus: number };
+
+/** In front of the wall, with the mark where `frame` puts it. */
+export function outside(w: number, h: number, frame: Framing = CENTRED): Shot {
+  return { x: 0, y: 0, z: -(FOCUS * h) / (restScale(w, h) * frame.size), shift: [(frame.x * w) / (FOCUS * h), frame.y / FOCUS], focus: FOCUS };
 }
-
-/**
- * The last stretch, by how far through it the page is (0–1): back out through
- * the door, then the words. The first third of the way is all light, with
- * nothing in it to see move, so it is over in a tenth of the scroll.
- */
-export const leave = (p: number) => ({
-  back: 0.36 * smooth(0, 0.1, p) + 0.64 * Math.min(1, Math.max(0, (p - 0.06) / 0.76)),
-  words: smooth(0.66, 0.9, p),
-});
-
-/** How lit word i of n is when a passage is read to p (0–1): a soft edge about four words wide moves along the line. */
-export const wordInk = (p: number, i: number, n: number) => 0.2 + 0.8 * smooth(0, 1, (p * (n + 4) - i) / 4);

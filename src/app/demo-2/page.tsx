@@ -14,7 +14,8 @@ export default function DemoTwo() {
   return (
     <Inside
       line={site.tagline}
-      people={room([council.members, pastSpeakers, fellowship.mentors], portraits).map(({ name, role, org, photo }) => ({ name, role, org, photo }))}
+      people={room([council.members, pastSpeakers, fellowship.mentors], portraits).map(({ name, role, org }) => ({ name, role, org }))}
+      peopleLabel={pages.home.roomNote}
       companies={memberCompanies.map((name) => ({ name, logo: companyLogos[name] }))}
       companiesLabel={pages.home.companiesLabel}
       origin={firstSentence(about.origin)[0]}

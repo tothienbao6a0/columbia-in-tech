@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Inside from '@/components/demo2/Inside';
+import Tower from '@/components/demo2/Tower';
 import { about, companyLogos, council, fellowship, memberCompanies, membership, nav, pages, pastSpeakers, portraits, site } from '@/data/site';
-import { firstSentence } from '@/lib/home-copy';
+import { firstSentence, splitAccent } from '@/lib/home-copy';
 import { room } from '@/lib/people';
 
 export const metadata: Metadata = {
@@ -12,14 +12,16 @@ export const metadata: Metadata = {
 
 export default function DemoTwo() {
   return (
-    <Inside
-      line={site.tagline}
-      people={room([council.members, pastSpeakers, fellowship.mentors], portraits).map(({ name, role, org }) => ({ name, role, org }))}
+    <Tower
+      name={site.name}
+      line={splitAccent(site.tagline, pages.home.heroAccent).filter(Boolean)}
+      people={room([council.members, pastSpeakers, fellowship.mentors], portraits).map(({ name, org, href }) => ({ name, org, href }))}
       peopleLabel={pages.home.roomNote}
       companies={memberCompanies.map((name) => ({ name, logo: companyLogos[name] }))}
       companiesLabel={pages.home.companiesLabel}
       origin={firstSentence(about.origin)[0]}
-      ask={membership.note}
+      ask={firstSentence(membership.note).filter(Boolean)}
+      join={pages.home.joinLabel}
       nav={nav}
       email={site.email}
       disclaimer={site.disclaimer}

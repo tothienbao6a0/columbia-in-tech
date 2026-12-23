@@ -8,7 +8,7 @@
  * signal's amber lamp use 'cream', the warmest pale tone.
  */
 
-import { type Part, type Prop, type Shape, type Tone, box, cone, cylinder, dome, mulberry32, sphere, torus } from '../kit';
+import { type Part, type Prop, type Shape, type Tone, box, cone, cylinder, dome, mulberry32, sphere, torus, soft } from '../kit';
 
 const TAU = Math.PI * 2;
 type V3 = [number, number, number];
@@ -503,7 +503,7 @@ function chair(): Part[] {
 function table(): Part[] {
   const out: Part[] = [cylinder(0, 0, 0, 0.42, 0.03, 'iron'), cone(0, 0.03, 0, 0.2, 0.12, 'iron'), cylinder(0, 0.03, 0, 0.06, 0.69, 'iron')];
   out.push(cylinder(0, 0.72, 0, 0.62, 0.03, 'limestone'), torus(0, 0.735, 0, 0.63, 0.02, 'iron'));
-  out.push(cylinder(0, 0.75, 0, 0.035, 1.6, 'bark'), cone(0, 2.05, 0, 1.8, 0.32, 'cream'));
+  out.push(cylinder(0, 0.75, 0, 0.035, 1.6, 'bark'), soft(cone(0, 2.05, 0, 1.8, 0.32, 'cream')));
   for (let k = 0; k < 8; k++) {
     const a = ((k + 0.5) * TAU) / 8;
     out.push(plate(0.86 * Math.cos(a), 1.95, 0.86 * Math.sin(a), 0.68, 0.1, 0.012, 'cream', a));
@@ -568,7 +568,7 @@ export function foodTruck(): Prop {
   // Stripe all round, and the roof.
   for (const s of [-1, 1]) parts.push(box(-0.8, 1.0, s * (hz + 0.006), 4.8, 0.22, 0.02, 'columbia'), box(2.35, 1.0, s * (hz + 0.006), 1.5, 0.22, 0.02, 'columbia'));
   parts.push(box(-3.205, 1.0, 0, 0.02, 0.22, 2 * hz, 'columbia'), box(3.105, 1.0, 0, 0.02, 0.22, 2 * hz, 'columbia'));
-  parts.push(box(-0.8, 3.1, 0, 4.9, 0.06, 2 * hz + 0.06, 'cream'), box(-1.4, 3.16, 0.2, 0.9, 0.22, 0.8, 'granite'), box(-1.4, 3.38, 0.2, 0.7, 0.03, 0.6, 'iron'));
+  parts.push(soft(box(-0.8, 3.1, 0, 4.9, 0.06, 2 * hz + 0.06, 'cream')), box(-1.4, 3.16, 0.2, 0.9, 0.22, 0.8, 'granite'), box(-1.4, 3.38, 0.2, 0.7, 0.03, 0.6, 'iron'));
   parts.push(cylinder(0.6, 3.16, 0.5, 0.25, 0.2, 'granite'));
 
   // Serving window: dark opening, frame, counter with napkins and bottles.
@@ -581,7 +581,7 @@ export function foodTruck(): Prop {
   const stripes = 8, aw = 2.8;
   for (let i = 0; i < stripes; i++) {
     const x = -0.9 - aw / 2 + (i + 0.5) * (aw / stripes);
-    parts.push(barYZ(x, 2.72, wz, 2.42, wz - 0.95, aw / stripes, 0.03, i % 2 ? 'cream' : 'columbia'));
+    parts.push(soft(barYZ(x, 2.72, wz, 2.42, wz - 0.95, aw / stripes, 0.03, i % 2 ? 'cream' : 'columbia')));
     parts.push(box(x, 2.27, wz - 0.95, aw / stripes, 0.15, 0.012, i % 2 ? 'cream' : 'columbia'));
   }
   for (const x of [-2.2, 0.4]) parts.push(barYZ(x, 2.0, wz, 2.42, wz - 0.92, 0.03, 0.03, 'iron'));

@@ -330,10 +330,10 @@ export function armTo(h: number, build: number, side: number, x: number, y: numb
 /* ── Intentions → joint angles ───────────────────────────────────────── */
 
 /** Per-frame body controls beyond the pose: torso lean, head turn, arm spread, and what the hands are doing. */
-export type Body = { lean: number; headPitch: number; headYaw: number; headRoll: number; outL: number; outR: number; turnL: number; turnR: number; sip: number; read: number };
+export type Body = { lean: number; headPitch: number; headYaw: number; headRoll: number; outL: number; outR: number; turnL: number; turnR: number; sip: number; read: number; /** 1 while the hat is on and the cup in hand, 0 once they have been knocked flying; and how far apart the thighs are held (astride something), radians. */ hat: number; cup: number; astride: number };
 /** How far a relaxed upper arm is turned in, so the palms face the thighs and elbows bend a little across. */
 export const TURN = 0.15;
-export const newBody = (): Body => ({ lean: 0.02, headPitch: 0.02, headYaw: 0, headRoll: 0, outL: 0, outR: 0, turnL: TURN, turnR: TURN, sip: 0, read: 0 });
+export const newBody = (): Body => ({ lean: 0.02, headPitch: 0.02, headYaw: 0, headRoll: 0, outL: 0, outR: 0, turnL: TURN, turnR: TURN, sip: 0, read: 0, hat: 1, cup: 1, astride: 0 });
 /** A body standing at ease. */
 export function rest(b: Body) {
   b.lean = 0.02;
@@ -342,7 +342,8 @@ export function rest(b: Body) {
   b.headRoll = 0;
   b.outL = b.outR = 0;
   b.turnL = b.turnR = TURN;
-  b.sip = b.read = 0;
+  b.sip = b.read = b.astride = 0;
+  b.hat = b.cup = 1;
   return b;
 }
 
@@ -673,7 +674,7 @@ export function createRig(THREE: Three, emit: Emit) {
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 1 : -1;
       const hip = side > 0 ? p.hipL : p.hipR, knee = side > 0 ? p.kneeL : p.kneeR;
-      joint(root, side * hw * ct + p.shift, hipY, -side * hw * st, -hip, p.twist, legRoll, J.hip);
+      joint(root, side * hw * ct + p.shift, hipY, -side * hw * st, -hip, p.twist, legRoll + side * b.astride, J.hip);
       part(CAPSULE, L.thighs, J.hip, 0, -thigh / 2, 0, 0.09 * H * limb, thigh + 0.05 * H, 0.096 * H * limb);
       if (a.bottom === 'shorts') part(TAPER, L.hem, J.hip, 0, -0.065 * H, 0, 0.12 * H * limb, 0.14 * H, 0.125 * H * limb);
       joint(J.hip, 0, -thigh, 0, knee, 0, 0, J.knee);
@@ -810,9 +811,10 @@ export function createRig(THREE: Three, emit: Emit) {
         cupAt.set(-side * 0.024 * H, -0.02 * H, 0.012 * H).applyMatrix4(hm);
         J.cup.copy(root).setPosition(cupAt);
         const tilt = -0.75 * b.sip, c = Math.cos(tilt), s = Math.sin(tilt);
-        part(TAPER, L.cup, J.cup, 0, 0, 0, 0.046 * H, 0.075 * H, 0.046 * H, tilt, 0, Math.PI);
-        part(CYLINDER, L.lid, J.cup, 0, 0.04 * H * c, 0.04 * H * s, 0.05 * H, 0.012 * H, 0.05 * H, tilt);
-        part(CYLINDER, L.cupSleeve, J.cup, 0, 0, 0, 0.049 * H, 0.028 * H, 0.049 * H, tilt);
+        const cup = b.cup;
+        part(TAPER, L.cup, J.cup, 0, 0, 0, 0.046 * H * cup, 0.075 * H * cup, 0.046 * H * cup, tilt, 0, Math.PI);
+        part(CYLINDER, L.lid, J.cup, 0, 0.04 * H * c, 0.04 * H * s, 0.05 * H * cup, 0.012 * H * cup, 0.05 * H * cup, tilt);
+        part(CYLINDER, L.cupSleeve, J.cup, 0, 0, 0, 0.049 * H * cup, 0.028 * H * cup, 0.049 * H * cup, tilt);
       }
       if (side < 0 && a.glass && !a.coffee) {
         // A tumbler, held like the cup: the drink in it stays below the rim.
@@ -853,6 +855,7 @@ export function createRig(THREE: Three, emit: Emit) {
       part(BOX, L.brow, J_, s * 0.15 * hh, 0.665 * hh, 0.36 * hh, 0.14 * hh, 0.035 * hh, 0.04 * hh, -0.3, 0, -s * 0.08);
     }
     let top = 1.0;
+    const on = b.hat;
     const cap = () => part(SPHERE, L.hair, J_, 0, 0.64 * hh, -0.06 * hh, 0.84 * hh, 0.74 * hh, 0.9 * hh);
     const under = () => part(SPHERE, L.hair, J_, 0, 0.52 * hh, -0.1 * hh, 0.82 * hh, 0.62 * hh, 0.82 * hh);
     switch (a.hairStyle) {
@@ -902,22 +905,22 @@ export function createRig(THREE: Three, emit: Emit) {
         break;
       case 'cap':
         under();
-        part(SPHERE, L.hat, J_, 0, 0.84 * hh, -0.02 * hh, 0.86 * hh, 0.5 * hh, 0.9 * hh);
-        part(CYLINDER, L.hat, J_, 0, 0.74 * hh, 0.4 * hh, 0.62 * hh, 0.035 * hh, 0.5 * hh, 0.12);
+        part(SPHERE, L.hat, J_, 0, 0.84 * hh, -0.02 * hh, 0.86 * hh * on, 0.5 * hh * on, 0.9 * hh * on);
+        part(CYLINDER, L.hat, J_, 0, 0.74 * hh, 0.4 * hh, 0.62 * hh * on, 0.035 * hh * on, 0.5 * hh * on, 0.12);
         top = 1.09;
         break;
       case 'beanie':
         under();
-        part(SPHERE, L.hat, J_, 0, 0.82 * hh, -0.03 * hh, 0.88 * hh, 0.7 * hh, 0.92 * hh);
-        part(CYLINDER, L.accentDark, J_, 0, 0.64 * hh, -0.02 * hh, 0.9 * hh, 0.14 * hh, 0.94 * hh, -0.1);
-        part(SPHERE, L.accentDark, J_, 0, 1.2 * hh, -0.05 * hh, 0.2 * hh, 0.2 * hh, 0.2 * hh);
+        part(SPHERE, L.hat, J_, 0, 0.82 * hh, -0.03 * hh, 0.88 * hh * on, 0.7 * hh * on, 0.92 * hh * on);
+        part(CYLINDER, L.accentDark, J_, 0, 0.64 * hh, -0.02 * hh, 0.9 * hh * on, 0.14 * hh * on, 0.94 * hh * on, -0.1);
+        part(SPHERE, L.accentDark, J_, 0, 1.2 * hh, -0.05 * hh, 0.2 * hh * on, 0.2 * hh * on, 0.2 * hh * on);
         top = 1.17;
         break;
       case 'brim':
         under();
-        part(CYLINDER, L.hat, J_, 0, 0.82 * hh, -0.01 * hh, 1.4 * hh, 0.035 * hh, 1.45 * hh);
-        part(CYLINDER, L.hat, J_, 0, 0.98 * hh, -0.01 * hh, 0.82 * hh, 0.3 * hh, 0.86 * hh);
-        part(CYLINDER, L.accentDark, J_, 0, 0.87 * hh, -0.01 * hh, 0.84 * hh, 0.07 * hh, 0.88 * hh);
+        part(CYLINDER, L.hat, J_, 0, 0.82 * hh, -0.01 * hh, 1.4 * hh * on, 0.035 * hh * on, 1.45 * hh * on);
+        part(CYLINDER, L.hat, J_, 0, 0.98 * hh, -0.01 * hh, 0.82 * hh * on, 0.3 * hh * on, 0.86 * hh * on);
+        part(CYLINDER, L.accentDark, J_, 0, 0.87 * hh, -0.01 * hh, 0.84 * hh * on, 0.07 * hh * on, 0.88 * hh * on);
         top = 1.13;
         break;
     }

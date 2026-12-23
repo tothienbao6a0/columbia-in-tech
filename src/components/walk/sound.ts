@@ -38,6 +38,7 @@ import {
   type LayerGains,
   type Murmur,
   type SaxPhrase,
+  footing,
 } from './sound-mix';
 import { groundAt } from './world';
 
@@ -49,6 +50,8 @@ export type SoundState = {
   moving: number;
   /** Paws put down this frame: how many, and which side the last was (0 left, 1 right). */
   paws?: number;
+  /** They come down in the bay (true), or on something over it (false); left out, the street plan says. */
+  wet?: boolean;
   side?: 0 | 1;
   /** Seconds, the host's clock. */
   time: number;
@@ -586,7 +589,7 @@ export function createSoundscape(at: SoundState): Soundscape {
     // Paws: every frame, so a landing is never late.
     const n = Math.min(2, state.paws ?? 0);
     if (n > 0 && !force) {
-      const ground = state.s !== undefined && Number.isFinite(state.s) ? groundAt(state.s, state.offset) : 'paving';
+      const ground = state.s !== undefined && Number.isFinite(state.s) ? footing(groundAt(state.s, state.offset), state.wet) : 'paving';
       for (let i = 0; i < n; i++) g.playStep(footstep(ground, state.moving, state.side ?? 0), now + 0.005 + i * 0.03);
     }
     // Levels: ten times a second is plenty for glides of most of a second.

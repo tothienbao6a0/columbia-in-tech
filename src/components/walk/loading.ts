@@ -3,7 +3,7 @@
  * steps of the build (scene.ts), the entrance's own clock, and the climbing
  * heights (terrain.ts) built a slice at a time once the planet is up.
  */
-import type { Span, Terrain } from './terrain';
+import type { Solid, Span } from './terrain';
 
 /** The most one frame can move the entrance, seconds. */
 const ENTRANCE_STEP = 0.5;
@@ -37,7 +37,7 @@ export function slices<T>(list: readonly T[], size: number): T[][] {
 }
 
 /** Terrains of different parts, answering as one. `list` may still be growing. */
-export function joinTerrains(list: readonly Terrain[]): Terrain {
+export function joinTerrains(list: readonly Solid[]): Solid {
   const out: Span[] = [];
   return {
     get count() {
@@ -48,5 +48,7 @@ export function joinTerrains(list: readonly Terrain[]): Terrain {
       for (const t of list) out.push(...t.spansAt(dir, margin));
       return out;
     },
+    sight: (a, b) => list.reduce((first, t) => Math.min(first, t.sight(a, b)), 1),
+    take: (p, away) => list.reduce((found, t) => t.take(p, away) || found, false),
   };
 }

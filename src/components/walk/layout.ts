@@ -2,8 +2,8 @@
  * What stands where in the two cities: the street plan as data. Each entry
  * places a prop by distance along the loop (s) and offset from it; the
  * engine stands it up (rigid, facing the road, on a stone plinth) or lays
- * it along the road (bent to the curve). Also the letters' spots, the
- * delivery spot at the Flatiron crossing, and which ground is solid.
+ * it along the road (bent to the curve). Also the stops
+ * of the lion's rounds, its home at the Flatiron crossing, and which ground is solid.
  */
 import type { Part, Prop } from './kit';
 import { brownstoneRow, prewarApartment, riversideEdge, storefronts } from './props/broadway';
@@ -22,7 +22,7 @@ import { AVENUE, JUNCTIONS, K, PIER, R, SIDE, SIDE_STREETS, cityAt, latitudeAt, 
 export const HUB = { s: 0, offset: 12 };
 
 /**
- * The letters' spots, raw plan s and offset: what the lion's rounds call at. Half wait on the loop, half down
+ * The stops, raw plan s and offset: what the lion's rounds call at. Half wait on the loop, half down
  * a side street or round the corner on a perimeter avenue, so fetching them means turning off.
  */
 export const TOUR: { s: number; offset: number }[] = [

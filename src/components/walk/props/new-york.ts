@@ -16,7 +16,7 @@
  *
  * Plain data in metres, fronts facing −z (see ../kit.ts). Deterministic.
  */
-import { box, cone, cylinder, dome, gable, mulberry32, pyramid, rowX, sphere, torus, wedge, type Part, type Prop, type Shape, type Tone } from '../kit';
+import { box, cone, cylinder, dome, gable, mulberry32, pyramid, rowX, sphere, torus, wedge, type Part, type Prop, type Shape, type Tone, soft } from '../kit';
 import { inscription, pediment, place, roll } from './classical';
 import { downpipe, fireEscape, freightDoor, louvre, onFace, serviceDoor, wallLamp, wallWindow, type Face } from './walls';
 
@@ -506,7 +506,7 @@ export function brooklynTower(): Prop {
   const zs = [0, 2.6, 5.4, 8.6, 12, half - 0.3];
   for (const x of px)
     for (const s of SIDES) {
-      for (let i = 0; i + 1 < zs.length; i++) add(barYZ(x, cableY(zs[i]!), s * zs[i]!, cableY(zs[i + 1]!), s * zs[i + 1]!, 0.24, IR));
+      for (let i = 0; i + 1 < zs.length; i++) add({ ...barYZ(x, cableY(zs[i]!), s * zs[i]!, cableY(zs[i + 1]!), s * zs[i + 1]!, 0.24, IR), cable: true });
       for (const z of [4, 6.4, 8.8, 11.2, 13.6]) add(box(x, deck + 0.3, s * z, 0.09, cableY(z) - deck - 0.35, 0.09, IR));
       if (x) for (const z of [5.2, 8.8, 12.4]) add(barYZ(x, deck + 0.4, s * z, cableY(2.6) - 0.5, s * (D / 2 + 0.3), 0.09, IR));
     }
@@ -882,8 +882,8 @@ export function loftBuilding(opts: { seed: number }): Prop {
   const shopL = colX(door === 0 ? 1 : 0), shopR = colX(door === 0 ? bays : bays - 1), shopW = shopR - shopL;
   // Over the shop: one long awning, one to a bay, or an iron loading canopy hung on rods.
   const cloth = pick(r, ['columbia', SL, 'bark', 'copper'] as const), cover = q();
-  if (cover < 0.4) add(wedge((shopL + shopR) / 2, 2.75, zf - 1.0, shopW - 0.3, 0.75, 1.4, cloth));
-  else if (cover < 0.7) for (let i = 0; i < bays; i++) { if (i !== door) add(wedge(bayX(i), 2.8, zf - 0.95, pitch - 0.55, 0.8, 1.3, cloth), box(bayX(i), 2.55, zf - 1.57, pitch - 0.55, 0.26, 0.06, i % 2 ? CR : cloth)); }
+  if (cover < 0.4) add(soft(wedge((shopL + shopR) / 2, 2.75, zf - 1.0, shopW - 0.3, 0.75, 1.4, cloth)));
+  else if (cover < 0.7) for (let i = 0; i < bays; i++) { if (i !== door) add(soft(wedge(bayX(i), 2.8, zf - 0.95, pitch - 0.55, 0.8, 1.3, cloth)), box(bayX(i), 2.55, zf - 1.57, pitch - 0.55, 0.26, 0.06, i % 2 ? CR : cloth)); }
   else {
     add(box((shopL + shopR) / 2, 3.05, zf - 0.95, shopW - 0.1, 0.22, 1.45, IR), box((shopL + shopR) / 2, 3.27, zf - 0.93, shopW - 0.4, 0.08, 1.2, GL));
     for (let i = 0; i <= bays; i += 1) if (colX(i) > shopL - 0.1 && colX(i) < shopR + 0.1) add(barYZ(colX(i), 3.2, zf - 1.55, 4.0, zf - 0.4, 0.08, IR));

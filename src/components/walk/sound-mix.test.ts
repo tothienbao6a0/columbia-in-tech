@@ -9,6 +9,7 @@ import {
   ZONE_MIX,
   birdCall,
   cueOf,
+  footing,
   footstep,
   type Cue,
   hornCall,
@@ -150,10 +151,10 @@ describe('footsteps', () => {
 });
 
 describe("the lion's own sounds", () => {
-  const cues: Cue[] = ['roar', 'pounce', 'land', 'skid', 'wall', 'catch', 'deliver', 'late', 'honk', 'finish'];
+  const cues: Cue[] = ['roar', 'pounce', 'land', 'skid', 'wall', 'honk', 'boing', 'burst', 'clatter', 'slam', 'wind', 'answer', 'splash', 'purr', 'clap', 'whoosh', 'whack', 'clang', 'bang', 'beep', 'warn', 'alarm', 'siren', 'engine'];
   it('are all short, audible and playable: pitches above zero, attacks inside their length', () => {
     for (const c of cues)
-      for (const k of c === 'land' ? [0, 0.5, 1] : [0, 1, 3, 12])
+      for (const k of ['land', 'slam', 'clatter', 'wind', 'splash', 'whack', 'bang', 'beep', 'siren', 'whoosh'].includes(c) ? [0, 0.5, 1] : c === 'roar' ? [0.25, 1, 2] : [0, 1, 3, 12])
         for (const v of cueOf(c, k)) {
           expect(v.freqs.length).toBeGreaterThan(1);
           expect(Math.min(...v.freqs)).toBeGreaterThan(20);
@@ -163,12 +164,13 @@ describe("the lion's own sounds", () => {
           expect(v.t + v.dur).toBeLessThan(2.5);
         }
   });
-  it('climb with a run of catches, up the scale the rest of the street is in', () => {
-    const pitch = (k: number) => cueOf('catch', k)[0].freqs[0];
-    for (let k = 1; k < 9; k++) expect(pitch(k)).toBeGreaterThan(pitch(k - 1));
-    for (let k = 0; k < 9; k++) expect(snapToScale(pitch(k))).toBeCloseTo(pitch(k), 1);
+  it('spring higher each time in a row', () => {
+    for (let k = 1; k < 5; k++) expect(cueOf('boing', k)[0].freqs[1]).toBeGreaterThan(cueOf('boing', k - 1)[0].freqs[1]);
   });
   it('land harder from higher', () => {
+    expect(cueOf('splash', 1)[1].gain).toBeGreaterThan(cueOf('splash', 0)[1].gain * 2);
+    // In the bay he splashes, on a bridge over it he does not, and the plan speaks for the lion on its rounds.
+    expect([footing('gravel', true), footing('water', false), footing('water'), footing('lawn', false)]).toEqual(['water', 'paving', 'water', 'lawn']);
     expect(cueOf('land', 1)[0].gain).toBeGreaterThan(cueOf('land', 0)[0].gain * 2);
   });
 });

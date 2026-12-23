@@ -8,7 +8,7 @@
  * rotations this file needs, so the trigonometry lives in one place.
  */
 
-import { type Part, type Prop, type Shape, type Tone, box, cylinder, cone, dome, mulberry32, sphere, torus } from '../kit';
+import { type Part, type Prop, type Shape, type Tone, box, cylinder, cone, dome, mulberry32, sphere, torus, soft } from '../kit';
 import type { Canopy, CanopyPart } from '../render';
 import { PROUD, type SignedProp } from '../signs-atlas';
 
@@ -515,7 +515,7 @@ export function halalCart(): Prop {
   const R = 1.2;
   const H = 0.45;
   const slope = Math.atan2(H, R);
-  parts.push(cylinder(0, 1.25, 0, 0.045, yb + H - 1.25, 'iron'), cone(0, yb, 0, 2 * R, H, 'red'));
+  parts.push(cylinder(0, 1.25, 0, 0.045, yb + H - 1.25, 'iron'), soft(cone(0, yb, 0, 2 * R, H, 'red')));
   for (let k = 0; k < 16; k += 2) {
     const a = ((k + 0.5) * TAU) / 16;
     for (const [r0, r1, w] of [[0.15, 0.6, 0.2], [0.6, R, 0.44]]) {

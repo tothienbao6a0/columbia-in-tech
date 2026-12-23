@@ -478,3 +478,29 @@ export function tailFlick(time: number): number {
   const f = t - n * 4.7 - 1.2 * hash(n + 9);
   return f >= 0 && f < 0.5 ? Math.sin((Math.PI * f) / 0.5) : 0;
 }
+
+/* ── What he does besides run (play/acts.ts writes it) ────────────── */
+
+/**
+ * A pose laid over the gait: a swipe, a roll, holding still to be petted. All in lion units (he stands about 1 to the
+ * crown) and radians; `w` 0..1 is how much of it there is, and at 0 none of the rest is read.
+ */
+export type Act = {
+  w: number;
+  /** The trunk, added to the gait's: up, nose down, its left side up, to its left; the back arched; the head down and to its left; the jaw. */
+  y: number;
+  pitch: number;
+  roll: number;
+  yaw: number;
+  flex: number;
+  nod: number;
+  face: number;
+  jaw: number;
+  /** The whole animal, paws and all, about its middle: round on the spot, over its side, head over heels. Not weighted by `w`. */
+  spin: number;
+  over: number;
+  flip: number;
+  /** Where each paw is held (front left, front right, hind left, hind right): out to its left, up, ahead, and how surely, 0..1. */
+  paws: Float64Array;
+};
+export const createAct = (): Act => ({ w: 0, y: 0, pitch: 0, roll: 0, yaw: 0, flex: 0, nod: 0, face: 0, jaw: 0, spin: 0, over: 0, flip: 0, paws: new Float64Array(16) });

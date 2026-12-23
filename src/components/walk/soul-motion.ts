@@ -75,6 +75,9 @@ export function bannerAngles(t: number, n: number, seed: number, out: { [i: numb
  * `sw` × `sh` in size, so it swings with its strip and never straddles a seam. The second banner used
  * to carry one cream square on bare blue: next to the painted banner it read as a placeholder.
  */
+type Point = { x: number; y: number; z: number };
+/** Which way across the trim is laid for whoever looks from `eye` at a banner hung `at`, its front facing `front`: −1 seen from behind, so the mark still opens to the right. Nobody there: 1, as it hangs on the page. */
+export const faceFor = (eye: Point | null, at: Point, front: Point): 1 | -1 => (eye && (eye.x - at.x) * front.x + (eye.y - at.y) * front.y + (eye.z - at.z) * front.z < 0 ? -1 : 1);
 export type TrimPiece = { k: number; dx: number; dy: number; sw: number; sh: number };
 export const BANNER_TRIM = 6;
 export function bannerTrim(w: number, h: number, strips: number): TrimPiece[] {

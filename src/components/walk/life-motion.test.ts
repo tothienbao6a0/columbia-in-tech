@@ -540,7 +540,7 @@ describe('traffic', () => {
     expect(yieldTo(track, c, lionAt(125, 3), y).gap).toBe(Infinity); // behind it
     expect(yieldTo(track, c, lionAt(160 + YIELD.look + 5, 3), y).gap).toBe(Infinity); // too far ahead to matter yet
     expect(yieldTo(track, c, lionAt(141 + 1, 3 + 1.5), y).gap).toBeLessThanOrEqual(0); // at its front wing: hold
-    // At the courier's keep-right line (1.2 m off the centre), walking straight: a car passes, warily; turned toward the traffic it is in the way.
+    // At the lion's keep-right line (1.2 m off the centre), walking straight: a car passes, warily; turned toward the traffic it is in the way.
     yieldTo(track, car(10, 7, 7, 4.3), lionAt(140, 1.2, 0), y);
     expect(y.gap).toBe(Infinity);
     expect(y.near).toBe(true);
@@ -592,7 +592,7 @@ describe('traffic', () => {
   });
 
   it('keeps the bus off the lion as it walks its rounds at the centre line, turned toward the traffic', () => {
-    // The courier keeps 1.2 m right of the centre line; a bus's flank is 1.78 m from it.
+    // The lion keeps 1.2 m right of the centre line; a bus's flank is 1.78 m from it.
     const cars = [car(0, 5.6, 5.6, 9, VEHICLE_WIDTH.bus), car(60, 7.5, 7.5, 4.5)];
     let worst = Infinity;
     drive(track, cars, 20, (time) => lionAt(150 + 0.5 * time, 1.2, 0.6 * Math.sin(time)), (cs, l) => {

@@ -83,6 +83,7 @@ import {
   busk,
   chain,
   clampToLead,
+  faceFor,
   crankAngle,
   flagAngles,
   flushPoint,
@@ -113,7 +114,7 @@ import {
   type Puff,
   type Toss,
 } from './soul-motion';
-import { passed, whirl, type Shock } from './roar';
+import { QUIET, passed, whirl, type Shock } from './roar';
 import { R, ZONES, propFrame } from './world';
 
 type Three = typeof THREE_NS;
@@ -148,8 +149,6 @@ const C = {
 };
 
 const PUFF = 5;
-
-const QUIET: Shock = { age: -1, s: 0, o: 0 };
 
 export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: boolean }) {
   const small = opts.small;
@@ -286,10 +285,11 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     up.set(0, 1, 0).applyQuaternion(tq);
     lanterns.push({ c: pos.clone().addScaledVector(up, 0.24), up: up.clone() });
   }
+  let reader: THREE_NS.Vector3 | null = null;
   /** Flag panels and banner strips: how many boxes each cloth is cut into. */
   const PANELS = 6, STRIPS = 3;
   /** A second banner on the other side of each lamp's post, hung from its own arm, free to sway. */
-  type Banner = { hinge: M4; arm: M4; w: number; h: number; d: number; s: number; o: number; seed: number; trim: ReturnType<typeof bannerTrim> };
+  type Banner = { hinge: M4; arm: M4; w: number; h: number; d: number; s: number; o: number; seed: number; trim: ReturnType<typeof bannerTrim>; /** Where it hangs and the way its front faces; and 1 lettered for the front, −1 for whoever plays behind it. */ at: THREE_NS.Vector3; front: THREE_NS.Vector3; side: 1 | -1 };
   const banners: Banner[] = [];
   const lampTops = new Set<number>();
   for (const pp of placed) {
@@ -322,7 +322,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     const postTop = top.clone().addScaledVector(out, -1).addScaledVector(up, 0.04);
     const arm = new THREE.Matrix4().makeBasis(ax, up, az).setPosition(postTop.addScaledVector(dir, armLen / 2));
     const at = streetOf(hingeAt.x, hingeAt.y, hingeAt.z, { s: 0, o: 0 });
-    banners.push({ hinge, arm: arm.scale(ts.set(armLen, 0.045, 0.045)), w: pp.part.size[0], h: pp.part.size[1], d: pp.part.size[2] + 0.01, s: at.s, o: at.o, seed: banners.length * 1.37, trim: bannerTrim(pp.part.size[0], pp.part.size[1], STRIPS) });
+    banners.push({ hinge, arm: arm.scale(ts.set(armLen, 0.045, 0.045)), w: pp.part.size[0], h: pp.part.size[1], d: pp.part.size[2] + 0.01, s: at.s, o: at.o, seed: banners.length * 1.37, trim: bannerTrim(pp.part.size[0], pp.part.size[1], STRIPS), at: hingeAt.clone(), front: az.clone(), side: 1 });
     if (!lampTops.has(li)) {
       lampTops.add(li);
       addPerch(L.c.clone().addScaledVector(L.up, 0.42).addScaledVector(dir, 0.12));
@@ -412,12 +412,12 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
 
   const lion = { s: 0, o: 0 };
   /** The roar the leaves are flying from. */
-  const shock: Shock = { age: -1, s: 0, o: 0 };
+  const shock: Shock = { ...QUIET };
   const blown = { out: 0, up: 0, turn: 0, ds: 0, dO: 0 };
   /** How far the roar has thrown leaf i, which would be at (s, o). */
   function blow(i: number, s: number, o: number) {
     const ds = wrapDelta(s - shock.s), dO = o - shock.o, d = Math.hypot(ds, dO) || 1;
-    whirl(passed(shock.age, d), d, (leafSeed[i] * 3.7) % 1, blown);
+    whirl(passed(shock.age, d, shock.reach), d, (leafSeed[i] * 3.7) % 1, blown, shock.reach);
     blown.ds = (ds / d) * blown.out;
     blown.dO = (dO / d) * blown.out;
   }
@@ -758,7 +758,10 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     // ── Banners: near the lion they sway; far off they keep their last pose.
     for (let i = 0; i < banners.length; i++) {
       const b = banners[i];
-      if (!all && Math.abs(wrapDelta(b.s - lion.s)) > 45) {
+      // One box is the mark on both faces, so from behind it reads backwards: a player gets the face he sees.
+      const side = faceFor(reader, b.at, b.front), turned = side !== b.side;
+      b.side = side;
+      if (!all && !turned && Math.abs(wrapDelta(b.s - lion.s)) > 45) {
         cursor[BOX] += 1 + STRIPS + BANNER_TRIM;
         continue;
       }
@@ -775,7 +778,7 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       for (let j = 0; j < BANNER_TRIM; j++) {
         const t = b.trim[j], th = angles[t.k];
         const y = -(links[2 * t.k] + 0.5 * seg * Math.cos(th)) + t.dy * Math.cos(th), z = links[2 * t.k + 1] + 0.5 * seg * Math.sin(th) - t.dy * Math.sin(th);
-        part(BOX, K.cream, b.hinge, t.dx, y, z, t.sw, t.sh, b.d + 0.016, -th);
+        part(BOX, K.cream, b.hinge, t.dx * b.side, y, z, t.sw, t.sh, b.d + 0.016, -th);
       }
     }
 
@@ -865,13 +868,15 @@ export function createSoul(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       meshes: meshes.length,
       draws: meshes.length * 3 - 1,
     },
-    /** One frame. `roar` is the lion's voice, if it has just used it (roar.ts). */
-    update(time: number, dt: number, lionDir: [number, number, number], roar: Shock = QUIET) {
+    /** One frame. `roar` is the lion's voice, if it has just used it (roar.ts); `eye` where a player looks from, null when nobody plays. */
+    update(time: number, dt: number, lionDir: [number, number, number], roar: Shock = QUIET, eye: THREE_NS.Vector3 | null = null) {
+      reader = eye;
       streetOf(lionDir[0], lionDir[1], lionDir[2], lion);
       if (shock.age >= 0 && roar.age < shock.age) settleLeaves();
       shock.age = roar.age;
       shock.s = roar.s;
       shock.o = roar.o;
+      shock.reach = roar.reach;
       for (let i = 0; i < birds.length; i++) stepBird(birds[i], dt, perches, nPerch, lion.s, lion.o, sim, roar.age >= 0 && roar.age < 0.5);
       stepFlush(flush, dt, dog.s, dog.o, dog.heading, perches, nPerch, -4.0, -1.4, sim);
       for (let i = 0; i < nLeaves; i++) {

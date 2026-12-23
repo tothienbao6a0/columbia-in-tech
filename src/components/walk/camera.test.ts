@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CAM, CHASE, FEEL, SHAKE, chaseRig, fadeShake, shakeAt, PERCH, bankStep, createPerch, gazePitch, horizonY, perchRig, streetPitch, swayAt, yawRate, type V3 } from './camera';
+import { HOLD, LINE, LINES, pickCheek, pickLine, turnToHold, SOAR, breathAt, soarRig, ARM, HANG, MEET, createArm, hangFor, knockArm, lagAt, meetAt, stepArm, tempoAt, CAM, CHASE, FEEL, SHAKE, chaseRig, fadeShake, shakeAt, PERCH, bankStep, createPerch, gazePitch, horizonY, perchRig, streetPitch, swayAt, yawRate, type V3 } from './camera';
 
 const up: V3 = [0, 1, 0];
 const fwd: V3 = [0, 0, -1];
 const right: V3 = [-fwd[2] * up[1] + fwd[1] * up[2], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]]; // fwd × up = (1,0,0)
+
+describe('among the steel', () => {
+  it('stays where it is while that is clear, and goes back to the first only once it has been clear a while', () => {
+    expect(pickLine(() => 1, 0, 0)).toBe(0);
+    expect(pickLine(() => 1, 3, 0.1)).toBe(3);
+    expect(pickLine(() => 1, 3, LINE.settle)).toBe(0);
+  });
+  it('takes the nearest clear place, or the clearest there is', () => {
+    const to = pickLine((i) => (i === 2 || i === 11 ? 1 : 0.3), 0, 0);
+    expect(to).toBe(2);
+    expect(pickLine((i) => (i === 5 ? 0.8 : 0.2), 0, 0)).toBe(5);
+    expect(pickLine(() => 0.2, 4, 0)).toBe(4);
+    for (let i = 0; i < LINES.length; i++) expect(pickLine((j) => (j === i ? 1 : 0), 0, 0)).toBe(i);
+  });
+  it('turns after him only when he nears the edge of the picture', () => {
+    expect(turnToHold(0.2, 0.5)).toBe(0);
+    expect(turnToHold(0.9, 0.5)).toBeCloseTo(0.9 - 0.5 * HOLD);
+  });
+});
 
 describe('camera feel', () => {
   it('reads a turn toward the right as positive and its size per second', () => {
@@ -42,7 +61,7 @@ describe('the chase', () => {
       last = out.fov;
       expect(CAM.up + out.up).toBeGreaterThan(1);
     }
-    expect(CAM.fov + chaseRig(40, 1, out).fov).toBeLessThan(72);
+    expect(CAM.fov + chaseRig(40, 1, out).fov).toBeLessThan(76);
   });
   it('a knock is brief and small', () => {
     let k = 1;
@@ -55,32 +74,41 @@ describe('the chase', () => {
 
 describe('the camera off the street', () => {
   it('changes nothing on the street', () => {
-    expect(perchRig(0, 0, createPerch())).toEqual({ back: 0, up: 0, ahead: 0, lookUp: 0 });
-    expect(perchRig(PERCH.from, 0, createPerch())).toEqual({ back: 0, up: 0, ahead: 0, lookUp: 0 });
+    expect(perchRig(0, 0, 0, createPerch())).toEqual({ back: 0, up: 0, ahead: 0, lookUp: 0, yaw: 0 });
+    expect(perchRig(PERCH.from, 0, 0, createPerch())).toEqual({ back: 0, up: 0, ahead: 0, lookUp: 0, yaw: 0 });
     expect(gazePitch(createPerch())).toBeGreaterThan(0); // at street level it looks up at the buildings
   });
   it('on a roof, rises and looks down over the edge instead of into the sky', () => {
-    const roof = perchRig(15, 0, createPerch());
+    const roof = perchRig(15, 0, 0, createPerch());
     expect(roof.up).toBeCloseTo(PERCH.up, 9);
     expect(gazePitch(roof)).toBeLessThan(-0.15); // tipped down, ~−15°
     expect(gazePitch(roof)).toBeGreaterThan(-0.5); // not at its own feet
     // Eases in: no jump at any height on the way up.
     const r = createPerch();
-    let prev = gazePitch(perchRig(0, 0, r));
+    let prev = gazePitch(perchRig(0, 0, 0, r));
     for (let a = 0.25; a <= 16; a += 0.25) {
-      const g = gazePitch(perchRig(a, 0, r));
+      const g = gazePitch(perchRig(a, 0, 0, r));
       expect(Math.abs(g - prev)).toBeLessThan(0.03);
       prev = g;
     }
   });
-  it('backs off a wall it climbs, and lower its gaze toward the lion', () => {
-    const climb = perchRig(1, 1, createPerch());
-    expect(CAM.back + climb.back).toBeGreaterThan(CAM.back + 2);
-    expect(gazePitch(climb)).toBeLessThan(gazePitch(createPerch()));
+  it('climbing, pulls out and swings round to look along the wall: up it from the foot, down over the edge at the top', () => {
+    const foot = perchRig(1, 1, 12, createPerch()), top = perchRig(13, 1, 0.5, createPerch());
+    expect(CAM.back + foot.back).toBeGreaterThan(CAM.back + 2);
+    expect(foot.yaw).toBeGreaterThan(0.8); // over 45°: the wall runs away from the eye instead of filling it
+    expect(foot.yaw).toBeLessThan(1.2); // and never edge-on to it, or inside it
+    expect(gazePitch(foot)).toBeGreaterThan(0.1);
+    expect(gazePitch(top)).toBeLessThan(-0.1);
+    let prev = gazePitch(foot);
+    for (let d = 12; d >= 0; d -= 0.25) {
+      const g = gazePitch(perchRig(13 - d, 1, d, createPerch()));
+      expect(Math.abs(g - prev)).toBeLessThan(0.04);
+      prev = g;
+    }
   });
   it('writes into the rig it is given', () => {
     const r = createPerch();
-    expect(perchRig(8, 0.5, r)).toBe(r);
+    expect(perchRig(8, 0.5, 0, r)).toBe(r);
   });
 });
 
@@ -113,3 +141,81 @@ describe('street framing', () => {
   });
 });
 
+
+describe('meeting him', () => {
+  it('holds in front for the roar, comes round, and hurries for a visitor who is already off', () => {
+    expect(meetAt(0)).toBe(1);
+    expect(meetAt(MEET.hold - 0.01)).toBe(1);
+    expect(meetAt(MEET.hold + MEET.swing)).toBe(0);
+    expect(meetAt(0.3 + MEET.cut, 0.3)).toBe(0);
+    expect(meetAt(0.3 + MEET.cut / 2, 0.3)).toBeCloseTo(0.5, 6);
+    // Taking over once it has begun to swing does not send it back.
+    expect(meetAt(MEET.hold + 0.5, MEET.hold + 0.4)).toBe(meetAt(MEET.hold + 0.5));
+  });
+});
+
+describe('the top of a climb', () => {
+  it('hangs only over something tall, and gives the time back smoothly', () => {
+    expect(hangFor(HANG.from)).toBe(0);
+    expect(hangFor(HANG.full)).toBe(1);
+    expect(tempoAt(0.3, 0)).toBe(1);
+    expect(tempoAt(0.3, 1)).toBeCloseTo(HANG.slow, 6);
+    expect(tempoAt(5, 1)).toBe(1);
+    let prev = 1;
+    for (let t = 0; t < 1.2; t += 1 / 120) {
+      const k = tempoAt(t, 1);
+      expect(k).toBeGreaterThanOrEqual(HANG.slow - 1e-9);
+      expect(Math.abs(k - prev)).toBeLessThan(0.13);
+      prev = k;
+    }
+    expect(prev).toBe(1);
+  });
+});
+
+describe('the sprung arm', () => {
+  it('drops under a landing, comes back past level once, and settles within half a second or so', () => {
+    const a = createArm(), out = { dip: 0, lens: 0 };
+    knockArm(a, ARM.land, 80);
+    let low = 0, wide = 0;
+    for (let t = 0; t < 0.8; t += 1 / 60) {
+      stepArm(a, 1 / 60, out);
+      low = Math.min(low, out.dip);
+      wide = Math.max(wide, out.lens);
+    }
+    expect(low).toBeLessThan(-0.15);
+    expect(low).toBeGreaterThanOrEqual(-ARM.most);
+    expect(wide).toBeLessThanOrEqual(ARM.lens);
+    expect(Math.abs(out.dip)).toBeLessThan(0.01);
+  });
+  it('lets him get away and catches up, within a metre or two', () => {
+    expect(lagAt(15, 15)).toBe(0);
+    expect(lagAt(15, 0)).toBeLessThanOrEqual(1.5);
+    expect(lagAt(15, 11)).toBeGreaterThan(0.4);
+    expect(lagAt(0, 15)).toBeGreaterThanOrEqual(-0.7);
+  });
+});
+
+it('on the wind the camera falls back and looks down, and does nothing on the ground', () => {
+  const p = createPerch(), c = { back: 0, up: 0, lookUp: 0, fov: 0 };
+  soarRig(0, p, c);
+  expect([p.back, p.up, c.fov]).toEqual([0, 0, 0]);
+  soarRig(1, p, c);
+  expect(p.back).toBe(SOAR.back);
+  expect(p.lookUp).toBeLessThan(-1);
+});
+
+it('comes round to see a held roar coming, not for a tap and not at a run', () => {
+  expect(breathAt(-1, 0)).toBe(0);
+  expect(breathAt(0.15, 0)).toBe(0);
+  expect(breathAt(1, 0)).toBe(1);
+  expect(breathAt(1, 12)).toBe(0);
+});
+
+it('a roar beside a wall is seen from the side with room, or from behind when there is none', () => {
+  const only = (clear: number) => (side: number) => (side === clear ? 1 : 0.4);
+  expect(pickCheek(() => 1, 1)).toBe(1);
+  expect(pickCheek(() => 1, -1)).toBe(-1);
+  expect(pickCheek(only(-1), 1)).toBe(-1);
+  expect(pickCheek(only(1), -1)).toBe(1);
+  expect(pickCheek(() => 0.9, 1)).toBe(0);
+});

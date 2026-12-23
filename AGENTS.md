@@ -40,10 +40,22 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
     by `sculpt.ts`), `lion.ts` (the skeleton) and `lion-motion.ts` (its gaits: a
     planted paw never slides, and `lion.test.ts` holds it to that). With no one playing
     it does its rounds (`game.ts`, `navigation.ts`). Played, it is `prowl.ts`:
-    `run.ts` (speed, grip, skids) plus `climb.ts` (pounces, vaults, walls), and
-    the game round it is the letter run, `rush.ts` (its clock is set by two bots,
-    `rush-play.test.ts`: retune against them); `roar.ts` is what a roar
-    does to the street, `fx.ts` the letters, dust and light, `Hud.tsx` the words.
+    `run.ts` (speed, grip, skids) plus `climb.ts` (pounces, vaults, walls,
+    springs, hanging on the wind) and `cables.ts` (up the bridges). It is free roam:
+    no score, no goal, no words but the key hints (`Hud.tsx`). The city answers him
+    instead: `toys.ts` (loose things, hydrants that burst; `toys-view.ts` draws them),
+    parts marked `soft` in `kit.ts` that spring him, `roar.ts` (what a roar or a hard
+    landing does to the street), `fx.ts` (dust, rings, leaves), `water.ts` (the bay's splashes, rings
+    and wake; `water-view.ts` draws them). The camera goes round what hides him (`camera.ts` LINES, `terrain.ts` sight).
+    `play/` is loaded when play begins, and put away when it ends: `play.ts` conducts, the rest is pure with a `*-view.ts` to draw it.
+    One rule: whatever he can touch answers three verbs: hit it (click or J), greet or grab it (F), land on it or roar at it.
+    `crowd.ts` (people: they pet, hug, ride, tumble, and always get up; he never harms one), `fight.ts` and `acts.ts` (the combo,
+    the dodge on Q, his poses), `foes.ts` (runaway machines only: scout, flyer, heavy), `heat.ts` (trouble brings more, quiet
+    lets it go), `hauler.ts` (the big one), `loose.ts` (cars and street furniture, moved by the physics in `toys.ts`).
+    `play/play.test.ts` lets a brawler, a friend and an idler loose in all of it.
+    What only play shows (`bridge-legs.ts`, the played ground and parts) has its own meshes or shader programs: one
+    extra word in a shader the resting page uses changes its rounding, and so its pixels. `playground.test.ts`
+    lets two players loose from many starts: never stuck, always a way down.
   - Then life, ground, sky, horizon, ink. Every module
     that computes is pure and tested beside it; `Walk.tsx` only wires them up.
   - Each frame, `cull.ts` leaves out props behind the planet's limb, outside

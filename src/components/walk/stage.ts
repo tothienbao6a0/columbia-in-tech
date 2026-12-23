@@ -19,13 +19,13 @@ export const STAGE = {
   diveSeconds: 2.1,
   riseSeconds: 1.5,
   /** Seconds the lion stands on its landing, taking in the view, before it goes back to its rounds (any key takes over sooner). */
-  restSeconds: 1.8,
+  restSeconds: 6,
   /** Seconds the orb takes to open from nothing when the intro lands. */
   appearSeconds: 0.9,
   /**
    * In orbit the camera looks along the loop's axis, from the sunny side, raised this far (radians)
    * toward the lion. The loop then wraps the top of the globe as a band (its streets, the landmarks on
-   * the rim in profile) and the planet turns like a globe as the courier walks. At 0.32 the band sank
+   * the rim in profile) and the planet turns like a globe as the lion walks. At 0.32 the band sank
    * into the rim and the face of the orb was only the polar city: a generic town, not these two.
    */
   tilt: 0.62,
@@ -139,7 +139,7 @@ export const HORIZON_ALT = 30;
 /**
  * Where a dive lands: composed shots, one per stretch of the loop, the lion placed and turned so the
  * follow camera frames the place (s and offset in raw plan units like layout.ts RAW, `face` in degrees
- * right of the loop's forward). The dive used to land wherever the courier happened to be: mid-walk
+ * right of the loop's forward). The dive used to land wherever the lion happened to be: mid-walk
  * facing nowhere, a lamp post filling a third of the frame, the landmark out of shot. Now the globe turns the short
  * way to the nearest of these as the camera falls (swingAt), and the lion stands there a beat before
  * it goes back to its rounds. On a street, the lion and the camera behind it keep out of the traffic's

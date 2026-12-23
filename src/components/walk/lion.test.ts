@@ -38,7 +38,7 @@ const pose = (l: Lion) => {
   return out;
 };
 
-describe('lion courier', () => {
+describe('lion', () => {
   it('is two skins on one skeleton, and a few small things: cheap to draw, all casting shadows', () => {
     const lion = make(), all = meshes(lion.group), skins = all.filter((m) => (m as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh[];
     expect(skins.length).toBe(2);
@@ -57,19 +57,10 @@ describe('lion courier', () => {
     expect(size.y).toBeLessThan(1.2);
   });
 
-  it('shows the letter only while carrying', () => {
-    const lion = make();
-    expect(lion.group.getObjectById(lion.letter.id)).toBe(lion.letter);
-    lion.update(input({ carrying: true }));
-    expect(lion.letter.visible).toBe(true);
-    lion.update(input({ carrying: false }));
-    expect(lion.letter.visible).toBe(false);
-  });
-
   it('poses the same from the same run of inputs', () => {
     const a = make(), b = make();
-    run(a, 9, 90, undefined, { turn: 0.8, carrying: true });
-    run(b, 9, 90, undefined, { turn: 0.8, carrying: true });
+    run(a, 9, 90, undefined, { turn: 0.8, });
+    run(b, 9, 90, undefined, { turn: 0.8, });
     expect(pose(b)).toEqual(pose(a));
   });
 
@@ -154,7 +145,7 @@ describe('lion courier', () => {
   it('stays finite whatever it is fed', () => {
     const lion = make();
     for (const bad of [NaN, Infinity, -Infinity, 1e9, -1e9])
-      lion.update({ travel: bad, pace: bad, slip: bad, turn: bad, skid: bad, coil: bad, leap: bad, power: bad, landed: bad, roar: bad, carrying: true, time: bad, dt: bad });
+      lion.update({ travel: bad, pace: bad, slip: bad, turn: bad, skid: bad, coil: bad, leap: bad, power: bad, landed: bad, roar: bad, time: bad, dt: bad });
     lion.update(input({ dt: 5, travel: 1e6, pace: 20 }));
     expect(pose(lion).every(Number.isFinite)).toBe(true);
   });

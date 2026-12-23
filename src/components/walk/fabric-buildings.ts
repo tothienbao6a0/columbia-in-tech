@@ -18,7 +18,7 @@
  * neighbours are 12 cm apart. Faces that differ in tone stand at least 5 cm
  * apart, so nothing flickers from orbit.
  */
-import { box, cone, cylinder, mulberry32, pyramid, sphere, steps, wedge, type Part, type Tone } from './kit';
+import { box, cone, cylinder, mulberry32, pyramid, sphere, steps, wedge, type Part, type Tone, soft } from './kit';
 import type { Cover } from './masses';
 import type { City } from './world';
 
@@ -228,7 +228,7 @@ function shopfront(s: Site, r: Rng, m: Mass, frame: Tone): Part[] {
   out.push(on(m, 'front', door, -0.3, 1.25, 2.75, 0.2, 'bark'), on(m, 'front', door, 1.0, 0.8, 1.2, 0.27, 'glass'));
   // An awning over the windows, clear of the door.
   const tone = pick(r, AWNING);
-  out.push(wedge(-hand * (pitch / 2), 2.35, m.z - m.d / 2 - 0.86, L - pitch - 0.3, 0.75, 1.2, tone));
+  out.push(soft(wedge(-hand * (pitch / 2), 2.35, m.z - m.d / 2 - 0.86, L - pitch - 0.3, 0.75, 1.2, tone)));
   return out;
 }
 

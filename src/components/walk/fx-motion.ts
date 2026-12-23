@@ -1,7 +1,7 @@
 /*
- * The dust, speed lines, letters and light of the letter run, as numbers:
- * how big a puff is at an age, where a streak runs, how a letter hangs and
- * flies to the hand. fx.ts draws them; nothing here touches three.js.
+ * The dust, speed lines, rings and falling leaves, as numbers: how big a puff
+ * is at an age, where a streak runs, how a leaf comes down. fx.ts draws them;
+ * nothing here touches three.js.
  */
 export const DUST = { life: 0.5, size: 0.24 } as const;
 
@@ -16,20 +16,21 @@ export const rushAt = (speed: number) => smooth(clamp01((speed - 11.5) / 8));
 
 export type Streak = { x: number; y: number; z: number; len: number; w: number };
 /**
- * Streak `i` of `n` at a distance run of `gone` metres: out at the side of the
- * way (never across the lion or its path), coming at you as fast as it goes.
+ * Streak `i` of `n` at a distance run of `gone` metres: a dash low over the
+ * ground at the side of the way (never across the lion, his path or the sky,
+ * where they read as telephone wires), going by as fast as he goes.
  */
 export function streakAt(i: number, n: number, gone: number, rush: number, out: Streak): Streak {
   const a = (i * 0.61803) % 1, b = (i * 0.75488 + 0.31) % 1, c = (i * 0.56984 + 0.17) % 1;
   const span = 34, z = 26 - ((gone * (1.25 + 0.5 * c) + (i / n) * span) % span);
   const side = i & 1 ? 1 : -1;
   out.x = side * (2.6 + 2.6 * a);
-  out.y = 0.15 + 3.6 * b * b;
+  out.y = 0.05 + 1.1 * b * b * b;
   out.z = z;
   // Fades in far off and out behind, so none pops.
   const seen = smooth(clamp01((26 - z) / 6)) * smooth(clamp01((z + 8) / 4));
   out.len = (2.2 + 3.4 * c) * rush;
-  out.w = 0.034 * rush * seen;
+  out.w = 0.042 * rush * seen;
   return out;
 }
 
@@ -41,53 +42,26 @@ export function ringAt(t: number, speed: number, life: number, out: { r: number;
   return out;
 }
 
-export type LetterPose = { rise: number; sway: number; tilt: number; size: number; pull: number };
-/** Seconds a caught letter takes to leap up over the lion's back and drop into the satchel. */
-export const POCKET = 0.36;
 /**
- * A letter hanging (bobbing, swaying a little either side of facing you, so it
- * always shows its flap), or caught: `pull` 0..1 is how far to the satchel it
- * has flown. `sway` and `tilt` are radians from square on.
+ * The rush at the edge of the frame: strokes drawn in from the rim, as a comic
+ * draws speed. How far stroke `i` of `n` comes in from the rim (0..1 of the way
+ * it may), at `time`: each breathes on its own beat, slowly enough never to flicker.
  */
-export function letterAt(time: number, phase: number, caught: number, called: number, out: LetterPose): LetterPose {
-  out.rise = 0.12 * Math.sin(time * 2.4 + phase);
-  out.sway = 0.42 * Math.sin(time * 1.7 + phase);
-  out.tilt = 0.13 * Math.sin(time * 2.1 + phase * 1.7);
-  out.size = 1;
-  out.pull = 0;
-  if (called >= 0) {
-    // Called, it shivers and comes; the rush catches it when it is due.
-    out.pull = 0.9 * smooth(clamp01(called / 0.6));
-    out.tilt += 0.35 * Math.sin(called * 40) * (1 - out.pull);
-  }
-  if (caught >= 0) {
-    // Snatched: it is with the lion at once, turns over at the top of a hop, and is gone into the bag.
-    const u = clamp01(caught / POCKET);
-    out.pull = Math.max(out.pull, 1 - (1 - u) ** 3);
-    out.rise += 0.95 * Math.sin(Math.PI * Math.min(1, u * 1.08)) * (1 - 0.3 * u);
-    out.tilt += Math.PI * 2 * smooth(u);
-    out.size = u < 0.3 ? 1 + 0.15 * smooth(u / 0.3) : u >= 1 ? 0 : 1.15 - 0.85 * smooth((u - 0.3) / 0.7);
-  }
-  return out;
+export const EDGE = { strokes: 60, /** Where the longest may reach, in half-diagonals from the middle: he and the way ahead stay clear. */ inmost: 0.58 } as const;
+export function edgeAt(i: number, time: number, amount: number): number {
+  const a = (i * 0.61803) % 1, b = (i * 0.75488 + 0.2) % 1;
+  return clamp01(amount * (0.35 + 0.65 * a) * (0.72 + 0.28 * Math.sin(time * (5 + 5 * b) + a * 40)));
 }
+/** How much of the edge shows: only flat out, more with a head of steam, all of it for a moment on a `burst` (0..1). */
+export const edgeFor = (speed: number, flow: number, burst: number) => clamp01(smooth(clamp01((speed - 13) / 7)) * (0.28 + 0.62 * flow) + burst);
 
-/** Scraps thrown off a catch, and how long they last, seconds. */
-export const SCRAPS = 6, SCRAP_LIFE = 0.42;
-/** Scrap `i`, `t` seconds after: which way out it has gone (across the view and up, metres) and its size, against a letter's. */
-export function scrapAt(i: number, t: number, out: { x: number; y: number; size: number; turn: number }) {
-  const u = clamp01(t / SCRAP_LIFE), a = (i / SCRAPS) * Math.PI * 2 + 0.5, far = (0.75 + 0.35 * ((i * 0.618) % 1)) * (1 - (1 - u) ** 2.5);
-  out.x = Math.cos(a) * far;
-  out.y = Math.sin(a) * far + 0.25 * u - 0.7 * u * u;
-  out.turn = a + u * 5;
-  out.size = t < 0 || u >= 1 ? 0 : 0.24 * (1 - u * u);
-  return out;
-}
-
-/** The light over an address: how wide and bright, breathing, quicker as the clock runs down; `left` 0..1. */
-export function beaconAt(time: number, left: number, since: number, out: { wide: number; bright: number }) {
-  const rate = 2.2 + 4 * (1 - left);
-  const open = smooth(clamp01(since / 0.5));
-  out.wide = open * (1 + 0.07 * Math.sin(time * rate));
-  out.bright = open * (0.8 + 0.2 * Math.sin(time * rate));
+/** A leaf shaken out of a tree, `t` seconds after: how far down from where it hung, how far it has swung to a side, and its tumble. Down `h` metres it lies there, then is gone. */
+export const LEAF = { fall: 1.7, lie: 1.6 } as const;
+export function shedAt(t: number, seed: number, h: number, out: { down: number; swing: number; turn: number; size: number }) {
+  const rate = LEAF.fall * (0.75 + 0.5 * seed), lands = h / rate, u = Math.min(t, lands);
+  out.down = u * rate;
+  out.swing = 0.55 * Math.sin(u * (2.2 + seed) + seed * 9) * Math.min(1, u);
+  out.turn = u * (3 + 3 * seed) + seed * 6;
+  out.size = t < 0 ? 0 : Math.min(1, t * 8) * (1 - smooth(clamp01((t - lands) / LEAF.lie)));
   return out;
 }

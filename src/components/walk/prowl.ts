@@ -7,7 +7,8 @@
  *
  * Walk.tsx reads the keys and draws what this says; prowl.test.ts plays it.
  */
-import { BODY, createBody, leapPhase, leapPower, stepInWorld, wallAt, wallOf, type Beat, type Body } from './climb';
+import { CABLE, type Cables } from './cables';
+import { BODY, createBody, leapPhase, leapPower, stepInWorld, wallAt, wallOf, type Beat, type Body, type Lift } from './climb';
 import { RULES, resumeRounds, stepGame, type GameState } from './game';
 import { cross, rotate, signedAngle, slideStep, tangent, turned, type Blocked } from './navigation';
 import { RUN, createRun, stepRun, type Run } from './run';
@@ -27,8 +28,12 @@ export const PROWL = {
   wedged: 0.22,
   /** Easing out of something it is inside: how it feels for the way (metres), how far, and how fast it goes (m/s). */
   out: { step: 0.1, most: 1.6, speed: 6 },
-  /** Seconds between roars. */
-  roarEvery: 2.2,
+  /** Seconds between roars; the point in its breath a held one waits at (lion-motion.ts roarAt), and how long it takes to fill the chest. */
+  roarEvery: 1.4,
+  breathAt: 0.14,
+  fill: 1.1,
+  /** A roar from a height carries: full strength is worth this many metres up. */
+  roarHigh: 26,
   /** Up and down it eases from its feet: a kick off a wall in passing turns it this far, radians. */
   kickTurn: 0.75,
 } as const;
@@ -41,9 +46,11 @@ export type Command = {
   /** The leap key went down this frame; and is down. */
   leap: boolean;
   held: boolean;
+  /** The roar key likewise: a tap barks, a held one fills the chest until it is let go. */
   roar: boolean;
+  roarHeld: boolean;
 };
-export const NOTHING: Command = { forward: 0, turn: 0, sprint: false, leap: false, held: false, roar: false };
+export const NOTHING: Command = { forward: 0, turn: 0, sprint: false, leap: false, held: false, roar: false, roarHeld: false };
 
 export type Prowl = {
   run: Run;
@@ -56,15 +63,19 @@ export type Prowl = {
   wedged: number;
   /** What happened this frame. */
   beats: Beat[];
-  /** Did a roar begin this frame? Is one due whoever has the lion (its greeting)? */
+  /** Seconds it has been drawing breath for one, or −1; the voice still to come; and how strong it is, 0..1 and past 1 from up high. */
+  breath: number;
+  voice: boolean;
+  power: number;
+  /** Did a roar break this frame? Is one due whoever has the lion (its greeting)? */
   roars: boolean;
   due: boolean;
 };
 
-export const createProwl = (): Prowl => ({ run: createRun(), body: createBody(), played: false, roared: 99, wedged: 0, beats: [], roars: false, due: false });
+export const createProwl = (): Prowl => ({ run: createRun(), body: createBody(), played: false, roared: 99, wedged: 0, beats: [], breath: -1, voice: false, power: 0, roars: false, due: false });
 
-export type Ground = { terrain: Terrain; ready: boolean; /** The street plan, for the rounds. */ streets: Blocked; /** Is this roof a car's? */ sprung?: (p: Vec3, alt: number) => boolean };
-export type Rounds = { letters: readonly Vec3[]; hub: Vec3 };
+export type Ground = { terrain: Terrain; ready: boolean; /** The street plan, for the rounds. */ streets: Blocked; /** What throws it up (a burst hydrant). */ lift?: Lift; cables?: Cables };
+export type Rounds = { stops: readonly Vec3[]; hub: Vec3 };
 
 const PROBE = { spread: 0.35, step: 0.25, reach: 2.25 } as const;
 
@@ -91,12 +102,50 @@ export function slantOf(terrain: Terrain, pos: Vec3, heading: Vec3, alt: number)
   return Math.atan2((right - left) * Math.cos(PROBE.spread), (right + left) * Math.sin(PROBE.spread));
 }
 
+/** The breath, the wait at the top of it while the key is held, and the voice. */
+function drawBreath(p: Prowl, c: Command, canPlay: boolean, dt: number) {
+  if (((c.roar && canPlay) || p.due) && p.breath < 0 && !p.voice && p.roared > PROWL.roarEvery) {
+    p.breath = p.roared = 0;
+    p.due = false;
+    return;
+  }
+  p.roared += dt;
+  if (p.breath >= 0) {
+    p.breath += dt;
+    if (p.roared < PROWL.breathAt) return;
+    if (c.roarHeld && canPlay) return void (p.roared = PROWL.breathAt);
+    const full = Math.min(1, Math.max(0, (p.breath - PROWL.breathAt) / PROWL.fill));
+    p.power = 0.25 + 0.75 * full + Math.min(1, p.body.alt / PROWL.roarHigh);
+    p.breath = -1;
+    p.voice = true;
+  }
+  if (p.voice && p.roared >= ROAR.breaks) {
+    p.voice = false;
+    p.roars = true;
+  }
+}
+
+/** On a cable: drawn to the middle of it and round to face along it, unless it is steered off; and no faster than the paws can hold. */
+function balance(p: Prowl, g: GameState, cables: Cables, steer: number, dt: number) {
+  const on = cables.at(g.pos).find((c) => Math.abs(c.alt - p.body.alt) < 0.7);
+  if (!on) return;
+  p.run.v = Math.min(p.run.v, CABLE.top);
+  p.run.slip *= Math.exp(-12 * dt);
+  const k = (on.off * (1 - Math.exp(-CABLE.draw * dt))) / R, at = g.pos.map((v, i) => v + on.to[i] * k), l = Math.hypot(...at);
+  g.pos = [at[0] / l, at[1] / l, at[2] / l];
+  g.heading = tangent(g.pos, g.heading);
+  if (Math.abs(steer) > 0.4) return;
+  let off = signedAngle(g.pos, g.heading, tangent(g.pos, on.along));
+  if (Math.abs(off) > Math.PI / 2) off -= Math.sign(off) * Math.PI; // downhill is a way along it too
+  g.heading = turned(g.pos, g.heading, off * Math.min(1, CABLE.align * dt));
+}
+
 /** What a beat of the body does to the run. */
 function answer(p: Prowl, g: GameState, beat: Beat) {
   const { run } = p;
   if (beat.kind === 'pounce') run.v = Math.max(run.v, Math.min(RUN.sprint + RUN.flow + 3, Math.max(run.v, 4) + BODY.lunge[beat.chain - 1]));
   else if (beat.kind === 'vault') run.v += 0.6;
-  else if (beat.kind === 'bounce') run.v += 1.5;
+  else if (beat.kind === 'bounce') run.v = Math.min(RUN.sprint + RUN.flow, run.v + 1.5);
   else if (beat.kind === 'wall') Object.assign(run, { v: Math.min(run.v, 2), slip: 0 });
   else if (beat.kind === 'crest') run.v = Math.max(run.v, BODY.crestOn);
   else if (beat.kind === 'kick') {
@@ -105,7 +154,7 @@ function answer(p: Prowl, g: GameState, beat: Beat) {
     else g.heading = turned(g.pos, g.heading, beat.side * PROWL.kickTurn);
     run.v = Math.max(beat.side ? run.v + 1.5 : 0, BODY.kickOff + (beat.side ? 3 : 0));
     run.slip = run.yaw = run.spin = 0;
-  } else if (beat.kind === 'land' && beat.speed > 17) run.v *= 0.75; // from a great height, it costs
+  } else if (beat.kind === 'land' && beat.speed > 20) run.v *= 0.75; // from a great height, it costs
 }
 
 /** From inside something's margin (a balcony it came down half under, a rail it rose beside), the nearest way out: a direction and how far, or null in the open. */
@@ -161,14 +210,13 @@ function travel(p: Prowl, g: GameState, terrain: Terrain, forward: boolean, dt: 
 
 /**
  * One frame. Any command takes the lion; RULES.idle seconds after the last
- * one it goes back to its rounds. `flow` (0..1, rush.ts) raises its top speed.
+ * one it goes back to its rounds. `flow` (0..1, flow.ts) raises its top speed.
  */
 export function stepProwl(p: Prowl, g: GameState, c: Command, flow: number, ground: Ground, rounds: Rounds, dt: number, canPlay = true): Prowl {
   p.beats.length = 0;
   p.roars = false;
-  p.roared += dt;
   const { run, body } = p;
-  const asked = canPlay && (c.forward !== 0 || c.turn !== 0 || c.leap || c.held || c.roar);
+  const asked = canPlay && (c.forward !== 0 || c.turn !== 0 || c.leap || c.held || c.roar || c.roarHeld);
   g.idleFor = asked ? 0 : g.idleFor + dt;
   const played = asked || g.idleFor < RULES.idle;
   if (played && !p.played) {
@@ -178,18 +226,14 @@ export function stepProwl(p: Prowl, g: GameState, c: Command, flow: number, grou
   }
   if (!played && p.played) resumeRounds(g, run.v / (RULES.walk * R));
   p.played = played;
-  if (((c.roar && canPlay) || p.due) && p.roared > PROWL.roarEvery) {
-    p.roared = 0;
-    p.roars = true;
-    p.due = false;
-  }
+  drawBreath(p, c, canPlay, dt);
 
   // Off the street, or played: what stands there is real height. The rounds keep to the street plan.
   const heights = ground.ready && (played || body.alt > 0.3);
   if (!played) {
-    stepGame(g, dt, rounds.letters, rounds.hub, heights ? (at) => wallAt(ground.terrain, at, body.alt) : ground.streets);
+    stepGame(g, dt, rounds.stops, rounds.hub, heights ? (at) => wallAt(ground.terrain, at, body.alt) : ground.streets);
     Object.assign(run, { v: (g.nav?.vel ?? 0) * RULES.walk * R, slip: 0, yaw: g.nav?.turnRate ?? 0, skid: 0, spin: 0, away: false });
-    stepInWorld(body, ground.terrain, g.pos, g.heading, heights, { onward: heights, pushing: heights, speed: run.v, press: false, held: false }, dt, p.beats, ground.sprung);
+    stepInWorld(body, ground.terrain, g.pos, g.heading, heights, { onward: heights, pushing: heights, speed: run.v, press: false, held: false }, dt, p.beats);
     for (const b of p.beats) answer(p, g, b);
     return p;
   }
@@ -211,7 +255,8 @@ export function stepProwl(p: Prowl, g: GameState, c: Command, flow: number, grou
     // A wall met at a slant is run along, unless that has got it nowhere.
     let pushing = forward && !run.spin;
     if (pushing && !body.onWall && p.wedged < PROWL.wedged && wallAhead(ground.terrain, g, body.alt)) pushing = Math.abs(slantOf(ground.terrain, g.pos, g.heading, body.alt)) < PROWL.glance;
-    stepInWorld(body, ground.terrain, g.pos, g.heading, true, { onward: forward && !run.spin, pushing, speed: run.v, press: c.leap && i === 0, held: c.held }, h, p.beats, ground.sprung);
+    stepInWorld(body, ground.terrain, g.pos, g.heading, true, { onward: forward && !run.spin, pushing, speed: run.v, press: c.leap && i === 0, held: c.held, haul: c.sprint }, h, p.beats, ground.lift);
+    if (ground.cables && !body.airborne && !body.onWall && body.alt > 1) balance(p, g, ground.cables, c.turn, h);
     if (body.onWall) p.wedged = 0;
     for (; read < p.beats.length; read++) answer(p, g, p.beats[read]);
   }
@@ -238,7 +283,7 @@ function travelStreet(p: Prowl, g: GameState, streets: Blocked, dt: number): num
 /** The right of a heading. */
 export const rightOf = (pos: Vec3, heading: Vec3): Vec3 => cross(heading, pos);
 
-/** What the rig needs to show it (lion.ts LionInput, all but the clock and the letter). */
+/** What the rig needs to show it (lion.ts LionInput, all but the clock). */
 export function poseOf(p: Prowl, g: GameState) {
   const { run, body } = p, up = body.climbing > 0.5 && body.onWall;
   let landed = 0;
@@ -253,5 +298,6 @@ export function poseOf(p: Prowl, g: GameState) {
     power: leapPower(body),
     landed,
     roar: p.roared < ROAR.seconds ? p.roared : -1,
+    held: p.breath,
   };
 }

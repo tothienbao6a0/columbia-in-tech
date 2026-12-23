@@ -1,10 +1,9 @@
 /**
- * The courier's own rounds, pure and tested: what the lion does with no one
+ * The lion's own rounds, pure and tested: what the lion does with no one
  * playing, so the hero is never still. It lopes along the streets
- * (navigation.ts) to letters on the loop and round its corners and home to the
+ * (navigation.ts) to stops on the loop and round its corners and home to the
  * crossing by the Flatiron, eases in and out of its pace, and pauses a beat at
- * each pickup and delivery. Played, the lion is prowl.ts's and the letters
- * are rush.ts's; this only keeps where it is and how long it has been left.
+ * each. Played, the lion is prowl.ts's; this only keeps where it is and how long it has been left.
  *
  * Positions are unit vectors on the globe (its own space); headings are
  * unit tangent vectors at that position.
@@ -14,7 +13,7 @@ import {
   arc,
   clamp,
   clearerSide,
-  nearestLetter,
+  nearestStop,
   normalize,
   planPath,
   pursue,
@@ -44,11 +43,11 @@ export const RULES = {
   walk: 0.065,
   /** The autopilot's turning speed, radians of heading per second, at full stick. */
   turn: 2.4,
-  /** How close counts as reaching a letter or the delivery spot, radians (~5 m). */
+  /** How close counts as reaching a stop or home, radians (~5 m). */
   reach: 0.03,
   /** Seconds of no input before the autopilot takes back over. */
   idle: 6,
-  /** Seconds the finished network stays lit before a new round. */
+  /** Seconds the finished network rests before a new round. */
   encore: 8,
 } as const;
 
@@ -63,8 +62,8 @@ export const FEEL = {
   turnGain: 2.4,
   turnAccel: 10,
   /** Arrival pauses, seconds. */
-  pickupPause: 0.5,
-  deliverPause: 1,
+  stopPause: 0.5,
+  homePause: 1,
   /** Unstick: how long a blocked autopilot pushes before turning away, and for how long it turns. */
   stuckAfter: 0.4,
   unstickFor: 0.8,
@@ -87,10 +86,10 @@ export type NavMemory = {
   /** Which way round the loop it is going. */
   way: Way;
   /** Letter it is heading for (−1 = none / the hub). */
-  letter: number;
+  stop: number;
   /** Direction it chose last step, for steady steering. */
   aim: Vec3 | null;
-  /** Seconds left to stand still after a pickup or delivery. */
+  /** Seconds left to stand still at a stop or at home. */
   pause: number;
   /** Seconds it has pushed without moving, and seconds left of turning away. */
   stuckFor: number;
@@ -100,7 +99,7 @@ export type NavMemory = {
   /** Best distance left to the target so far (by road, or along the path), and seconds since it improved. */
   best: number;
   stalled: number;
-  /** A planned way round obstacles (street points), how far along it the courier is, and which target it leads to. */
+  /** A planned way round obstacles (street points), how far along it the lion is, and which target it leads to. */
   path: Street[] | null;
   pathAt: number;
   pathFor: number;
@@ -112,31 +111,29 @@ export type NavMemory = {
 export type GameState = {
   pos: Vec3;
   heading: Vec3;
-  /** Index of the city whose letter the lion carries, or −1. */
-  carrying: number;
-  delivered: boolean[];
+  /** The stop it is on its way home from, or −1. */
+  visited: number;
+  called: boolean[];
   /** Seconds since the last player input: it goes back to its rounds at RULES.idle (prowl.ts). */
   idleFor: number;
   /** Ground covered so far, metres: the paws keep time with it. */
   travel: number;
   /** Ground actually covered this step (0..1 of RULES.walk), for the gait. */
   moving: number;
-  /** Set on the step a letter is delivered. */
-  justDelivered: number;
-  /** Seconds since the last letter of the round landed, or −1 mid-round. */
+  /** Set to that stop on the step it gets home, else −1. */
+  justHome: number;
+  /** Seconds since the round was finished, or −1 mid-round. */
   finishedFor: number;
   /** Current speed, 0..1 of top speed (eased; `moving` is what was actually covered). */
   speed01?: number;
-  /** Seconds since the last delivery (for a little hop), or −1 before the first. */
-  celebrate?: number;
-  /** Where the courier is headed next (a letter, or the hub with one in its mouth), or null. */
+  /** Where it is headed next (a stop, or home from one), or null. */
   target?: Vec3 | null;
   nav?: NavMemory;
 };
 
 export function createNav(): NavMemory {
   return {
-    vel: 0, turnRate: 0, way: 1, letter: -1, aim: null, pause: 0, stuckFor: 0, unstick: 0, side: 1,
+    vel: 0, turnRate: 0, way: 1, stop: -1, aim: null, pause: 0, stuckFor: 0, unstick: 0, side: 1,
     best: Infinity, stalled: 0, path: null, pathAt: 0, pathFor: NONE, planFor: 0, retry: 0,
   };
 }
@@ -146,25 +143,24 @@ export function createGame(start: Vec3, heading: Vec3, cities: number): GameStat
   return {
     pos,
     heading: tangent(pos, heading),
-    carrying: -1,
-    delivered: Array.from({ length: cities }, () => false),
+    visited: -1,
+    called: Array.from({ length: cities }, () => false),
     idleFor: RULES.idle,
     travel: 0,
     moving: 0,
-    justDelivered: -1,
+    justHome: -1,
     finishedFor: -1,
     speed01: 0,
-    celebrate: -1,
     target: null,
     nav: createNav(),
   };
 }
 
-/** Where the courier should go next: the hub with a letter, else the nearest letter left. */
-export function nextTarget(s: GameState, letters: readonly Vec3[], hub: Vec3): { target: Vec3 | null; letter: number } {
-  if (s.carrying >= 0) return { target: hub, letter: -1 };
-  const letter = nearestLetter(s.pos, letters, s.delivered, s.nav?.letter ?? -1);
-  return { target: letter >= 0 ? letters[letter] : null, letter };
+/** Where it should go next: home from a stop, else the nearest stop left. */
+export function nextTarget(s: GameState, stops: readonly Vec3[], hub: Vec3): { target: Vec3 | null; stop: number } {
+  if (s.visited >= 0) return { target: hub, stop: -1 };
+  const stop = nearestStop(s.pos, stops, s.called, s.nav?.stop ?? -1);
+  return { target: stop >= 0 ? stops[stop] : null, stop };
 }
 
 /** `pathFor` when a path leads to no target. */
@@ -173,7 +169,7 @@ const NONE = -3;
 /** The autopilot's decision: the input it would give (forward 0..1, turn −1..1), where it is headed, and how it chose. */
 export type Decision = Input & {
   target: Vec3 | null;
-  letter: number;
+  stop: number;
   way: Way;
   aim: Vec3;
   path: Street[] | null;
@@ -215,15 +211,15 @@ function chooseDirection(s: GameState, nav: NavMemory, target: Vec3 | null, key:
 }
 
 /**
- * The input the autopilot would give: follow the road to the next letter, or
+ * The input the autopilot would give: follow the road to the next stop, or
  * home with one, planning round anything solid when off the road; slow for
  * sharp turns, tight spots and arrivals; stand still while pausing. Pure:
  * reads the state (the caller stores what it chose).
  */
-export function autopilot(s: GameState, letters: readonly Vec3[], hub: Vec3, blocked?: Blocked): Decision {
+export function autopilot(s: GameState, stops: readonly Vec3[], hub: Vec3, blocked?: Blocked): Decision {
   const nav = s.nav ?? createNav();
-  const { target, letter } = nextTarget(s, letters, hub);
-  const key = target ? letter : NONE;
+  const { target, stop } = nextTarget(s, stops, hub);
+  const key = target ? stop : NONE;
   const route = chooseDirection(s, nav, target, key, nav.way, blocked);
   const want = nav.unstick > 0 ? turned(s.pos, s.heading, nav.side * 1.4) : route.want;
   const { dir, clear } = steer(s.pos, want, blocked, nav.aim, nav.unstick > 0 ? NAV.feel : route.reach);
@@ -236,7 +232,7 @@ export function autopilot(s: GameState, letters: readonly Vec3[], hub: Vec3, blo
   const arrive = target ? 0.45 + 0.55 * smoothstep((arc(s.pos, target) * R - reachM) / 8) : 0.45;
   const pace = nav.unstick > 0 ? 0.55 : FEEL.cruise;
   const forward = nav.pause > 0 ? 0 : pace * sharp * room * arrive;
-  return { forward, turn, target, letter, way: route.way, aim: dir, path: route.path, pathAt: route.pathAt, failed: route.failed };
+  return { forward, turn, target, stop, way: route.way, aim: dir, path: route.path, pathAt: route.pathAt, failed: route.failed };
 }
 
 /** Move `v` toward `to` by at most `up` (when growing in size) or `down` (when shrinking). */
@@ -254,15 +250,15 @@ export function resumeRounds(s: GameState, speed: number) {
 
 /**
  * One step of the rounds: eased speed and smooth turns. Steps that would end
- * inside something slide along it. When every letter is delivered the round
+ * inside something slide along it. When it has been to every stop the round
  * starts over.
  */
-export function stepGame(s: GameState, dt: number, letters: readonly Vec3[], hub: Vec3, blocked?: (p: Vec3) => boolean): GameState {
-  s.justDelivered = -1;
+export function stepGame(s: GameState, dt: number, stops: readonly Vec3[], hub: Vec3, blocked?: (p: Vec3) => boolean): GameState {
+  s.justHome = -1;
   const nav = (s.nav ??= createNav());
-  const d = autopilot(s, letters, hub, blocked);
-  if (d.letter !== nav.letter || d.target === null || d.path !== nav.path) nav.best = Infinity;
-  Object.assign(nav, { way: d.way, letter: d.letter, aim: d.aim, path: d.path, pathAt: d.pathAt, pathFor: d.target ? d.letter : NONE });
+  const d = autopilot(s, stops, hub, blocked);
+  if (d.stop !== nav.stop || d.target === null || d.path !== nav.path) nav.best = Infinity;
+  Object.assign(nav, { way: d.way, stop: d.stop, aim: d.aim, path: d.path, pathAt: d.pathAt, pathFor: d.target ? d.stop : NONE });
   if (d.failed) nav.retry = FEEL.retry;
   s.target = d.target;
   const prefer = d.aim;
@@ -283,28 +279,26 @@ export function stepGame(s: GameState, dt: number, letters: readonly Vec3[], hub
 
   watchProgress(s, nav, intended, step.moved, dt, blocked);
   nav.pause = Math.max(0, nav.pause - dt);
-  if (s.celebrate !== undefined && s.celebrate >= 0) s.celebrate += dt;
 
-  if (s.carrying < 0) {
-    letters.forEach((l, i) => {
-      if (s.carrying < 0 && !s.delivered[i] && arc(s.pos, l) < RULES.reach) {
-        s.carrying = i;
-        nav.pause = FEEL.pickupPause;
+  if (s.visited < 0) {
+    stops.forEach((l, i) => {
+      if (s.visited < 0 && !s.called[i] && arc(s.pos, l) < RULES.reach) {
+        s.visited = i;
+        nav.pause = FEEL.stopPause;
       }
     });
   } else if (arc(s.pos, hub) < RULES.reach) {
-    s.delivered[s.carrying] = true;
-    s.justDelivered = s.carrying;
-    s.carrying = -1;
-    nav.pause = FEEL.deliverPause;
-    s.celebrate = 0;
-    if (s.delivered.every(Boolean)) s.finishedFor = 0;
+    s.called[s.visited] = true;
+    s.justHome = s.visited;
+    s.visited = -1;
+    nav.pause = FEEL.homePause;
+    if (s.called.every(Boolean)) s.finishedFor = 0;
   }
-  // A finished network stays lit for a while, then a new round begins.
+  // It rests a while, then sets out again.
   if (s.finishedFor >= 0) {
     s.finishedFor += dt;
     if (s.finishedFor > RULES.encore) {
-      s.delivered.fill(false);
+      s.called.fill(false);
       s.finishedFor = -1;
     }
   }

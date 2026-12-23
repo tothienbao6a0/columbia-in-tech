@@ -1,5 +1,5 @@
 /**
- * The street network the courier walks, pure: the loop, the side streets
+ * The street network the lion walks, pure: the loop, the side streets
  * that leave it, and the avenue round each side that joins their far ends
  * (world.ts SIDE_STREETS, AVENUE). Junctions are the graph's nodes. A route
  * is the shortest way from one street point to another as a list of legs,
@@ -22,7 +22,7 @@ export type Route = { legs: Leg[]; length: number };
 export const AVENUE_MID = (AVENUE.from + AVENUE.to) / 2;
 /** Metres of true ground per metre of s along the avenue. */
 const AVENUE_COS = Math.cos(AVENUE_MID / R);
-/** Half the width walked: beyond these from a street's middle the courier is off it. */
+/** Half the width walked: beyond these from a street's middle the lion is off it. */
 export const REACH = { loop: 7, side: 5.4, avenue: 5 } as const;
 
 const LOOP_LINE: Line = { kind: 'loop' };
@@ -99,7 +99,7 @@ export function fieldFrom(from: Street, prev: Way | 0 = 0, stick = 0): Field {
   const offer = (step: Step, base: number, before: number) => {
     if (base + step.length < length[step.node]) (length[step.node] = base + step.length), (via[step.node] = { ...step, before });
   };
-  // Turning back on the way it was going costs `stick` more: a tie never makes the courier dither.
+  // Turning back on the way it was going costs `stick` more: a tie never makes the lion dither.
   for (const step of neighbours(line, at)) offer(step, line.kind === 'loop' && prev && step.way !== prev ? stick : 0, -1);
   for (;;) {
     let n = -1;

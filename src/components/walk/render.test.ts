@@ -273,10 +273,25 @@ describe('parts shader', () => {
     const material = (group.children[0] as THREE.InstancedMesh).material as THREE.MeshToonMaterial;
     const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: toon.vertexShader, fragmentShader: toon.fragmentShader };
     material.onBeforeCompile(shader as never, undefined as never);
-    expect(Object.keys(shader.uniforms).sort()).toEqual(['uCourseInk', 'uSkyHorizon', 'uSkyZenith']);
+    expect(Object.keys(shader.uniforms).sort()).toEqual(['uCall', 'uCallReach', 'uCourseInk', 'uPrey', 'uPreyEye', 'uSkyHorizon', 'uSkyZenith']);
     expect(shader.fragmentShader).toContain('uniform vec3 uSkyHorizon;');
     expect(material.customProgramCacheKey()).toBe('morningside-parts');
     dispose();
+  });
+
+  it('answers him in a program of its own, and gives the page’s own back', () => {
+    const tones = Object.fromEntries(TONES.map((t) => [t, new THREE.Color()])) as Record<(typeof TONES)[number], THREE.Color>;
+    const built = buildParts(THREE, [{ frame: propFrame({ prop: 'x', s: 0, offset: 10 }), part: box(0, 0, 0, 1, 1, 1, 'glass') }], tones, new THREE.Texture());
+    const mesh = built.group.children[0] as THREE.InstancedMesh, own = mesh.material as THREE.MeshToonMaterial;
+    expect(own.defines).not.toHaveProperty('PLAYED');
+    built.play(true);
+    expect((mesh.material as THREE.MeshToonMaterial).defines).toMatchObject({ TOON: '', PLAYED: '' });
+    built.play(false);
+    expect(mesh.material).toBe(own);
+    built.dispose();
+    // Without PLAYED the compiler is not told a word of him.
+    const { vertexShader, fragmentShader } = patchToon(toon.vertexShader, toon.fragmentShader);
+    for (const src of [vertexShader, fragmentShader]) expect(src.replace(/#ifndef PLAYED([^#]*)#else[^#]*#endif/g, '$1').replace(/#ifdef PLAYED[^#]*#endif/g, '')).not.toMatch(/uPrey|uCall/);
   });
 
   it('throws if three moves a chunk it hooks', () => {

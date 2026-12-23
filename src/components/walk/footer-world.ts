@@ -51,7 +51,7 @@ export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
   const hubDir = onLoop(HUB.s, HUB.offset).dir;
   const game = createGame(start.pos, start.heading, TOUR.length);
   game.idleFor = RULES.idle;
-  const prowl = createProwl(), rounds = { letters: tourDirs, hub: hubDir }, land = { terrain: world.terrain, ready: false, streets: world.streetBlocked }; // it never climbs here
+  const prowl = createProwl(), rounds = { stops: tourDirs, hub: hubDir }, land = { terrain: world.terrain, ready: false, streets: world.streetBlocked }; // it never climbs here
   const lionUp = new THREE.Vector3(), lionFwd = new THREE.Vector3(), lionPos = new THREE.Vector3();
 
   const resize = () => {
@@ -77,7 +77,7 @@ export async function mountFooterWorld(host: HTMLElement): Promise<() => void> {
     lionUp.set(...game.pos);
     lionFwd.set(...game.heading);
     lionPos.copy(lionUp).multiplyScalar(R);
-    world.lion.update({ travel: game.travel, ...poseOf(prowl, game), carrying: game.carrying >= 0, time: clock, dt });
+    world.lion.update({ travel: game.travel, ...poseOf(prowl, game), time: clock, dt });
     world.placeLion(lionPos, lionFwd, lionUp, 0);
     world.life.update(clock, dt, game.pos, game.heading);
     world.soul.update(clock, dt, game.pos);

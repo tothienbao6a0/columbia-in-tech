@@ -16,7 +16,7 @@ describe('the street plan', () => {
     expect(isBlocked(onLoop(flat.s + LOOP / 2, 0).dir)).toBe(false);
   });
 
-  it('keeps every letter and the delivery spot on open ground', () => {
+  it('keeps every stop and the hub on open ground', () => {
     expect(isBlocked(onLoop(HUB.s, HUB.offset).dir)).toBe(false);
     for (const l of TOUR) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
   });
@@ -89,7 +89,7 @@ describe('buildings on bent streets', () => {
     expect(shut).toEqual([]);
   });
 
-  it('puts letters round corners: on the loop, down side streets and on the avenues', () => {
+  it('puts stops round corners: on the loop, down side streets and on the avenues', () => {
     const kinds = TOUR.map((l) => { const u = streetUnder(l)!; expect({ l, on: !!u }).toEqual({ l, on: true }); return Math.abs(l.offset) < 12 ? 'loop' : onSideStreet(l.s, l.offset) ? 'side' : 'avenue'; });
     for (const k of ['loop', 'side', 'avenue']) expect(kinds.filter((x) => x === k).length).toBeGreaterThanOrEqual(2);
   });
@@ -191,7 +191,7 @@ describe('warm details on the street', () => {
     }
   });
 
-  it('keeps the letters, the hub and the walkers’ ground clear of everything new', () => {
+  it('keeps the stops, the hub and the walkers’ ground clear of everything new', () => {
     for (const l of [...TOUR, HUB]) expect(isBlocked(onLoop(l.s, l.offset).dir)).toBe(false);
     for (const c of cars) expect(isBlocked(onLoop(c.pl.s, c.pl.offset).dir)).toBe(true); // a parked car is solid
   });

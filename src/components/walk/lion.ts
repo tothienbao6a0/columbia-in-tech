@@ -1,9 +1,8 @@
 /**
- * The courier: a big male lion in the world's ink-and-toon look. Heavy
+ * The lion: a big male lion in the world's ink-and-toon look. Heavy
  * shoulders over a deep chest, a tucked waist, muscled haunches, broad paws,
  * a head carried low in front of the withers, and a mane with real volume
- * that streams and lags. It wears a Columbia-blue satchel, so it is still
- * somebody's courier.
+ * that streams and lags. It wears a Columbia-blue satchel.
  * Local frame: x to the lion's left, y up, z forward; one unit is 1.6 m.
  *
  * `lion-form.ts` sculpts it once, standing, as two skins (hide and hair) with
@@ -42,6 +41,7 @@ import {
   toSegment,
   weightShift,
   type Frame,
+  type Act,
   type TailDrive,
 } from './lion-motion';
 import { withRim } from './rim';
@@ -72,14 +72,22 @@ export type LionInput = {
   landed: number;
   /** Seconds since a roar began, or −1. */
   roar: number;
-  carrying: boolean;
+  /** Seconds it has been filling its chest for one, or −1: it swells and shakes the longer it holds. */
+  held?: number;
+  /** Radians to its left to hold its head, and how surely, 0..1 (someone to look at); 0 and it looks where it likes. */
+  look?: number;
+  heed?: number;
+  /** 0..1: the mane laid close along the crest of the neck, as it is when someone is near enough to see its edge. */
+  sleek?: number;
+  /** Something it does over the top of its gait (lion-motion.ts Act), or none. */
+  act?: Act | null;
   /** Clock and frame time, seconds. */
   time: number;
   dt: number;
 };
 
 /** A lion standing still: spread over it what this frame changes. */
-export const AT_REST: LionInput = { travel: 0, pace: 0, slip: 0, turn: 0, skid: 0, coil: 0, leap: -1, power: 1, landed: 0, roar: -1, carrying: false, time: 0, dt: 0 };
+export const AT_REST: LionInput = { travel: 0, pace: 0, slip: 0, turn: 0, skid: 0, coil: 0, leap: -1, power: 1, landed: 0, roar: -1, time: 0, dt: 0 };
 
 type Grown = { coat: Drawn; hair: Drawn; satchel: V3 };
 export type LionColors = Record<keyof Colors, THREE_NS.Color>;
@@ -226,14 +234,6 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
     eye.add(m);
     return m;
   });
-  // The letter it carries, standing out of the satchel's open top.
-  const letterGeo = keep(new THREE.BoxGeometry(0.012, 0.1, 0.13));
-  letterGeo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: letterGeo.attributes.position.count }, () => colors.paper.toArray()).flat(), 3));
-  const letter = new THREE.Mesh(letterGeo, material);
-  letter.castShadow = true;
-  letter.position.set(0.02, 0.012, 0.008);
-  letter.rotation.set(-0.12, 0, -0.16);
-  satchel.add(letter);
 
   // ── Motion state: allocated once, reused every frame ─────────
   const weights = new Float64Array(3);
@@ -261,18 +261,21 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
   /** Which paws are on the ground (1) or in the air (0), updated each frame. */
   const contacts = new Float64Array(4).fill(1);
   let lastTravel = NaN, lastPace = 0, cycle = 0, move = 0, stay = 0, inkFixed = false;
+  const whole = new THREE.Euler(), turned = new THREE.Quaternion();
   const want = new THREE.Vector3(), rest = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
 
   /** Turn each lock's two joints from the way they lie to the way they are blown: the whole mass leans with the wind, a slow ripple running back through it. */
   const nod = new Float64Array(MANE_RINGS);
-  const layMane = (time: number, rush: number, flare: number, tremor: number) => {
+  const layMane = (time: number, rush: number, flare: number, tremor: number, sleek = 0) => {
     for (let r = 0; r < MANE_RINGS; r++)
       for (let w = 0; w < MANE_WAYS; w++) {
         const { out, joints } = MANE_BIND[r][w], i = BONE.mane + (r * MANE_WAYS + w) * 2;
         for (let k = 0; k < 2; k++) {
           const { way } = joints[k], blow = wind[r + k], loose = (0.55 + 0.45 * k) * (r === 0 ? 0.7 : 1);
           const beat = time * (2.2 + 9 * rush) - r * 0.9 - k * 1.1, ripple = (Math.sin(beat - w * 0.5) * (0.015 + 0.075 * rush) + tremor * 0.05) * (0.4 + 0.6 * k);
-          const up = flare * (0.75 - 0.25 * k) * (r === 2 ? 0.45 : 1) + ripple;
+          // Over the crest the last tips would stand up off the withers like a fin.
+          const crest = r > 0 ? sleek * (0.3 + 0.35 * k) * Math.max(0, out[1]) * (1 - Math.min(1, flare * 2)) : 0;
+          const up = -crest + flare * (0.75 - 0.25 * k) * (r === 2 ? 0.45 : 1) + ripple;
           rest.set(way[0], way[1], way[2]);
           want.set(way[0] + blow.x * loose + out[0] * up, way[1] + blow.y * loose + out[1] * up, way[2] + blow.z * loose);
           // Hair hangs from the back, not from the nose: as the neck goes down it does not stand up behind.
@@ -287,7 +290,8 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
 
   return {
     group,
-    letter,
+    /** Where a rider sits: the withers and the back behind them move with this. */
+    back: hind,
     /** The four paw nodes (front-left, front-right, hind-left, hind-right); their origins are the paws' middles. */
     paws: legs.map((l) => l.paw),
     contacts,
@@ -348,8 +352,16 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
       frame.roll = lean.x + pose.roll * run + settle.x;
       // Drifting, it looks where it slides to.
       frame.yaw = clamp(-slip * 0.03, -0.35, 0.35) * move;
-      const flex = pose.flex * run + leap.flex + 0.32 * coil + 0.2 * skid + drop * 1.6 - 0.05 * roar[1];
+      const act = s.act && s.act.w > 0 ? s.act : null;
+      if (act) {
+        frame.y += act.y * act.w;
+        frame.pitch += act.pitch * act.w;
+        frame.roll += act.roll * act.w;
+        frame.yaw += act.yaw * act.w;
+      }
+      const flex = (act ? act.flex * act.w : 0) + pose.flex * run + leap.flex + 0.32 * coil + 0.2 * skid + drop * 1.6 - 0.05 * roar[1];
       const side = curve.x + pose.sway * run;
+      body.position.x = body.position.z = 0;
       body.position.y = frame.y;
       body.rotation.x = frame.pitch;
       body.rotation.y = frame.yaw;
@@ -362,7 +374,8 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
       // Squash and stretch the trunk (volume kept), with breathing on top.
       const long = 1 + leap.stretch - 0.05 * flex * run - drop * 0.4 - 0.07 * coil;
       const thin = 1 / Math.sqrt(long);
-      const swell = 1 + breath * 0.012 * idle + 0.05 * roar[0] + 0.012 * roar[2];
+      const full = clamp(num(s.held ?? -1, -1, 9), 0, 1.2);
+      const swell = 1 + breath * 0.012 * idle + (0.05 + 0.07 * full) * roar[0] + 0.012 * roar[2] + 0.012 * full * Math.sin(time * 60);
       for (const half of trunk) half.scale.set(thin * swell, thin * swell, long);
 
       // ── Legs: paw targets on the ground, reached by the leg's three bones ──
@@ -393,6 +406,14 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
           fold += (af - fold) * stay;
           if (inAir) down = 0;
         }
+        if (act) {
+          const k = act.paws[i * 4 + 3] * act.w;
+          tx += (act.paws[i * 4] - tx) * k;
+          ty += (act.paws[i * 4 + 1] - ty) * k;
+          tz += (act.paws[i * 4 + 2] - tz) * k;
+          fold += (0.25 - fold) * k;
+          if (k > 0.5 && act.paws[i * 4 + 1] > 0.06) down = 0;
+        }
         contacts[i] = down > 0.5 ? 1 : 0;
         frame.segPitch = seg.rotation.x;
         frame.segYaw = seg.rotation.y;
@@ -417,8 +438,9 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
       // ── Head: scans when idle, looks into turns when moving, held level and low ──
       glance(time, look);
       const quiet = idle * (1 - coil) * (roar[0] + roar[1] > 0 ? 0 : 1);
-      springStep(headYaw, look[0] * quiet - clamp(turn * 0.16, -0.5, 0.5), 9, 0.72, dt);
-      springStep(headPitch, look[1] * quiet, 5, 0.8, dt);
+      const heed = num(s.heed ?? 0, 0, 1);
+      springStep(headYaw, look[0] * quiet * (1 - heed) + (num(s.look ?? 0, -1.2, 1.2) / 1.1) * heed - clamp(turn * 0.16, -0.5, 0.5), 9, 0.72, dt);
+      springStep(headPitch, look[1] * quiet * (1 - heed), 5, 0.8, dt);
       const tilt = clamp(frame.pitch + fore.rotation.x, -0.7, 0.7);
       const bob = pose.nod * run;
       // The neck reaches: down and out in front at a stalk and a sprint, up when it stands, thrown forward in a roar.
@@ -426,10 +448,17 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
       neck.position.set(NECK[0], NECK[1] - low.x - 0.02 * roar[0], NECK[2] + 0.02 * weights[2] * move + 0.03 * roar[1] - 0.03 * roar[0]);
       neck.rotation.x = reach - 0.12 * idle - 0.55 * tilt - 0.4 * roar[0] + 0.32 * roar[1] + headPitch.x * 0.4;
       neck.rotation.y = headYaw.x * 0.45;
-      head.rotation.x = -reach * 0.8 + 0.1 - 0.35 * tilt + bob + headPitch.x * 0.6 - 0.15 * roar[0] - 0.42 * roar[1] + 0.03 * roar[2] + (s.carrying ? -0.04 : 0);
+      head.rotation.x = -reach * 0.8 + 0.1 - 0.35 * tilt + bob + headPitch.x * 0.6 - 0.15 * roar[0] - 0.42 * roar[1] + 0.03 * roar[2];
       head.rotation.y = headYaw.x * 0.65;
       head.rotation.z = -frame.roll * 0.7 + Math.sin(time * 0.23 + 1) * 0.04 * idle - headYaw.x * 0.1;
       jaw.rotation.x = 0.72 * roar[1] + 0.05 * roar[2] + (0.07 + 0.04 * Math.sin(time * 9)) * rush + 0.035 * (0.5 + 0.5 * breath) * idle;
+      if (act) {
+        neck.rotation.x += 0.5 * act.nod * act.w;
+        head.rotation.x += 0.5 * act.nod * act.w;
+        neck.rotation.y += 0.4 * act.face * act.w;
+        head.rotation.y += 0.6 * act.face * act.w;
+        jaw.rotation.x = Math.max(jaw.rotation.x, 0.6 * act.jaw * act.w);
+      }
       mantle.position.copy(neck.position);
       mantle.rotation.set(neck.rotation.x * 0.3, neck.rotation.y * 0.4, 0);
 
@@ -449,7 +478,7 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
       nod[0] = 0.7 * clamp(neck.rotation.x + head.rotation.x, -0.5, 0.9) + 0.4 * tip;
       nod[1] = 0.75 * neck.rotation.x + 0.8 * tip;
       nod[2] = 0.3 * mantle.rotation.x + 1.15 * tip;
-      layMane(time, rush, 0.85 * roar[1] + 0.1 * coil - 0.1 * roar[0], roar[2]);
+      layMane(time, rush, 0.85 * roar[1] + 0.1 * coil - 0.1 * roar[0], roar[2], num(s.sleek ?? 0, 0, 1));
 
       // Blink every few seconds and whenever the head turns to a new look; narrow at a sprint and in a roar.
       const shut = Math.max(blink(time, idle > 0.5 ? look[2] : 99), 0.4 * roar[1]);
@@ -481,10 +510,18 @@ export function createLion(THREE: Three, ramp: THREE_NS.Texture, colors: LionCol
       springStep(bagSwing, 0.05 - frame.roll * 0.85 + 0.25 * rush, 10, 0.24, dt);
       springStep(bagTip, -frame.pitch * 0.85 + 0.2 * rush, 9, 0.25, dt);
       springStep(bagBob, bobY, 14, 0.3, dt);
+      if (s.act && (s.act.spin || s.act.over || s.act.flip)) {
+        // About the middle of him, not his paws.
+        const { spin, over, flip } = s.act, c = 0.5, lx = body.position.x, ly = body.position.y - c, ca = Math.cos(over), sa = Math.sin(over), cf = Math.cos(flip), sf = Math.sin(flip);
+        whole.set(flip, spin, over, 'YXZ');
+        turned.setFromEuler(whole);
+        body.quaternion.premultiply(turned);
+        const y = lx * sa + ly * ca, z = y * sf, x = lx * ca - ly * sa;
+        body.position.set(x * Math.cos(spin) + z * Math.sin(spin), c + y * cf, z * Math.cos(spin) - x * Math.sin(spin));
+      }
       satchel.rotation.z = Math.max(0, bagSwing.x);
       satchel.rotation.x = bagTip.x;
       satchel.position.y = anchor[1] + clamp(bagBob.x - bobY, -0.03, 0.03);
-      letter.visible = s.carrying;
     },
     dispose() {
       disposables.forEach((d) => d.dispose());

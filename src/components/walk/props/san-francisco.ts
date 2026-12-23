@@ -124,7 +124,7 @@ export function goldenGate(): Prop {
       const seg = 11;
       for (let i = 0; i < seg; i++) {
         const a = sx * (span * i) / seg, b = sx * (span * (i + 1)) / seg;
-        p.push(strut([a, gateCableY(a), z], [b, gateCableY(b), z], 0.5, 0.5, 'red', 'cylinder'));
+        p.push({ ...strut([a, gateCableY(a), z], [b, gateCableY(b), z], 0.5, 0.5, 'red', 'cylinder'), cable: true });
       }
       for (let i = 1; i <= 10; i++) {
         const x = sx * (x0 + i * pitch);

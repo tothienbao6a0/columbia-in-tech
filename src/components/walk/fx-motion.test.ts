@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POCKET, SCRAPS, SCRAP_LIFE, beaconAt, letterAt, puffSize, ringAt, rushAt, scrapAt, streakAt } from './fx-motion';
+import { DUST, EDGE, LEAF, edgeAt, edgeFor, puffSize, ringAt, rushAt, shedAt, streakAt } from './fx-motion';
 
 describe('what flies about a running lion', () => {
   it('puffs burst, hang and go, starting and ending at nothing', () => {
@@ -17,8 +17,21 @@ describe('what flies about a running lion', () => {
         streakAt(i, 22, g, 1, s);
         expect(Math.abs(s.x)).toBeGreaterThan(2.5);
         expect(s.w).toBeGreaterThanOrEqual(0);
+        expect(s.y).toBeLessThan(1.3); // beside him, never in the sky
       }
     expect(streakAt(3, 22, 9, 0, s).w).toBe(0);
+  });
+  it('the edge of the frame rushes only flat out, never flickers, and a burst fills it', () => {
+    expect(edgeFor(12, 1, 0)).toBe(0);
+    expect(edgeFor(20, 1, 0)).toBeGreaterThan(2 * edgeFor(20, 0, 0));
+    expect(edgeFor(0, 0, 1)).toBe(1);
+    for (let i = 0; i < EDGE.strokes; i++)
+      for (let t = 0; t < 2; t += 1 / 60) {
+        const k = edgeAt(i, t, 1);
+        expect(k).toBeGreaterThan(0);
+        expect(k).toBeLessThanOrEqual(1);
+        expect(Math.abs(edgeAt(i, t + 1 / 60, 1) - k)).toBeLessThan(0.05);
+      }
   });
   it('rings run outward and fade', () => {
     const a = { r: 0, k: 0 }, b = { r: 0, k: 0 };
@@ -28,43 +41,16 @@ describe('what flies about a running lion', () => {
     expect(b.k).toBeLessThan(a.k);
     expect(ringAt(0.6, 40, 0.6, a).k).toBe(0);
   });
-  it('a letter always shows its face: it sways, it never turns edge-on', () => {
-    const l = { rise: 0, sway: 0, tilt: 0, size: 0, pull: 0 };
-    for (let t = 0; t < 20; t += 0.05) {
-      letterAt(t, 1.3, -1, -1, l);
-      expect(Math.abs(l.sway)).toBeLessThan(0.6);
-      expect(Math.abs(l.tilt)).toBeLessThan(0.3);
+  it('a leaf comes down swinging, lies where it lands and is gone', () => {
+    const l = { down: 0, swing: 0, turn: 0, size: 0 };
+    let last = 0;
+    for (let t = 0; t < 4; t += 0.05) {
+      shedAt(t, 0.4, 6, l);
+      expect(l.down).toBeGreaterThanOrEqual(last);
+      expect(l.down).toBeLessThanOrEqual(6);
+      last = l.down;
     }
-  });
-  it('a caught letter hops over the back, drops into the bag and is gone', () => {
-    const l = { rise: 0, sway: 0, tilt: 0, size: 0, pull: 0 };
-    expect(letterAt(3, 0, -1, -1, l).pull).toBe(0);
-    const early = { ...letterAt(3, 0, POCKET * 0.4, -1, l) };
-    expect(early.pull).toBeGreaterThan(0.7);
-    expect(early.size).toBeGreaterThan(0.95);
-    expect(early.rise).toBeGreaterThan(0.6);
-    letterAt(3, 0, POCKET, -1, l);
-    expect(l.pull).toBe(1);
-    expect(l.size).toBe(0);
-    // Called and then caught, it never jumps back.
-    expect(letterAt(3, 0, 0, 0.7, l).pull).toBeGreaterThanOrEqual(letterAt(3, 0, -1, 0.7, l).pull);
-  });
-  it('scraps fly out all round a catch and are gone before the letter is let go of', () => {
-    const s = { x: 0, y: 0, size: 0, turn: 0 };
-    let x = 0, y = 0;
-    for (let i = 0; i < SCRAPS; i++) {
-      scrapAt(i, 0.1, s);
-      expect(s.size).toBeGreaterThan(0.1);
-      expect(Math.hypot(s.x, s.y)).toBeGreaterThan(0.2);
-      (x += s.x), (y += s.y);
-      expect(scrapAt(i, SCRAP_LIFE, s).size).toBe(0);
-    }
-    expect(Math.hypot(x, y) / SCRAPS).toBeLessThan(0.2);
-    expect(SCRAP_LIFE).toBeLessThan(0.6); // rush.ts drops a caught letter then
-  });
-  it('the light opens from nothing', () => {
-    const b = { wide: 1, bright: 1 };
-    expect(beaconAt(1, 1, 0, b).wide).toBe(0);
-    expect(beaconAt(1, 1, 2, b).wide).toBeGreaterThan(0.9);
+    expect(shedAt(-0.1, 0.4, 6, l).size).toBe(0);
+    expect(shedAt(6 / (LEAF.fall * 0.75) + LEAF.lie, 0, 6, l)).toMatchObject({ down: 6, size: 0 });
   });
 });

@@ -387,26 +387,24 @@ export const about = {
   },
 };
 
-/** The hero's little game: a lion carries alumni letters around the two cities. */
+/** The hero's world: a lion with the run of the two cities. */
 export const heroGame = {
   sound: 'Sound on/off',
   enter: 'Walk New York and San Francisco',
   leave: 'Back to the page (Esc)',
-  /** The letter run (Hud.tsx): the keys, shown until each is used, and the count. */
+  /** The keys, shown until each is used (Hud.tsx). */
   keys: {
     run: { key: 'WASD', does: 'Run' },
     sprint: { key: 'Shift', does: 'Sprint' },
     pounce: { key: 'Space', does: 'Pounce' },
     roar: { key: 'E', does: 'Roar' },
+    greet: { key: 'F', does: 'Say hello' },
+    swipe: { key: 'Click', does: 'Swipe' },
+    dodge: { key: 'Q', does: 'Dodge' },
   },
   steer: 'Hold and drag to run',
-  address: (n: number, of: number) => `${n} of ${of}`,
-  letters: (n: number) => `${n} ${n === 1 ? 'letter' : 'letters'}`,
-  streak: (n: number) => `${n} in a row`,
-  result: (letters: number, time: string) => `${letters} letters in ${time}`,
-  best: (letters: number, time: string) => `Best: ${letters} in ${time}`,
-  newBest: 'Your best yet',
-  again: 'Run again',
+  /** The touch button near somebody (otherwise it says Swipe). */
+  touchGreet: 'Hello',
 };
 
 export type City = { name: string; lat: number; lon: number; anchor?: boolean };

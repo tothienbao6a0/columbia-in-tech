@@ -55,6 +55,7 @@ import {
   type Leaf,
   type Puff,
   type Toss,
+  faceFor,
 } from './soul-motion';
 import { LOOP } from './world';
 
@@ -512,4 +513,15 @@ describe('finding lamps in the built world', () => {
     expect(isLantern(p('cylinder', 'glass', [0.3, 0.48, 0.3]))).toBe(true);
     expect(isLantern(p('box', 'glass', [1.2, 1.6, 0.05]))).toBe(false);
   });
+});
+
+it('turns the banner’s mark to whoever plays, and leaves the page’s alone', () => {
+  const at = { x: 0, y: 130, z: 0 }, front = { x: 0, y: 0, z: 1 };
+  expect(faceFor(null, at, front)).toBe(1);
+  for (const z of [6, -6]) {
+    // The way across, as the reader sees it: +x is on his right in front, on his left behind.
+    const rightward = z > 0 ? 1 : -1, laid = bannerTrim(0.46, 0.92, 3).map((t) => t.dx * faceFor({ x: 1, y: 131, z }, at, front) * rightward);
+    expect(laid[2]).toBeLessThan(0); // the spine on the left,
+    for (const bar of laid.slice(3)) expect(bar).toBeGreaterThan(laid[2]); // the bars to its right
+  }
 });

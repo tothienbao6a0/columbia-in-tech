@@ -19,7 +19,7 @@ export type KeyContext = {
   modifier: boolean;
 };
 
-export type KeyAction = { action: 'ignore' | 'steer' | 'jump' | 'sprint' | 'roar'; claim: boolean; engage: boolean };
+export type KeyAction = { action: 'ignore' | 'steer' | 'jump' | 'sprint' | 'roar' | 'greet' | 'swipe' | 'dodge'; claim: boolean; engage: boolean };
 
 const IGNORE: KeyAction = { action: 'ignore', claim: false, engage: false };
 const STEER = ['w', 'a', 's', 'd'];
@@ -33,6 +33,10 @@ export function keyAction(key: string, c: KeyContext): KeyAction {
   const live = c.engaged || c.atTop;
   if (k === ' ' || k === 'spacebar') return live && !c.onButton ? { action: 'jump', claim: true, engage: true } : IGNORE;
   if (k === 'e') return { action: 'roar', claim: false, engage: true };
+  // The rest only once they are playing: a letter typed at the page is not a blow.
+  if (k === 'f') return { action: 'greet', claim: false, engage: true };
+  if (k === 'j') return { action: 'swipe', claim: false, engage: true };
+  if (k === 'q' || k === 'k') return { action: 'dodge', claim: false, engage: true };
   if (k === 'arrowup' || k === 'arrowleft' || k === 'arrowright') return live ? { action: 'steer', claim: true, engage: true } : IGNORE;
   // Down is how people leave the hero: it scrolls until they have started playing.
   if (k === 'arrowdown') return c.engaged ? { action: 'steer', claim: true, engage: false } : IGNORE;

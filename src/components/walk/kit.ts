@@ -13,7 +13,7 @@
  * The engine places a prop by an origin on the ground and a heading.
  *
  * Scale (real metres): a storey ≈ 3.5 m; a lamp post ≈ 4.5 m; a bench seat
- * 0.45 m high; the lion courier ≈ 1.4 m long and 1.1 m tall; the camera
+ * 0.45 m high; the lion ≈ 1.4 m long and 1.1 m tall; the camera
  * rides ~2.4 m up, ~6 m behind it. The planet radius is 85 m, so the ground
  * falls away fast: keep any single prop within ~40 m of its origin.
  */
@@ -69,7 +69,13 @@ export type Part = {
   /** Euler rotation (x, y, z), radians, about the base point; optional. */
   rot?: [number, number, number];
   tone: Tone;
+  /** Cloth stretched on a frame (an awning, an umbrella): it springs whoever lands on it. */
+  soft?: true;
+  /** A bridge's main cable: a line to run up (cables.ts), not a wall. */
+  cable?: true;
 };
+/** What springs a lion that lands on it: cloth, and the roof of a car. */
+export const isSoft = (p: Part) => !!p.soft || p.shape.startsWith('car:');
 
 export type Prop = {
   /** Stable name, e.g. 'low-library'. */
@@ -78,6 +84,9 @@ export type Prop = {
   /** Ground footprint half-extents (x, z) in metres, for spacing and collision. */
   footprint: [number, number];
 };
+
+/** Cloth. */
+export const soft = (p: Part): Part => ({ ...p, soft: true });
 
 /* ── Helpers ─────────────────────────────────────────────────────── */
 

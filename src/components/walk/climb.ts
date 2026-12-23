@@ -41,6 +41,9 @@ export const BODY = {
   bleed: 11,
   /** Off the top of one: up and on. */
   crestUp: 5.5,
+  /** The higher the climb, the bigger the burst: this much more at `crestFull` metres up. */
+  crestMore: 3,
+  crestFull: 9,
   crestOn: 8,
   /** Along a wall in mid-leap: from this speed, for this long, falling this much slower. */
   wallFrom: 7,
@@ -49,9 +52,17 @@ export const BODY = {
   /** Kicking off a wall: up, and away from it. */
   kickUp: 10,
   kickOff: 7,
-  /** Off the roof of a car. */
-  bounce: 8.6,
-  bounceHeld: 13,
+  /** Off something sprung (a car's roof, an awning), and with the key held: higher for each in a row without touching the ground. */
+  bounce: [10, 11.5, 13],
+  bounceHeld: [13, 15.5, 18],
+  /** With the key held over a drop deeper than `soarFrom` metres he hangs on the wind: this much gravity, and no faster down than this. Let go, he plunges. */
+  soarFrom: 4,
+  soar: 9,
+  soarFall: 10.5,
+  /** As fast as he ever falls, m/s. */
+  most: 36,
+  /** Up a wall flat out, m/s. */
+  haul: 9,
 } as const;
 
 /** The height a take-off speed reaches with the key held, metres. */
@@ -79,27 +90,38 @@ export type Body = {
   climbing: number;
   vClimb: number;
   onWall: boolean;
+  /** Metres of it left to the top. */
+  toTop: number;
   /** The wall it runs along: −1 on its left, 1 on its right, 0 none; for how long; and the lean of it, eased, −1..1. */
   side: number;
   sideFor: number;
   sideLean: number;
+  /** Springs hit in a row without touching the ground; whether something threw him (no short hop then); 0..1 how much he is hanging on the wind. */
+  springs: number;
+  flung: boolean;
+  soar: number;
+  /** The highest it has been since it last stood on something, metres. */
+  peak: number;
 };
 
 export const createBody = (): Body => ({
   alt: 0, vAlt: 0, airborne: false, air: -1, off: 0, grounded: 0, landed: 9, wish: 0, coil: -1, chain: 0,
-  climbing: 0, vClimb: 0, onWall: false, side: 0, sideFor: 0, sideLean: 0,
+  climbing: 0, vClimb: 0, onWall: false, toTop: 0, side: 0, sideFor: 0, sideLean: 0, springs: 0, flung: false, soar: 0, peak: 0,
 });
 
 /** What happened this step, for the run (its speeds), the game, the dust and the sound. */
 export type Beat =
   | { kind: 'pounce'; chain: number }
   | { kind: 'vault' }
-  | { kind: 'land'; speed: number }
+  | { kind: 'land'; speed: number; drop: number }
   | { kind: 'wall' }
   | { kind: 'crest' }
   | { kind: 'kick'; side: number }
   | { kind: 'wallrun'; side: number }
-  | { kind: 'bounce' };
+  /** `run`: which in a row, from 1. */
+  | { kind: 'bounce'; run: number }
+  /** Thrown up by a burst hydrant. */
+  | { kind: 'geyser' };
 
 /** What the paws have round them this step. */
 export type Around = {
@@ -111,8 +133,11 @@ export type Around = {
   ahead: number | null;
   /** A wall close beside it in the air: −1 left, 1 right, 0 none. */
   beside: number;
-  /** Is what is under it sprung: the roof of a car? */
+  /** Is what is under it sprung: an awning, the roof of a car? Is it a cable? */
   sprung: boolean;
+  rail: boolean;
+  /** The speed something under it throws it up at, m/s, or 0. */
+  lift: number;
 };
 
 export type BodyInput = {
@@ -124,19 +149,23 @@ export type BodyInput = {
   /** The leap key went down this step; and is down. */
   press: boolean;
   held: boolean;
+  /** Climbing flat out (the sprint key). */
+  haul?: boolean;
 };
 
-/** The highest surface the paws can stand on at `alt`: the ground, or a top within a step. */
-export function floorOf(spans: readonly Span[], alt: number): number {
-  let floor = 0;
-  for (const s of spans) if (s.top <= alt + BODY.step && s.top > floor) floor = s.top;
-  return floor;
+/** The highest thing the paws can stand on at `alt` (a top within a step), or null for the ground. */
+export function standOn(spans: readonly Span[], alt: number): Span | null {
+  let on: Span | null = null;
+  for (const s of spans) if (s.top <= alt + BODY.step && s.top > (on?.top ?? 0)) on = s;
+  return on;
 }
+/** And how high that is. */
+export const floorOf = (spans: readonly Span[], alt: number): number => standOn(spans, alt)?.top ?? 0;
 
 /** Is something in the way of a body standing at `alt` (taller than a step, and not overhead)? */
 export function wallOf(spans: readonly Span[], alt: number): number | null {
   let wall: number | null = null;
-  for (const s of spans) if (s.bottom < alt + BODY.height && s.top > alt + BODY.step && (wall === null || s.top > wall)) wall = s.top;
+  for (const s of spans) if (!s.rail && s.bottom < alt + BODY.height && s.top > alt + BODY.step && (wall === null || s.top > wall)) wall = s.top;
   return wall;
 }
 
@@ -151,6 +180,7 @@ function leave(b: Body, v: number) {
   b.wish = 0;
   b.grounded = BODY.coyote; // no second leap from the same ground
   b.side = b.sideFor = 0;
+  b.flung = false;
 }
 
 /** One step; what happened is pushed onto `out`. */
@@ -158,12 +188,24 @@ export function stepBody(b: Body, at: Around, i: BodyInput, dt: number, out: Bea
   b.wish = i.press ? BODY.buffer : Math.max(0, b.wish - dt);
   b.landed += dt;
 
+  // ── Thrown ──
+  if (at.lift > 0 && b.vAlt < at.lift * 0.4) {
+    b.onWall = false;
+    leave(b, at.lift);
+    b.flung = true;
+    b.peak = b.alt;
+    out.push({ kind: 'geyser' });
+  }
+
   // ── Up a wall ──
   const climbing = i.pushing && at.wall !== null && at.wall > b.alt && b.coil < 0;
   if (climbing) {
+    const least = i.haul ? BODY.haul : BODY.climb;
+    b.soar = b.springs = 0;
+    b.peak = b.alt;
     if (!b.onWall) {
       b.onWall = true;
-      b.vClimb = Math.max(BODY.climb, i.speed * BODY.carry, b.airborne ? b.vAlt : 0);
+      b.vClimb = Math.max(least, i.speed * BODY.carry, b.airborne ? b.vAlt : 0);
       out.push({ kind: 'wall' });
     }
     b.climbing += (1 - b.climbing) * Math.min(1, dt * 16);
@@ -175,8 +217,9 @@ export function stepBody(b: Body, at: Around, i: BodyInput, dt: number, out: Bea
       out.push({ kind: 'kick', side: 0 });
       return b;
     }
-    b.vClimb = Math.max(BODY.climb, b.vClimb - BODY.bleed * dt);
+    b.vClimb = Math.max(least, b.vClimb - BODY.bleed * dt);
     b.alt = Math.min(at.wall! + 0.05, b.alt + b.vClimb * dt);
+    b.toTop = at.wall! - b.alt;
     b.vAlt = 0;
     b.airborne = false;
     b.air = -1;
@@ -185,7 +228,7 @@ export function stepBody(b: Body, at: Around, i: BodyInput, dt: number, out: Bea
     // Nearly there: spring over the edge rather than crawl onto it.
     if (b.alt > at.wall! - BODY.step) {
       b.onWall = false;
-      leave(b, Math.max(BODY.crestUp, vaultSpeed(at.wall! - b.alt)));
+      leave(b, Math.max(BODY.crestUp + BODY.crestMore * Math.min(1, b.alt / BODY.crestFull), vaultSpeed(at.wall! - b.alt)));
       out.push({ kind: 'crest' });
     }
     return b;
@@ -243,18 +286,30 @@ export function stepBody(b: Body, at: Around, i: BodyInput, dt: number, out: Bea
       }
     }
 
-    b.vAlt -= (b.side ? BODY.wallFall : b.vAlt > 0 ? (i.held || b.off < BODY.pounce[0] - 0.1 ? BODY.rise : BODY.cut) : BODY.fall) * dt;
+    const soaring = i.held && !b.side && b.vAlt < 0 && b.alt - at.floor > (b.soar > 0.3 ? 0 : BODY.soarFrom);
+    b.soar += ((soaring ? 1 : 0) - b.soar) * Math.min(1, dt * (soaring ? 5 : 9));
+    b.vAlt -= (b.side ? BODY.wallFall : b.vAlt > 0 ? (i.held || b.flung || b.off < BODY.pounce[0] - 0.1 ? BODY.rise : BODY.cut) : soaring ? BODY.soar : BODY.fall) * dt;
+    b.vAlt = Math.max(-BODY.most, b.vAlt);
+    // Caught by the wind: a fall already faster than that is braked, not stopped dead.
+    if (soaring && b.vAlt < -BODY.soarFall) b.vAlt += (-BODY.soarFall - b.vAlt) * Math.min(1, dt * 6);
+    b.peak = Math.max(b.peak, b.alt);
     b.alt += b.vAlt * dt;
     if (b.alt <= at.floor && b.vAlt <= 0) {
       const speed = -b.vAlt;
       b.alt = at.floor;
       b.landed = 0;
       b.side = b.sideFor = 0;
-      out.push({ kind: 'land', speed });
+      b.soar = 0;
       if (at.sprung) {
-        leave(b, i.held || b.wish > 0 ? BODY.bounceHeld : BODY.bounce);
-        out.push({ kind: 'bounce' });
+        const n = Math.min(2, b.springs);
+        leave(b, i.held || b.wish > 0 ? BODY.bounceHeld[n] : BODY.bounce[n]);
+        b.flung = true;
+        b.springs++;
+        out.push({ kind: 'bounce', run: b.springs });
+        b.peak = b.alt;
       } else {
+        out.push({ kind: 'land', speed, drop: b.peak - b.alt });
+        b.springs = 0;
         b.vAlt = 0;
         b.airborne = false;
         b.air = -1;
@@ -262,9 +317,11 @@ export function stepBody(b: Body, at: Around, i: BodyInput, dt: number, out: Bea
       }
     }
   } else {
-    b.grounded = 0;
+    b.grounded = b.soar = 0;
+    b.peak = b.alt;
     if (b.landed > BODY.chain + BODY.crouch) b.chain = 0;
-    if (at.floor > b.alt) {
+    if (at.rail) b.alt = at.floor; // a cable is too steep to ease up
+    else if (at.floor > b.alt) {
       // Up a step: quick, not a snap.
       b.alt += (at.floor - b.alt) * Math.min(1, dt * 22);
       if (at.floor - b.alt < 0.01) b.alt = at.floor;
@@ -279,12 +336,13 @@ export function leapPhase(b: Body): number {
   if (!b.airborne || b.air < 0 || b.side) return -1;
   // Up: the first half. Down: the second, by how fast it is falling against how fast it set off.
   const v0 = Math.max(b.off, 5);
+  if (b.soar > 0.02) return 0.5 + 0.5 * Math.min(1, -b.vAlt / (v0 * 1.1)) * (1 - 0.85 * b.soar); // stretched out on the wind
   if (b.vAlt >= 0) return 0.5 * (1 - Math.min(1, b.vAlt / v0));
   return 0.5 + 0.5 * Math.min(1, -b.vAlt / (v0 * 1.1));
 }
 
 /** How big a leap it is, 0..1, by the speed it left at. */
-export const leapPower = (b: Body) => Math.min(1, Math.max(0, (b.off - 4) / 7));
+export const leapPower = (b: Body) => Math.max(b.soar, Math.min(1, Math.max(0, (b.off - 4) / 7)));
 
 /**
  * How far ahead of its centre the lion feels for a wall, metres. Several distances: a thin balustrade
@@ -304,16 +362,23 @@ function near(pos: Vec3, heading: Vec3, ahead: number, right: number): Vec3 {
   return norm(spot);
 }
 
-const around: Around = { floor: 0, wall: null, ahead: null, beside: 0, sprung: false };
+/** The speed something at `p` throws a body at `alt` up at, or 0. */
+export type Lift = (p: Vec3, alt: number) => number;
+
+const around: Around = { floor: 0, wall: null, ahead: null, beside: 0, sprung: false, rail: false, lift: 0 };
 
 /** What a body has round it in the real world. With `climbable` false (the autopilot on the street) there is only the ground. */
-export function lookRound(b: Body, terrain: Terrain, pos: Vec3, heading: Vec3, climbable: boolean, i: BodyInput, sprung?: (p: Vec3, alt: number) => boolean): Around {
+export function lookRound(b: Body, terrain: Terrain, pos: Vec3, heading: Vec3, climbable: boolean, i: BodyInput, lift?: Lift): Around {
   around.floor = 0;
   around.wall = around.ahead = null;
   around.beside = 0;
-  around.sprung = false;
+  around.sprung = around.rail = false;
+  around.lift = lift?.(pos, b.alt) ?? 0;
   if (!climbable) return around;
-  around.floor = floorOf(terrain.spansAt(pos), b.alt);
+  const on = standOn(terrain.spansAt(pos), b.alt);
+  around.floor = on?.top ?? 0;
+  around.sprung = !!on?.soft && on.top > 0.3;
+  around.rail = !!on?.rail;
   let first: number | null = null;
   if (i.onward)
     for (const d of FEEL_AHEAD) {
@@ -335,13 +400,12 @@ export function lookRound(b: Body, terrain: Terrain, pos: Vec3, heading: Vec3, c
     };
     around.beside = b.side ? (tall(b.side) ? b.side : 0) : tall(-1) ? -1 : tall(1) ? 1 : 0;
   }
-  if (b.airborne && b.vAlt < 0 && sprung) around.sprung = around.floor > 0.3 && sprung(pos, around.floor);
   return around;
 }
 
 /** One step of the body in the real world: look round, then move. */
-export const stepInWorld = (b: Body, terrain: Terrain, pos: Vec3, heading: Vec3, climbable: boolean, i: BodyInput, dt: number, out: Beat[], sprung?: (p: Vec3, alt: number) => boolean): Body =>
-  stepBody(b, lookRound(b, terrain, pos, heading, climbable, i, sprung), i, dt, out);
+export const stepInWorld = (b: Body, terrain: Terrain, pos: Vec3, heading: Vec3, climbable: boolean, i: BodyInput, dt: number, out: Beat[], lift?: Lift): Body =>
+  stepBody(b, lookRound(b, terrain, pos, heading, climbable, i, lift), i, dt, out);
 
 /** What stops the lion at `p` for a body at `alt`: a wall it cannot step over. */
 export const wallAt = (terrain: Terrain, p: Vec3, alt: number) => wallOf(terrain.spansAt(p, TERRAIN.wallMargin), alt) !== null;

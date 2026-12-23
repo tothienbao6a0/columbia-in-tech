@@ -25,6 +25,7 @@
 import { CULL, emptyPlan, enclose, packRuns, planHolds, planTiles, tileOf, type Run, type Stream, type View } from './cull';
 import { withNearFade } from './fade';
 import type * as THREE_NS from 'three';
+import { SHOCK } from './roar';
 import { isVehicle, type Part, type Shape, type Tone } from './kit';
 import { vehicleGeometry, withCoat } from './vehicle-mesh';
 import { R, norm, type Vec3 } from './world';
@@ -238,8 +239,11 @@ export function courseFade(dist: number): number {
  * lit side. `clumpNormal` keeps a little of each clump's own normal in the
  * toon shading so the one terminator wavers round the clumps instead of
  * cutting a perfect circle (the ink pass uses the crown normal alone).
+ * `shut` and `open` are how near a crown's middle, in its own radii, the line
+ * from the camera to a played lion comes when it has drawn right in, and when
+ * it starts to: from the roofs and out of a leap a tree would fill the frame.
  */
-export const FOLIAGE = { jitter: 0.1, freq: 3.5, clumpNormal: 0.25 } as const;
+export const FOLIAGE = { jitter: 0.1, freq: 3.5, clumpNormal: 0.25, shut: 0.75, open: 1.3 } as const;
 
 /** A point in a prop's frame, in world space: the same mapping partMatrix gives a part's base. */
 export function framePoint(frame: PropFrame, p: readonly [number, number, number]): Vec3 {
@@ -270,6 +274,10 @@ const glf = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 export const BEND_GLSL = /* glsl */ `
 attribute vec4 aBend;
 attribute float aMat;
+#ifdef PLAYED
+uniform vec4 uPrey;
+uniform vec3 uPreyEye;
+#endif
 float bendHash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yzx + 33.33);
@@ -289,7 +297,15 @@ float bendNoise(vec3 p) {
 vec3 bendSeed(mat4 m) { return fract(m[3].xyz * 0.0731) * 97.0; }
 /* Push a unit-shape vertex out along its normal by up to ${glf(FOLIAGE.jitter)} of the clump's diameter. */
 vec3 foliageJitter(vec3 p, vec3 n, vec3 seed) {
+#ifndef PLAYED
   return p + n * (${glf(FOLIAGE.jitter)} * bendNoise(p * ${glf(FOLIAGE.freq)} + seed));
+#else
+  p += n * (${glf(FOLIAGE.jitter)} * bendNoise(p * ${glf(FOLIAGE.freq)} + seed));
+  // A crown between the camera and him draws its leaves in as he goes by.
+  vec3 way = uPrey.xyz - uPreyEye;
+  vec3 off = uPreyEye + way * clamp(dot(aBend.xyz - uPreyEye, way) / max(dot(way, way), 0.01), 0.0, 1.0) - aBend.xyz;
+  return mix(vec3(0.0, 0.5, 0.0), p, mix(1.0, smoothstep(${glf(FOLIAGE.shut)}, ${glf(FOLIAGE.open)}, length(off) / aBend.w), uPrey.w));
+#endif
 }
 `;
 
@@ -342,6 +358,15 @@ varying float vPartCourse;
 uniform vec3 uSkyHorizon;
 uniform vec3 uSkyZenith;
 uniform vec3 uCourseInk;
+#ifdef PLAYED
+uniform vec4 uCall;
+uniform float uCallReach;
+float paneHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+#endif
 `;
   const fragmentSurface = /* glsl */ `
 {
@@ -358,6 +383,15 @@ uniform vec3 uCourseInk;
     float band = fract((viewRay.x + viewRay.y) * 2.2 + 0.35);
     float glint = smoothstep(0.0, 0.025, band) * (1.0 - smoothstep(0.05, 0.085, band));
     outgoingLight = mix(outgoingLight, vec3(1.0), glint * ${glf(SURFACE.glint)});
+#ifdef PLAYED
+    if (uCall.w >= 0.0) {
+      // Someone roared: the lights come on as it passes, pane by pane, and go out again in their own time.
+      vec3 pane = floor(vPartWorld / 2.3);
+      float own = paneHash(pane), far = distance(vPartWorld, uCall.xyz), since = uCall.w - far / ${glf(SHOCK.speed)} - 0.35 * own;
+      float lit = step(far, uCallReach) * step(0.25, own) * smoothstep(0.0, 0.08, since) * (1.0 - smoothstep(1.8 + 2.0 * own, 2.3 + 2.0 * own, since));
+      outgoingLight = mix(outgoingLight, vec3(1.0, 0.8, 0.42), 0.9 * lit);
+    }
+#endif
   } else if (partMat == ${MAT.brick} || partMat == ${MAT.brownstone}) {
     // Masonry: a course line every ${glf(SURFACE.course)} m on upright faces, gone with distance.
     float lineW = max(fwidth(vPartCourse), 0.02);
@@ -471,6 +505,8 @@ function instanced(THREE: Three, geo: THREE_NS.BufferGeometry, material: THREE_N
   mesh.onAfterShadow = () => void (mesh.count = drawn);
   return {
     mesh,
+    /** What it draws from. */
+    streams,
     /** Draw `casters`, then `rest`. */
     pack(casters: readonly Run[], rest: readonly Run[]) {
       casting = casters.reduce((sum, r) => sum + r.count, 0);
@@ -486,13 +522,27 @@ function instanced(THREE: Three, geo: THREE_NS.BufferGeometry, material: THREE_N
   };
 }
 
-/** The toon material parts are drawn in; `coated` for vehicles, whose meshes carry their own colours (vehicle-mesh.ts). */
-export function partsMaterial(THREE: Three, ramp: THREE_NS.Texture, coated = false) {
+/**
+ * A roar going out over the town: every pane it passes lights, for a while. `uCall` is where it broke (world space)
+ * and how many seconds ago (−1: none), `uCallReach` how far it carries, metres. `uPrey` is the lion being played (w 0..1:
+ * how much, 0 nobody is) and `uPreyEye` where he is seen from: tree crowns make way for that (FOLIAGE.shut).
+ */
+export const createCall = (THREE: Three) => ({ uCall: { value: new THREE.Vector4(0, 0, 0, -1) }, uCallReach: { value: 0 }, uPrey: { value: new THREE.Vector4(0, 0, 0, 0) }, uPreyEye: { value: new THREE.Vector3() } });
+export type Call = ReturnType<typeof createCall>;
+
+/**
+ * The toon material parts are drawn in; `coated` for vehicles, whose meshes carry their own colours (vehicle-mesh.ts).
+ * `played`: the one that answers him (`call`). It is a program of its own because a compiler given one word of it rounds
+ * the page's own crowns differently, even with nobody playing: a pixel or two on a phone.
+ */
+export function partsMaterial(THREE: Three, ramp: THREE_NS.Texture, coated = false, call: Call = createCall(THREE), played = false) {
   const material = new THREE.MeshToonMaterial({ gradientMap: ramp });
+  if (played) material.defines = { ...material.defines, PLAYED: '' };
   const uniforms = {
     uSkyHorizon: { value: rgbOf(THREE, SURFACE.skyHorizon) },
     uSkyZenith: { value: rgbOf(THREE, SURFACE.skyZenith) },
     uCourseInk: { value: rgbOf(THREE, SURFACE.courseInk) },
+    ...call,
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -512,8 +562,8 @@ export function buildParts(
   sorted: Iterable<ShapeData> = sortParts(THREE, placed, tones),
 ) {
   const group = new THREE.Group();
-  const material = partsMaterial(THREE, ramp), coated = partsMaterial(THREE, ramp, true);
-  const disposables: { dispose(): void }[] = [material, coated];
+  const call = createCall(THREE), material = partsMaterial(THREE, ramp, false, call), played = partsMaterial(THREE, ramp, false, call, true), coated = partsMaterial(THREE, ramp, true);
+  const disposables: { dispose(): void }[] = [material, played, coated];
   const shapes = [...sorted].map((data) => {
     const geo = geometryFor(THREE, data.shape), coarseGeo = coarseGeometryFor(THREE, data.shape);
     const look = isVehicle(data.shape) ? coated : material;
@@ -526,9 +576,33 @@ export function buildParts(
     data.runs.forEach((r, i) => ((packed.drawn[i] = packed.full[i] = r.count), (packed.casts[i] = 1), (packed.total += r.count)));
     return { tiles: { ...data, coarse: !!coarse }, full, coarse, packed, need: emptyPlan(n), ahead: emptyPlan(n) };
   });
-  const eyeV: Vec3 = [0, 0, 0];
+  const eyeV: Vec3 = [0, 0, 0], at = new THREE.Matrix4();
   return {
     group,
+    /**
+     * Take one part out of the picture (true: it has been knocked loose, and is drawn elsewhere) or put it back. The
+     * instances are shared with the page's other world, so the first time a shape loses one it takes its own copy.
+     */
+    take({ frame, part }: PlacedPart, away: boolean) {
+      const sh = shapes.find((x) => x.tiles.shape === part.shape);
+      if (!sh) return;
+      const { matrix, radii } = sh.tiles, e = partMatrix(THREE, frame, part, at).elements;
+      const own = sh.full.streams[0].src === matrix ? matrix.slice() : sh.full.streams[0].src;
+      sh.full.streams[0].src = own;
+      if (sh.coarse) sh.coarse.streams[0].src = own;
+      for (let i = 0; i < radii.length; i++)
+        if (Math.abs(matrix[i * 16 + 12] - e[12]) + Math.abs(matrix[i * 16 + 13] - e[13]) + Math.abs(matrix[i * 16 + 14] - e[14]) < 1e-3 && Math.abs(matrix[i * 16 + 5] - e[5]) + Math.abs(matrix[i * 16] - e[0]) < (isVehicle(part.shape) ? 9 : 1e-3)) {
+          if (away) own.fill(0, i * 16, i * 16 + 16);
+          else own.set(matrix.subarray(i * 16, i * 16 + 16), i * 16);
+        }
+      sh.packed.total = Infinity; // whatever is packed is stale
+    },
+    call,
+    /** Draw in the material that answers him (true), or the page's own (false). */
+    play(on: boolean) {
+      const look = on ? played : material;
+      for (const { full, coarse } of shapes) for (const d of [full, coarse]) if (d && d.mesh.material !== coated) d.mesh.material = look;
+    },
     /**
      * Draw only what a frame seen from `eye` can show (cull.ts; world space, the group stays at the origin): with a
      * `view`, what is in it or casts into it, at the detail its size on screen needs; without, all that clears the

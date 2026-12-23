@@ -23,6 +23,15 @@ describe('terrain', () => {
     expect(t.spansAt(at(40, 34).dir)).toHaveLength(0);
     expect(t.spansAt(at(40, 32.1).dir, 0.3)).toHaveLength(1); // a wall reaches a little past its face
   });
+  it('keeps a long flat deck solid to its ends, where it stands higher over the curve', () => {
+    const f = frameAt(40, 30), t = buildTerrain(THREE, [{ frame: f, part: box([44, 0.6, 8], 'granite', 9) }]);
+    for (const x of [-20, -8, 0, 8, 20]) {
+      const p = f.origin.map((v, i) => v + f.x[i] * x + f.y[i] * 9.6), l = Math.hypot(...p);
+      const [s] = t.spansAt(p.map((v) => v / l) as Vec3);
+      expect(s.top).toBeCloseTo(l - R, 2);
+      expect(s.top - s.bottom).toBeCloseTo(0.6, 1);
+    }
+  });
   it('knows an arch overhead from a wall', () => {
     const t = buildTerrain(THREE, [{ frame: frameAt(10, 20), part: box([4, 0.6, 4], 'granite', 3) }]);
     const [s] = t.spansAt(at(10, 20).dir);
@@ -35,6 +44,20 @@ describe('terrain', () => {
       { frame: frameAt(60, 25), part: box([0.15, 4, 0.15], 'iron') },
     ];
     expect(buildTerrain(THREE, placed).count).toBe(0);
+  });
+  it('says what stands between two points, but not what one of them is in, nor a slim thing', () => {
+    const f = frameAt(40, 30), t = buildTerrain(THREE, [{ frame: f, part: box([1, 6, 8]) }, { frame: frameAt(50, 30), part: box([0.4, 6, 0.4]) }]);
+    const p = (x: number, y = 1): Vec3 => f.origin.map((v, i) => v + f.x[i] * x + f.y[i] * y) as Vec3;
+    expect(t.sight(p(-5), p(5))).toBeCloseTo(0.45, 2);
+    expect(t.sight(p(-5), p(-1))).toBe(1);
+    expect(t.sight(p(0), p(5))).toBe(1);
+    expect(t.sight(p(-5, 8), p(5, 8))).toBe(1);
+    expect(t.sight(p(6), p(14))).toBe(1);
+    // A sail stops nobody, but it hides him.
+    const sail = buildTerrain(THREE, [{ frame: f, part: box([0.08, 6, 5]) }]);
+    expect(sail.spansAt(at(40, 30).dir, 0.3)).toHaveLength(0);
+    expect(sail.count).toBe(0);
+    expect(sail.sight(p(-5), p(5))).toBeCloseTo(0.5, 2);
   });
   it('finds open ground at home and the Flatiron standing behind it', () => {
     const t = buildTerrain(THREE, buildWorld());

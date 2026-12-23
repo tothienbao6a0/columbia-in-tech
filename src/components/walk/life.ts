@@ -56,6 +56,7 @@ import {
   wrapDelta,
   type Car,
   type Obstacle,
+  type Pose,
   type Idle,
   type Lawn,
   type Mover,
@@ -65,9 +66,9 @@ import {
   type Track,
   type TrackPoint,
 } from './life-motion';
-import { BODY, BOX, CAPSULE, CYLINDER, PUSH, SPHERE, WHO, beat, createRig, gesture, holdArms, newAct, newBody, pickAppearance, rest, stance, taperGeometry, type Appearance, type PickOptions, type Who } from './person';
+import { BODY, BOX, CAPSULE, CYLINDER, PUSH, SPHERE, WHO, beat, createRig, gesture, holdArms, newAct, newBody, pickAppearance, rest, stance, taperGeometry, type Appearance, type Body, type Look, type PickOptions, type Who } from './person';
 import { createTraffic } from './traffic';
-import { flinch, force, makeWay, passed, stepSprings, type Flinch, type Shock, type Springs } from './roar';
+import { QUIET, clearView, flinch, force, makeWay, passed, stepHop, stepSprings, type Hop, type Flinch, type Shock, type Springs } from './roar';
 import { R, onLoop } from './world';
 
 type Three = typeof THREE_NS;
@@ -93,6 +94,12 @@ const MISC = {
   child: '#cf9e78',
   wheel: '#2e3336',
 };
+
+/**
+ * Someone about to be drawn: `who` numbers them (the same every frame), `root` stands them, `pose` and `body` are what
+ * they were going to do. While he is played, play/crowd-view.ts writes over all three; at rest nobody asks.
+ */
+export type Cast = (who: number, look: Look, root: THREE_NS.Matrix4, pose: Pose, body: Body, sitting: boolean) => void;
 
 export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: boolean }) {
   const small = opts.small;
@@ -238,13 +245,16 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   /** The bodies and wheels (traffic.ts), numbered fleet by fleet. */
   const traffic = createTraffic(THREE, ramp, fleets.flatMap((f) => f.specs));
   /** Each car on the street this frame, for the lion to vault, land on and set off. */
-  const driven = fleets.flatMap((f, fi) => f.sims.map((_, i) => ({ fleet: fi, i, s: 0, o: 0, heading: 0, springs: { dip: 0, v: 0 } as Springs, honked: -1 })));
+  const driven = fleets.flatMap((f, fi) => f.sims.map((_, i) => ({ fleet: fi, i, s: 0, o: 0, heading: 0, springs: { dip: 0, v: 0 } as Springs, hop: { y: 0, v: 0 } as Hop, honked: -1, by: null as M4 | null })));
   const honks: { s: number; o: number }[] = [];
 
   /* ── The frame ──────────────────────────────────────────────────── */
 
   const lion = { s: 0, o: 0 };
+  const eye = { s: 0, o: 0 }; // where the camera stands from him, while he is played: people keep out of that line
+  let seen = false;
   /** The lion as traffic yields to it. */
+  let aboard = false; // he is on a roof: nobody brakes for him
   const lionBody: Obstacle = { s: 0, o: 0, heading: 0, ...LION_BODY };
   const st: Stroll = { s: 0, o: 0, heading: 0, distance: 0, k: 0 };
   const pose = newPose();
@@ -262,14 +272,14 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     body.headPitch += m.nod;
     gesture(clock, seed, 0.7 * m.talk, side > 0 ? 1 : -1, p, body);
   }
+  let cast: Cast | null = null;
   let clock = 0;
-  const QUIET: Shock = { age: -1, s: 0, o: 0 };
-  let shock = QUIET, charge = 0;
+  let shock: Shock = QUIET, charge = 0;
   const fl: Flinch = { hop: 0, brace: 0 }, gave = { s: 0, o: 0 };
   /** Someone at (s, o), as the roar or a charging lion takes them: off their feet a moment, arms up, leaning off. Returns how high they are. */
   function startle(s: number, o: number, p: typeof pose): number {
     const d = shock.age >= 0 ? Math.hypot(wrapDelta(s - shock.s), o - shock.o) : Infinity, near = Math.hypot(wrapDelta(s - lion.s), o - lion.o);
-    flinch(shock.age, Math.min(d, 99), near < 4.5 ? charge : 0, fl);
+    flinch(shock.age, Math.min(d, 99), near < 4.5 ? charge : 0, fl, shock.reach, shock.k);
     if (d === Infinity && fl.brace > 0) flinch(-1, near, charge, fl);
     if (fl.brace > 0.01) {
       const k = fl.brace;
@@ -288,12 +298,15 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   function draw(time: number, dt: number) {
     cursor.fill(0);
     clock = time;
+    let who = 0;
 
     // Walkers: a phone checked now and then or held to the ear, a coffee sipped, a stroller, the dog's lead, a friend alongside.
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
       stroll(w.route, time, st);
-      w.shift = approach(w.shift, sidestep(wrapDelta(lion.s - st.s), lion.o - (st.o + w.shift), 2.6 + 0.15 * charge), 4 + 0.4 * charge, dt);
+      let aside = sidestep(wrapDelta(lion.s - st.s), lion.o - (st.o + w.shift), 2.6 + 0.15 * charge);
+      if (seen && !aside) aside = clearView(wrapDelta(st.s - lion.s), st.o - lion.o, eye.s, eye.o, 1.1, gave).o;
+      w.shift = approach(w.shift, aside, 4 + 0.4 * charge, dt);
       const o = Math.min(w.hi, Math.max(w.lo, st.o + w.shift));
       gait((st.distance / strideLength(w.look.h)) * TAU, st.k, pose);
       rest(body);
@@ -319,6 +332,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       act.lead = w.dog ? (Math.cos(st.heading) > 0 ? 1 : -1) : 0;
       holdArms(w.look.a, pose, body, act);
       rootAt(st.s, o, st.heading, startle(st.s, o, pose), root);
+      cast?.(who++, w.look, root, pose, body, false);
       rig.draw(w.look, root, pose, body);
       if (w.stroller) stroller(w.look.h, root);
       if (w.friend) {
@@ -332,6 +346,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
         act.sip = (1 - mood.talk) * beat(time, seed + 0.4, 9, 0.2);
         holdArms(f.look.a, pose, body, act);
         rootAt(st.s, o + f.o, st.heading, startle(st.s, o + f.o, pose), root);
+        cast?.(who++, f.look, root, pose, body, false);
         rig.draw(f.look, root, pose, body);
       }
       if (w === dogWalker) {
@@ -377,10 +392,12 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       holdArms(a, still, body, act);
       // The lion comes through: they part round it, and close up again after.
       makeWay(wrapDelta(s.s - lion.s), s.o - lion.o, 1.9 + 0.05 * charge, gave);
+      if (seen && !gave.s && !gave.o) clearView(wrapDelta(s.s - lion.s), s.o - lion.o, eye.s, eye.o, 1.1, gave);
       const hurry = (gave.s || gave.o ? 7 : 1.6);
       s.ds = approach(s.ds, gave.s, hurry, dt);
       s.dO = approach(s.dO, gave.o, hurry, dt);
       rootAt(s.s + s.ds, s.o + s.dO, s.heading, startle(s.s, s.o, still), root);
+      cast?.(who++, s.look, root, still, body, false);
       rig.draw(s.look, root, still, body);
     }
 
@@ -404,6 +421,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       act.table = 1 - 0.8 * mood.talk;
       act.sip = (1 - mood.talk) * beat(time, s.seed + 0.5, 11, 0.2);
       holdArms(s.look.a, still, body, act);
+      cast?.(who++, s.look, s.root, still, body, true);
       rig.draw(s.look, s.root, still, body);
     }
 
@@ -443,9 +461,9 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
       const { t, sims } = fleets[f];
       for (let i = 0; i < sims.length; i++) {
         trackPoint(t, sims[i].u, tp0);
-        rootAt(tp0.s, tp0.o, tp0.heading, 0.004 * Math.sin(sims[i].distance * 2.1 + i), root);
+        rootAt(tp0.s, tp0.o, tp0.heading, 0.004 * Math.sin(sims[i].distance * 2.1 + i) + driven[n].hop.y, root);
         Object.assign(driven[n], { s: tp0.s, o: tp0.o, heading: tp0.heading });
-        traffic.place(n, root, sims[i].distance, driven[n].springs.dip);
+        traffic.place(n, driven[n].by ?? root, sims[i].distance, driven[n].springs.dip);
         n++;
       }
     }
@@ -536,6 +554,7 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
   function carOver(s: number, o: number, margin: number): number {
     for (let i = 0; i < driven.length; i++) {
       const c = driven[i], ds = wrapDelta(s - c.s), dO = o - c.o;
+      if (c.by) continue; // it is off somewhere being thrown about
       if (Math.abs(ds) > 7 || Math.abs(dO) > 7) continue;
       const ch = Math.cos(c.heading), sh = Math.sin(c.heading), size = traffic.sizes[i];
       if (Math.abs(ch * ds + sh * dO) < size.L / 2 + margin && Math.abs(ch * dO - sh * ds) < size.W / 2 + margin) return i;
@@ -550,6 +569,24 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
 
   return {
     group,
+    /** Hand the people to whoever directs them (null: back to their own mornings). They keep the material and shapes to draw more like them. */
+    direct(to: Cast | null) {
+      cast = to;
+    },
+    stock: { material, geometries },
+    /** Is he riding on one of them? Then they drive on. */
+    aboard: (on: boolean) => void (aboard = on),
+    /**
+     * The cars that drive, for him to ride, shove and send flying: where each stands on the street this frame, how big it
+     * is drawn, and `by`: set, it is drawn there and waits (the ones behind it wait too), until it is null again.
+     */
+    cars: driven.map((c, i) => Object.assign(c, { size: traffic.sizes[i], speed: () => fleets[c.fleet].sims[c.i].v, brake: (k: number) => void (fleets[c.fleet].sims[c.i].v *= k) })),
+    honk: (i: number) => honk(driven[i]),
+    /** Which car's roof is under a point on the planet, or −1. */
+    carUnder(dir: readonly number[], margin = 0): number {
+      streetOf(dir[0], dir[1], dir[2], spot);
+      return carOver(spot.s, spot.o, margin);
+    },
     /** What was built, for the record: cast sizes, instances, and draws per pass. */
     info: {
       people: walkers.length + walkers.filter((w) => w.friend).length + standers.length + sitters.length,
@@ -583,30 +620,40 @@ export function createLife(THREE: Three, ramp: THREE_NS.Texture, opts: { small: 
     honks: honks as readonly { s: number; o: number }[],
     /**
      * One frame: the lion's planet direction, and the way it faces (a tangent there) so traffic knows how much road it
-     * fills. `speed` (m/s, 0 on its rounds) is how hard it is charging; `roar` its voice, if it has just used it.
+     * fills. `speed` (m/s, 0 on its rounds) is how hard it is charging; `roar` its voice, if it has just used it;
+     * `from` the planet direction he is watched from while he is played near the ground.
      */
-    update(time: number, dt: number, lionDir: [number, number, number], lionHeading?: readonly number[], speed = 0, roar: Shock = QUIET) {
+    update(time: number, dt: number, lionDir: [number, number, number], lionHeading?: readonly number[], speed = 0, roar: Shock = QUIET, from: THREE_NS.Vector3 | null = null) {
       streetOf(lionDir[0], lionDir[1], lionDir[2], lion);
+      if ((seen = !!from) && from) {
+        streetOf(from.x, from.y, from.z, eye);
+        eye.s = wrapDelta(eye.s - lion.s);
+        eye.o -= lion.o;
+      }
       honks.length = 0;
       shock = roar;
       charge = speed;
       const near = PIGEON.scare + 0.35 * speed;
       for (let i = 0; i < driven.length; i++) {
-        const c = driven[i], d = Math.hypot(wrapDelta(c.s - roar.s), c.o - roar.o), t = passed(roar.age, d);
+        const c = driven[i], d = Math.hypot(wrapDelta(c.s - roar.s), c.o - roar.o), t = passed(roar.age, d, roar.reach);
         if (t > 0 && t - dt <= 0) {
-          c.springs.v += 1.3 * force(d);
+          c.springs.v += 1.3 * force(d, roar.reach);
+          c.hop.v = Math.max(c.hop.v, 3.6 * roar.k * force(d, roar.reach)); // clean off its wheels
           honk(c);
         }
+        const up = c.hop.y > 0;
+        if (!stepHop(c.hop, dt).y && up) c.springs.v += 1.4;
         stepSprings(c.springs, dt);
       }
       lionBody.s = lion.s;
       lionBody.o = lion.o;
       if (lionHeading) lionBody.heading = streetHeading(lionDir, lionHeading);
-      for (let i = 0; i < pigeons.length; i++) stepPigeon(pigeons[i], dt, lion.s, lion.o, sim, roar.age >= 0 && roar.age < 0.6 ? 26 : near);
+      for (let i = 0; i < pigeons.length; i++) stepPigeon(pigeons[i], dt, lion.s, lion.o, sim, roar.age >= 0 && roar.age < 0.9 ? roar.reach + 2 : near);
       for (let i = 0; i < squirrels.length; i++) stepSquirrel(squirrels[i].q, dt, lion.s, lion.o, sim, squirrels[i].free);
       for (let f = 0; f < fleets.length; f++) {
         const fl = fleets[f];
-        stepTraffic(fl.sims, fl.t, dt, lionBody);
+        stepTraffic(fl.sims, fl.t, dt, aboard ? undefined : lionBody);
+        for (const c of driven) if (c.by && c.fleet === f) fl.sims[c.i].v = fl.sims[c.i].a = 0;
       }
       draw(time, dt);
     },

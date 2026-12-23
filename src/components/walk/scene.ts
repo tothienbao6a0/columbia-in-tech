@@ -19,6 +19,9 @@ import { marginBlocked, marginParts } from './margin';
 import { clearCrowns } from './masses';
 import { fabricBlocked, fabricParts } from './fabric';
 import { createFx } from './fx';
+import { createCables, type Cables } from './cables';
+import { layToys, shedders, type Playground, type Shedder } from './toys';
+import { createToysView } from './toys-view';
 import { createLion, growLion } from './lion';
 import { joinTerrains, slices, turn } from './loading';
 import { createSoul } from './soul';
@@ -27,7 +30,9 @@ import { createGround } from './ground';
 import { createHorizon } from './horizon';
 import { createSigns } from './signs';
 import { createSky } from './sky';
-import { buildTerrain, type Terrain } from './terrain';
+import { bridgeLegs } from './bridge-legs';
+import { buildTerrain, type Solid } from './terrain';
+import { createWaterView } from './water-view';
 import type { Vec3 } from './world';
 
 type Three = typeof THREE_NS;
@@ -157,9 +162,10 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
   scene.add(parts.group);
   await turn();
   // Heights of everything solid, for climbing (terrain.ts): the same parts the renderer draws. See loadTerrain.
-  const heights: Terrain[] = [];
+  const heights: Solid[] = [];
   const terrain = joinTerrains(heights);
   let terrainReady = false, disposed = false;
+  let play: { ground: Playground; cables: Cables; trees: Shedder[] } | null = null;
   const life = createLife(THREE, ramp, { small });
   scene.add(life.group);
   await turn();
@@ -179,13 +185,23 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
   lion.group.traverse((o) => o.layers.enable(INK_LAYER));
   lion.group.matrixAutoUpdate = false;
   scene.add(lion.group);
-  // The letter run's letters, dust and light (fx.ts): nothing drawn until someone plays.
-  const fx = createFx(THREE, ramp, { cream: tones.cream, blue: hex('#8fc0e0'), ink: hex('#2a3236'), dust: hex('#efe3cb') });
+  // Dust, speed lines, leaves (fx.ts) and the playthings (toys-view.ts): nothing drawn until someone plays.
+  const fx = createFx(THREE, ramp, { cream: tones.cream, leaves: [tones.leaf, tones.leafDeep, hex('#c9a24e'), tones.leaf], ink: hex('#2a3236'), dust: hex('#e6d4b0') });
   scene.add(fx.group);
+  await turn();
+  const toys = createToysView(THREE, ramp, tones);
+  scene.add(toys.group);
+  // The bay's splashes (water-view.ts) and the bridges' feet (bridge-legs.ts): the player's alone, too.
+  const water = createWaterView(THREE, ground.ripples);
+  scene.add(water.group);
+  const legParts = bridgeLegs(), legs = buildParts(THREE, legParts, tones, ramp);
+  legs.group.traverse((o) => o.layers.enable(INK_LAYER));
+  legs.group.visible = false;
+  scene.add(legs.group);
   const streetBlocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
 
   // ── Ink ────────────────────────────────────────────────────
-  const inkPass = createInk(THREE, hex('#2a3236'), small ? 2 : 4);
+  const inkPass = createInk(THREE, hex('#2a3236'), small ? 2 : 4, parts.call);
 
   const lionX = new THREE.Vector3(), lionF = new THREE.Vector3(), lionU = new THREE.Vector3(), place = new THREE.Matrix4();
   const LION = 1.6;
@@ -197,10 +213,12 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
   let pixelsHigh = 1;
 
   await turn();
-  await Promise.race([inkPass.compile(renderer, scene), new Promise((r) => setTimeout(r, COMPILE_WAIT))]);
+  await Promise.race([inkPass.compile(renderer, scene, parts), new Promise((r) => setTimeout(r, COMPILE_WAIT))]);
 
   return {
     scene,
+    ramp,
+    tones,
     sky,
     fog,
     sun,
@@ -211,6 +229,12 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
     terrain,
     /** Are the heights all in? Until then `terrain` answers for only some of what stands. */
     terrainReady: () => terrainReady,
+    /** What there is to play with, once the heights are in. */
+    play: () => play,
+    toys,
+    water,
+    /** The bridges' feet, shown while he is played. */
+    legs: legs.group,
     /** Work out the heights, a slice at a time. Only a view whose lion climbs needs them. */
     async loadTerrain() {
       for (const slice of slices(placed, TERRAIN_SLICE)) {
@@ -218,6 +242,12 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
         if (disposed) return;
         heights.push(buildTerrain(THREE, slice));
       }
+      heights.push(buildTerrain(THREE, legParts));
+      await turn();
+      if (disposed) return;
+      const ground = layToys(terrain);
+      await turn();
+      play = { ground, cables: createCables(THREE, placed), trees: shedders() };
       terrainReady = true;
     },
     life,
@@ -249,10 +279,10 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
       sun.target.position.copy(at);
       hemi.position.copy(up);
     },
-    /** The sky dome on the camera, the far skyline toward it, the ground's own time. `up` is the viewer's up. */
-    frameSky(clock: number, dt: number, camera: THREE_NS.PerspectiveCamera, up: THREE_NS.Vector3) {
+    /** The sky dome on the camera, the far skyline toward it, the ground's own time. `up` is the viewer's up, `played` 0..1 how much of the played bay shows (ground.ts). */
+    frameSky(clock: number, dt: number, camera: THREE_NS.PerspectiveCamera, up: THREE_NS.Vector3, played = 0) {
       horizon.update(clock, dt, camera, up);
-      ground.update?.(clock);
+      ground.update(clock, played);
       sky.mesh.position.copy(camera.position);
       sky.uniforms.uUp.value.copy(up);
       sky.uniforms.uTime.value = clock;
@@ -284,6 +314,9 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
       soul.dispose();
       lion.dispose();
       fx.dispose();
+      toys.dispose();
+      water.dispose();
+      legs.dispose();
       inkPass.dispose();
       sun.shadow.dispose();
     },

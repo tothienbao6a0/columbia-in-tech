@@ -3,7 +3,7 @@
  * cities. Pure data in the kit contract (metres, fronts face −z).
  * Every prop is deterministic for its seed.
  */
-import { box, cone, cylinder, mulberry32, sphere, steps, torus, wedge, type Part, type Prop, type Tone } from '../kit';
+import { box, cone, cylinder, mulberry32, sphere, steps, torus, wedge, type Part, type Prop, type Tone, soft } from '../kit';
 import { PROUD, flyerCell, shopCell, type SignSpot, type SignedProp } from '../signs-atlas';
 import { barXY, barYZ, downpipe, facePoint, fbox, freightDoor, louvre, meters, onFace, partyGhost, serviceDoor, wallLamp, wallWindow, type Face } from './walls';
 
@@ -798,7 +798,7 @@ export function storefronts(opts: { seed: number; shops?: number }): SignedProp 
     let aw: Tone = pick(r, ['columbia', 'cream', 'leafDeep', 'columbia', 'cream', 'leafDeep'] as const);
     if (!redUsed && r() < 0.3) { aw = 'red'; redUsed = true; }
     const stripe: Tone = aw === 'cream' ? pick(r, ['columbia', 'leafDeep'] as const) : 'cream';
-    parts.push(barYZ(cx, 3.45, zf, 2.85, zf - 1.6, 5.4, 0.05, aw));
+    parts.push(soft(barYZ(cx, 3.45, zf, 2.85, zf - 1.6, 5.4, 0.05, aw)));
     parts.push(box(cx, 2.53, zf - 1.62, 5.4, 0.32, 0.04, aw));
     for (const s of [-1, 1]) parts.push(wedge(cx + s * 2.68, 2.85, zf - 0.8, 0.04, 0.6, 1.6, aw));
     if (r() < 0.7) {

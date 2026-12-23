@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BODY, createBody, floorOf, leapHeight, leapPhase, leapPower, stepBody, vaultSpeed, wallOf, type Around, type Beat, type BodyInput } from './climb';
 
 const dt = 1 / 60;
-const flat: Around = { floor: 0, wall: null, ahead: null, beside: 0, sprung: false };
+const flat: Around = { floor: 0, wall: null, ahead: null, beside: 0, sprung: false, rail: false, lift: 0 };
 const rest: BodyInput = { onward: false, pushing: false, speed: 0, press: false, held: false };
 
 function body() {
@@ -96,6 +96,50 @@ describe('leaping', () => {
     };
     expect(top(false)).toBeGreaterThan(2);
     expect(top(true)).toBeGreaterThan(top(false) + 1);
+  });
+});
+
+describe('the wind, the springs and the water', () => {
+  const drop = (held: boolean, from = 30) => {
+    const l = body();
+    l.b.alt = from;
+    let t = 0, soar = 0;
+    while (!l.kinds().includes('land') && t < 20) l.step({}, { held }), (t += dt), (soar = Math.max(soar, l.b.soar));
+    return { t, soar, land: l.beats.find((b) => b.kind === 'land') as { speed: number; drop: number } };
+  };
+  it('hangs on the wind with the key held, plunges without it, and knows how far it came', () => {
+    const glide = drop(true), plunge = drop(false);
+    expect(glide.t).toBeGreaterThan(plunge.t * 1.7);
+    expect(glide.soar).toBeGreaterThan(0.95);
+    expect(glide.land.speed).toBeLessThan(BODY.soarFall + 6);
+    expect(plunge.land.speed).toBeLessThanOrEqual(BODY.most);
+    expect(glide.land.drop).toBeCloseTo(30, 0);
+    expect(drop(true, 2).soar).toBeLessThan(0.05); // an ordinary leap is an ordinary leap
+  });
+  it('goes higher off each spring in a row, until it touches the ground', () => {
+    const l = body(), tops: number[] = [];
+    l.b.alt = 4;
+    for (let k = 0; k < 4; k++) {
+      let peak = 0;
+      const n = l.beats.length;
+      while (l.beats.length === n) l.step({ floor: 1, sprung: true }, { held: true });
+      while (l.b.vAlt > 0) l.step({ floor: 1 }, { held: true }), (peak = l.b.alt);
+      tops.push(peak);
+    }
+    expect(tops[1]).toBeGreaterThan(tops[0] + 0.8);
+    expect(tops[2]).toBeGreaterThan(tops[1] + 0.8);
+    expect(tops[3]).toBeCloseTo(tops[2], 0);
+    l.step({}, {}, 300);
+    expect(l.b.springs).toBe(0);
+  });
+  it('is thrown up by the water once, not held in it', () => {
+    const l = body();
+    l.step({ lift: 21 });
+    l.step({ lift: 21 }, {}, 5);
+    expect(l.kinds()).toEqual(['geyser']);
+    let top = 0;
+    l.step({}, {}, 200, () => (top = Math.max(top, l.b.alt)));
+    expect(top).toBeGreaterThan(7);
   });
 });
 

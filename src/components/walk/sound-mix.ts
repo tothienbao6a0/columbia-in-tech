@@ -135,8 +135,11 @@ const SURFACE: Record<Ground, Omit<Footstep, 'gain' | 'pan'> & { level: number }
   asphalt: { freq: 1500, q: 0.9, dur: 0.05, grains: 1, thump: 0.7, level: 0.85 },
   lawn: { freq: 900, q: 0.6, dur: 0.09, grains: 1, thump: 0.3, level: 0.5 },
   gravel: { freq: 3200, q: 0.6, dur: 0.07, grains: 3, thump: 0.4, level: 0.85 },
-  water: { freq: 700, q: 0.7, dur: 0.1, grains: 1, thump: 0.2, level: 0.5 },
+  water: { freq: 1250, q: 0.5, dur: 0.15, grains: 3, thump: 0.12, level: 0.95 },
 };
+
+/** What a paw really comes down on: the plan's ground, unless he is known to be in the bay (`wet`) or on something over it. */
+export const footing = (plan: Ground, wet?: boolean): Ground => (wet ? 'water' : wet === false && plan === 'water' ? 'paving' : plan);
 
 /** One paw: a short filtered tick (and a soft thump) shaped by the ground and the pace (0..1 of a lope, more at a sprint). `side` pans it, 0 left, 1 right. */
 export function footstep(ground: Ground, moving: number, side: 0 | 1): Footstep {
@@ -334,29 +337,28 @@ export const nextSaxGap = (rng: Rng) => range(rng, 24, 52);
 
 /** One layer of a sound: a tone or a band of noise whose pitch follows `freqs` over `dur`, seconds after the start. */
 export type Voice = { t: number; dur: number; attack: number; gain: number; freqs: number[]; wave: 'sine' | 'triangle' | 'sawtooth' | 'noise'; q?: number; /** Roughness: a wobble of the loudness, Hz. */ growl?: number };
-export type Cue = 'roar' | 'pounce' | 'land' | 'skid' | 'wall' | 'catch' | 'deliver' | 'late' | 'honk' | 'finish';
-
-const step = (n: number, base = ROOT * 2) => base * 2 ** ((PENTATONIC[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12);
-const bell = (f: number, t: number, gain: number, dur = 0.45): Voice[] => [
-  { t, dur, attack: 0.004, gain, freqs: [f, f], wave: 'triangle' },
-  { t, dur: dur * 0.5, attack: 0.003, gain: gain * 0.35, freqs: [f * 2, f * 2], wave: 'sine' },
-];
+export type Cue = 'roar' | 'pounce' | 'land' | 'skid' | 'wall' | 'honk' | 'boing' | 'burst' | 'clatter' | 'slam' | 'wind' | 'answer' | 'splash' | 'purr' | 'clap' | 'whoosh' | 'whack' | 'clang' | 'bang' | 'beep' | 'warn' | 'alarm' | 'siren' | 'engine';
 
 /**
- * What each is made of. `k` shapes it: how hard for a landing (0..1), how many
- * in quick succession for a catch or in a row for a delivery (the tune climbs),
- * which leap of a chain for a pounce (1..3).
+ * What each is made of. `k` shapes it: how hard for a landing, a slam or a
+ * knock (0..1), how big a splash (0..1), how strong a roar (0..2), which leap of a chain for a pounce
+ * (1..3), which spring in a row for a boing (each one higher).
  */
 export function cueOf(cue: Cue, k = 0): Voice[] {
   switch (cue) {
     case 'roar':
-      // A breath, then the chest and throat together, falling away in a rumble.
+      // Chest and throat together, falling away in a rumble: longer and deeper the more breath is behind it.
       return [
-        { t: 0, dur: 0.24, attack: 0.18, gain: 0.05, freqs: [500, 900], wave: 'noise', q: 1 },
-        { t: 0.18, dur: 1.15, attack: 0.07, gain: 0.3, freqs: [88, 138, 112, 58], wave: 'sawtooth', growl: 27 },
-        { t: 0.18, dur: 1.05, attack: 0.06, gain: 0.2, freqs: [131, 208, 165, 84], wave: 'sawtooth', growl: 33 },
-        { t: 0.18, dur: 1.1, attack: 0.08, gain: 0.34, freqs: [380, 820, 560, 240], wave: 'noise', q: 0.9, growl: 27 },
-        { t: 0.2, dur: 1.3, attack: 0.1, gain: 0.32, freqs: [62, 52, 40], wave: 'sine' },
+        { t: 0, dur: 0.95 + 0.3 * k, attack: 0.05, gain: 0.26 + 0.05 * k, freqs: [88, 138 - 10 * k, 112 - 10 * k, 58 - 6 * k], wave: 'sawtooth', growl: 27 },
+        { t: 0, dur: 0.85 + 0.3 * k, attack: 0.05, gain: 0.17 + 0.03 * k, freqs: [131, 208, 165, 84], wave: 'sawtooth', growl: 33 },
+        { t: 0, dur: 0.9 + 0.3 * k, attack: 0.06, gain: 0.3 + 0.05 * k, freqs: [380, 820, 560, 240], wave: 'noise', q: 0.9, growl: 27 },
+        { t: 0.02, dur: 1.1 + 0.55 * k, attack: 0.08, gain: 0.28 + 0.08 * k, freqs: [62, 52, 40], wave: 'sine' },
+      ];
+    case 'answer':
+      // The same voice from the far side of the world.
+      return [
+        { t: 0, dur: 1.5, attack: 0.25, gain: 0.05, freqs: [92, 128, 104, 60], wave: 'sawtooth', growl: 22 },
+        { t: 0, dur: 1.6, attack: 0.3, gain: 0.05, freqs: [300, 520, 380, 200], wave: 'noise', q: 1.4, growl: 22 },
       ];
     case 'pounce':
       return [
@@ -372,17 +374,78 @@ export function cueOf(cue: Cue, k = 0): Voice[] {
       return [{ t: 0, dur: 0.5, attack: 0.05, gain: 0.14, freqs: [1900, 1200, 800], wave: 'noise', q: 0.8, growl: 45 }];
     case 'wall':
       return [0, 0.07, 0.14].map((t): Voice => ({ t, dur: 0.07, attack: 0.003, gain: 0.09, freqs: [1500, 700], wave: 'noise', q: 0.9 }));
-    case 'catch':
-      return bell(step(Math.min(k, 9)), 0, 0.1, 0.35);
-    case 'deliver': {
-      const n = Math.min(k, 6);
-      return [0, 2, 4].flatMap((d, i) => bell(step(n + d, ROOT), i * 0.07, 0.13, 0.8));
+    case 'boing': {
+      const f = 150 * 1.19 ** Math.min(k, 5);
+      return [
+        { t: 0, dur: 0.42, attack: 0.004, gain: 0.2, freqs: [f, f * 2.3, f * 1.7, f * 2.1], wave: 'triangle' },
+        { t: 0, dur: 0.1, attack: 0.003, gain: 0.12, freqs: [700, 300], wave: 'noise', q: 0.8 },
+      ];
     }
-    case 'late':
-      return [{ t: 0, dur: 0.4, attack: 0.02, gain: 0.08, freqs: [step(2, ROOT), step(0, ROOT)], wave: 'triangle' }];
+    case 'burst':
+      return [
+        { t: 0, dur: 0.14, attack: 0.002, gain: 0.3, freqs: [190, 60], wave: 'sine' },
+        { t: 0, dur: 0.12, attack: 0.002, gain: 0.12, freqs: [2100, 1500], wave: 'triangle' },
+        { t: 0.03, dur: 2.1, attack: 0.05, gain: 0.26, freqs: [900, 2600, 2100, 1500], wave: 'noise', q: 0.6 },
+      ];
+    case 'clatter':
+      return [0, 0.05, 0.13, 0.24].map((t, i): Voice => ({ t, dur: 0.09, attack: 0.002, gain: (0.07 + 0.1 * k) * (1 - 0.18 * i), freqs: [[420, 610, 350, 520][i], [260, 380, 210, 300][i]], wave: i % 2 ? 'noise' : 'triangle', q: 2 }));
+    case 'slam':
+      return [
+        { t: 0, dur: 0.7 + 0.5 * k, attack: 0.003, gain: 0.3 + 0.14 * k, freqs: [92, 40, 28], wave: 'sine' },
+        { t: 0, dur: 0.35, attack: 0.002, gain: 0.16 + 0.14 * k, freqs: [700, 180], wave: 'noise', q: 0.5 },
+        { t: 0.08, dur: 0.6, attack: 0.05, gain: 0.07 * (1 + k), freqs: [1800, 700], wave: 'noise', q: 0.6, growl: 19 },
+      ];
+    case 'splash':
+      // The plunge, the sheet of water going up, and it all coming down again.
+      return [
+        { t: 0, dur: 0.18 + 0.1 * k, attack: 0.004, gain: 0.08 + 0.2 * k, freqs: [210, 70], wave: 'sine' },
+        { t: 0, dur: 0.3 + 0.35 * k, attack: 0.012, gain: 0.1 + 0.2 * k, freqs: [700, 2400, 1300], wave: 'noise', q: 0.5 },
+        { t: 0.16 + 0.2 * k, dur: 0.4 + 0.6 * k, attack: 0.08, gain: 0.05 + 0.1 * k, freqs: [3200, 2300, 1500], wave: 'noise', q: 0.7, growl: 23 },
+      ];
+    case 'wind':
+      return [{ t: 0, dur: 1.5, attack: 0.55, gain: 0.05 + 0.08 * k, freqs: [420, 900 + 500 * k, 520], wave: 'noise', q: 1.3 }];
+    case 'purr':
+      return [
+        { t: 0, dur: 1.9, attack: 0.25, gain: 0.16, freqs: [58, 64, 56, 62], wave: 'sawtooth', growl: 24 },
+        { t: 0, dur: 1.9, attack: 0.3, gain: 0.07, freqs: [240, 300, 230], wave: 'noise', q: 1.2, growl: 24 },
+      ];
+    case 'clap':
+      return [
+        { t: 0, dur: 0.1, attack: 0.002, gain: 0.26, freqs: [1500, 700], wave: 'noise', q: 0.8 },
+        { t: 0, dur: 0.12, attack: 0.002, gain: 0.16, freqs: [240, 110], wave: 'sine' },
+      ];
+    case 'whoosh':
+      return [{ t: 0, dur: 0.17 + 0.05 * k, attack: 0.05, gain: 0.13, freqs: [500, 1700 + 250 * k, 620], wave: 'noise', q: 1.6 }];
+    case 'whack':
+      // A paw on a tin: a thump under it, a crack on top, and the panel ringing.
+      return [
+        { t: 0, dur: 0.16 + 0.12 * k, attack: 0.002, gain: 0.24 + 0.16 * k, freqs: [170 - 40 * k, 48], wave: 'sine' },
+        { t: 0, dur: 0.07, attack: 0.002, gain: 0.2 + 0.12 * k, freqs: [2600, 900], wave: 'noise', q: 0.6 },
+        { t: 0.01, dur: 0.2, attack: 0.002, gain: 0.08, freqs: [540 + 160 * k, 430], wave: 'triangle' },
+      ];
+    case 'clang':
+      return [1, 1.47, 2.09].map((f, i): Voice => ({ t: 0, dur: 0.6 - 0.12 * i, attack: 0.002, gain: 0.13 - 0.03 * i, freqs: [f * 480, f * 472], wave: 'triangle' }));
+    case 'bang':
+      return [
+        { t: 0, dur: 0.5 + 0.3 * k, attack: 0.002, gain: 0.32, freqs: [120, 34], wave: 'sine' },
+        { t: 0, dur: 0.4 + 0.3 * k, attack: 0.002, gain: 0.26, freqs: [2200, 500, 200], wave: 'noise', q: 0.5 },
+        ...[0.09, 0.17, 0.3].map((t, i): Voice => ({ t, dur: 0.09, attack: 0.002, gain: 0.07, freqs: [[900, 640, 760][i], [600, 420, 500][i]], wave: 'triangle' })),
+      ];
+    case 'beep':
+      return [0, 0.09].map((t, i): Voice => ({ t, dur: 0.07, attack: 0.004, gain: 0.07, freqs: [[880, 1320][i] * (1 + 0.1 * k), [900, 1400][i] * (1 + 0.1 * k)], wave: 'triangle' }));
+    case 'warn':
+      // Winding up: the sound to dodge on.
+      return [
+        { t: 0, dur: 0.55, attack: 0.03, gain: 0.1, freqs: [320, 520, 1150], wave: 'sawtooth' },
+        { t: 0, dur: 0.55, attack: 0.03, gain: 0.05, freqs: [640, 1040, 2300], wave: 'triangle' },
+      ];
+    case 'alarm':
+      return [0, 0.3, 0.6, 0.9].flatMap((t): Voice[] => [{ t, dur: 0.14, attack: 0.005, gain: 0.05, freqs: [980, 990], wave: 'triangle' }, { t: t + 0.15, dur: 0.14, attack: 0.005, gain: 0.05, freqs: [740, 745], wave: 'triangle' }]);
+    case 'siren':
+      return [{ t: 0, dur: 1.9, attack: 0.3, gain: 0.035 + 0.02 * k, freqs: [520, 900, 540, 900, 520], wave: 'triangle' }];
+    case 'engine':
+      return [{ t: 0, dur: 0.8, attack: 0.1, gain: 0.12, freqs: [48, 96, 60], wave: 'sawtooth', growl: 18 }];
     case 'honk':
       return [370 + 40 * (k % 3), 466 + 50 * (k % 3)].flatMap((f) => [0, 0.2].map((t): Voice => ({ t, dur: t ? 0.28 : 0.13, attack: 0.012, gain: 0.05, freqs: [f, f * 0.99], wave: 'sawtooth' })));
-    case 'finish':
-      return [0, 1, 2, 4, 5, 7].flatMap((d, i) => bell(step(d, ROOT), i * 0.11, 0.13, i === 5 ? 1.6 : 0.7));
   }
 }

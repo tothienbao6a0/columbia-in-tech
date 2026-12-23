@@ -22,7 +22,7 @@
  */
 import { GROUND_RADIUS, NEAR_FADE_GLSL } from './fade';
 import type * as THREE_NS from 'three';
-import { BEND_GLSL } from './render';
+import { BEND_GLSL, createCall, type Call } from './render';
 
 type Three = typeof THREE_NS;
 
@@ -312,9 +312,9 @@ void main() {
 }
 `;
 
-/** The normals + depth override material. */
-export function createNormalMaterial(THREE: Three) {
-  const mat = new THREE.ShaderMaterial({ vertexShader: NORMAL_VERTEX, fragmentShader: NORMAL_FRAGMENT });
+/** The normals + depth override material; with `PLAYED` defined, the one whose crowns make way for him (render.ts). */
+export function createNormalMaterial(THREE: Three, defines: Record<string, string> = {}) {
+  const mat = new THREE.ShaderMaterial({ vertexShader: NORMAL_VERTEX, fragmentShader: NORMAL_FRAGMENT, defines });
   // Meshes without the attributes (ground, lion, life) must read as solid and
   // plain: an unbound attribute reads (0, 0, 0, 1) in WebGL, and w > 0 means foliage.
   // three types the field as its three built-ins, but reads any attribute name from it.
@@ -323,12 +323,14 @@ export function createNormalMaterial(THREE: Three) {
   return mat;
 }
 
-export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
+/** `call`: what the parts' material is told of the lion (render.ts), so the lines bend with the leaves. */
+export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number, call: Call = createCall(THREE)) {
   // The colour target keeps its depth so the composite can find the sky (the sky dome writes none).
   const depth = new THREE.DepthTexture(1, 1);
   const color = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType, depthTexture: depth });
   const normal = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-  const normalMat = createNormalMaterial(THREE);
+  const normalMat = createNormalMaterial(THREE), playedMat = createNormalMaterial(THREE, { PLAYED: '' });
+  Object.assign(playedMat.uniforms, { uPrey: call.uPrey, uPreyEye: call.uPreyEye });
   const texel = new THREE.Vector2();
   const width = { value: 1 };
   const skyAlpha = { value: 1 };
@@ -362,10 +364,13 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
      * Have the driver compile every program `render` will need, off the main thread; resolves when they are ready.
      * A program depends on the target it draws to, the fog, the lights the camera's layers see, and how a mesh is instanced.
      */
-    async compile(renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene) {
+    async compile(renderer: THREE_NS.WebGLRenderer, scene: THREE_NS.Scene, looks?: { play(on: boolean): void }) {
       const camera = new THREE.PerspectiveCamera();
       renderer.setRenderTarget(color);
       const ready = [renderer.compileAsync(scene, camera)];
+      looks?.play(true); // the parts he plays among, ready before anyone does
+      if (looks) ready.push(renderer.compileAsync(scene, camera));
+      looks?.play(false);
       const inked: [THREE_NS.Mesh, THREE_NS.Material | THREE_NS.Material[]][] = [];
       camera.layers.set(INK_LAYER);
       scene.traverse((o) => {
@@ -375,8 +380,10 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
       const fog = scene.fog;
       scene.fog = null;
       renderer.setRenderTarget(normal);
-      for (const [mesh] of inked) mesh.material = normalMat;
-      for (const [mesh] of inked) ready.push(renderer.compileAsync(mesh, camera, scene));
+      for (const look of [normalMat, playedMat]) {
+        for (const [mesh] of inked) mesh.material = look;
+        for (const [mesh] of inked) ready.push(renderer.compileAsync(mesh, camera, scene));
+      }
       for (const [mesh, material] of inked) mesh.material = material;
       scene.fog = fog;
       renderer.setRenderTarget(null);
@@ -395,7 +402,7 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
       const mask = camera.layers.mask;
       const bg = scene.background, fog = scene.fog;
       camera.layers.set(INK_LAYER);
-      scene.overrideMaterial = normalMat;
+      scene.overrideMaterial = call.uPrey.value.w > 0 ? playedMat : normalMat;
       scene.background = null;
       scene.fog = null;
       renderer.setRenderTarget(normal);
@@ -412,7 +419,7 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number) {
     dispose() {
       [color, normal].forEach((t) => t.dispose());
       depth.dispose();
-      [normalMat, composite].forEach((m) => m.dispose());
+      [normalMat, playedMat, composite].forEach((m) => m.dispose());
       tri.dispose();
     },
   };

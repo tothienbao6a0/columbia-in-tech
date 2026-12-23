@@ -1,5 +1,5 @@
 /**
- * How the courier finds its way, pure. The autopilot does not beeline at its
+ * How the lion finds its way, pure. The autopilot does not beeline at its
  * target (a great circle runs straight through buildings); it walks the
  * streets like a person would, keeping to the right: the loop, the side
  * streets and the avenues behind them, whichever way is shortest
@@ -18,7 +18,7 @@ import { AVENUE_MID, fieldFrom, legLength, legPoint, lengthTo, routeBetween, set
 import { LOOP, R, SIDE_STREETS, ZONES, onLoop, toStreet, wrap, type Vec3 } from './world';
 
 export const NAV = {
-  /** Metres right of the centre line the courier keeps to while travelling (it keeps right). */
+  /** Metres right of the centre line the lion keeps to while travelling (it keeps right). */
   lane: 1.2,
   /**
    * Along the Embarcadero it walks the promenade instead, either way: between the
@@ -95,7 +95,7 @@ export function walkArc(p: Vec3, dir: Vec3, angle: number, carry: Vec3 = dir): {
 const EMBARCADERO = ZONES.find((z) => z.name === 'embarcadero')!;
 
 /**
- * The offset the courier keeps to at s, travelling `way`: its right-hand
+ * The offset the lion keeps to at s, travelling `way`: its right-hand
  * lane, except on the Embarcadero's promenade (eased in and out over NAV.drift
  * metres at the zone's ends, so it never jinks sideways).
  */
@@ -108,7 +108,7 @@ export function laneAt(s: number, way: Way): number {
 
 /**
  * Where to walk to reach a spot: the spot itself, except along the Embarcadero,
- * where the courier stays on the promenade side of the park's hedge and
+ * where the lion stays on the promenade side of the park's hedge and
  * fence (offset > −0.5) and reaches across for anything beyond it.
  */
 export function approachable(to: Street): Street {
@@ -121,7 +121,7 @@ export function approachable(to: Street): Street {
 export const wayGap = (from: number, to: number, way: Way) => wrap((to - from) * way);
 
 /**
- * The point the courier aims at: a few metres further along the road the
+ * The point the lion aims at: a few metres further along the road the
  * chosen way, in its lane, easing over toward the target's offset as the
  * target nears (so it leaves the road on a curve, not a right angle). Within
  * `look` metres of the target it aims at the target itself.
@@ -187,14 +187,14 @@ export function strollDirection(p: Vec3, heading: Vec3, way: Way): Vec3 {
 export const walkingDistance = (from: Street, to: Street) => lengthTo(fieldFrom(from), to);
 
 /**
- * The nearest letter not yet delivered, by walking distance, as an index
+ * The nearest stop not yet called at, by walking distance, as an index
  * (−1 if none). The current pick is kept unless another is clearly nearer,
- * so ties don't make the courier dither.
+ * so ties don't make the lion dither.
  */
-export function nearestLetter(p: Vec3, letters: readonly Vec3[], skip: readonly boolean[], current = -1): number {
+export function nearestStop(p: Vec3, stops: readonly Vec3[], skip: readonly boolean[], current = -1): number {
   const field = fieldFrom(toStreet(p));
   let best = -1, bestLen = Infinity, currentLen = Infinity;
-  letters.forEach((l, i) => {
+  stops.forEach((l, i) => {
     if (skip[i]) return;
     const len = lengthTo(field, toStreet(l));
     if (i === current) currentLen = len;
@@ -336,7 +336,7 @@ export function planPath(from: Street, to: Street, blocked: Blocked, margin = 24
 }
 
 /**
- * Follow a planned path (pure pursuit): find where along it the courier is
+ * Follow a planned path (pure pursuit): find where along it the lion is
  * (never going back past `from`), then aim at the furthest point of it
  * within NAV.pursue metres. `stray` is how far off the path it has got;
  * `done` once it stands at the end.
@@ -371,7 +371,7 @@ const FAN = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.25, -1.25, 1.6, -1.6, 2.0, -2
  * Pick a clear direction close to `want` (context steering): every fan
  * direction scores for pointing where it wants to go, loses for what its
  * feeler hits, and wins a little for agreeing with last frame's choice so
- * the courier doesn't twitch between two gaps. A clear `want` is taken as is.
+ * the lion doesn't twitch between two gaps. A clear `want` is taken as is.
  */
 export function steer(p: Vec3, want: Vec3, blocked?: Blocked, prev?: Vec3 | null, reach: number = NAV.feel): { dir: Vec3; clear: number } {
   const r = clamp(reach, 1.4, NAV.feel);

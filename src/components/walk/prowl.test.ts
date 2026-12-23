@@ -12,7 +12,7 @@ import { buildTerrain, type Span, type Terrain } from './terrain';
 import { R, onLoop, toStreet, type Vec3 } from './world';
 
 const dt = 1 / 60;
-const rounds = { letters: TOUR.map((l) => onLoop(l.s, l.offset).dir), hub: onLoop(HUB.s, HUB.offset).dir };
+const rounds = { stops: TOUR.map((l) => onLoop(l.s, l.offset).dir), hub: onLoop(HUB.s, HUB.offset).dir };
 const open: Terrain = { count: 0, spansAt: () => [] };
 /** A flat world with something standing where `at` says, by metres along the loop and off it. */
 const standing = (at: (s: number, o: number, margin: number) => Span[]): Terrain => ({
@@ -36,7 +36,7 @@ function lion(terrain: Terrain, at = { s: 0, offset: 0 }) {
       each?.();
     }
   };
-  return { g, p, go, beats, s: () => ((toStreet(g.pos).s + 400) % (2 * Math.PI * R)) - 400 };
+  return { g, p, go, beats, ground, s: () => ((toStreet(g.pos).s + 400) % (2 * Math.PI * R)) - 400 };
 }
 
 describe('the played lion', () => {
@@ -165,10 +165,27 @@ describe('the played lion', () => {
     expect(Math.abs(l.p.run.v - v)).toBeLessThan(1);
   });
 
+  it('holds the breath while the key is down, and roars harder the longer it was held and the higher he stands', () => {
+    const power = (hold: number, alt = 0) => {
+      const l = lion(alt ? standing(() => [{ bottom: 0, top: alt }]) : open);
+      l.p.body.alt = alt;
+      let roars = 0;
+      l.go({ turn: 0.01 }, 0.1);
+      stepProwl(l.p, l.g, { ...NOTHING, roar: true, roarHeld: hold > 0 }, 0, l.ground, rounds, dt);
+      l.go({ roarHeld: true }, hold, () => (roars += l.p.roars ? 1 : 0));
+      expect(roars).toBe(0);
+      l.go({}, 0.5, () => (roars += l.p.roars ? 1 : 0));
+      expect(roars).toBe(1);
+      return l.p.power;
+    };
+    expect(power(1.3)).toBeGreaterThan(power(0) * 3);
+    expect(power(1.3, 30)).toBeGreaterThan(power(1.3) * 1.7);
+  });
+
   it('roars when told to, not again until it has its breath back', () => {
     const l = lion(open);
     let roars = 0;
-    l.go({ roar: true }, 2, () => (roars += l.p.roars ? 1 : 0));
+    l.go({ roar: true }, 1.3, () => (roars += l.p.roars ? 1 : 0));
     expect(roars).toBe(1);
     expect(poseOf(l.p, l.g).roar).toBe(-1);
   });

@@ -35,7 +35,8 @@
 import type * as THREE_NS from 'three';
 import { CAP, GREEN, PARK_EDGE, PITCH, POLE, capSurfaceAt, columnWidth, rowPhase } from './fabric';
 import { NOISE } from './sky';
-import { AVENUE, BENDS, BEND_FADE, CROSSWALKS, CROSS_AT, DOWNTOWN, JUNCTIONS, K, LOOP, PIER, R as RADIUS, YARD, inYard, SIDE, SIDE_STREETS, SQUARE, ZONES, onPier, onSideStreet, outOfPark, sdRoundBox, wrap, zoneAt, type Zone } from './world';
+import { RIPPLE } from './water';
+import { AVENUE, BENDS, BEND_FADE, CROSSWALKS, CROSS_AT, DOWNTOWN, JUNCTIONS, K, LOOP, PIER, R as RADIUS, YARD, inYard, SIDE, SIDE_STREETS, SQUARE, ZONES, onPier, onSideStreet, outOfPark, sdRoundBox, toStreet, wrap, zoneAt, type Vec3, type Zone } from './world';
 
 type Three = typeof THREE_NS;
 
@@ -342,6 +343,12 @@ export type Surface =
   | 'pier'
   | 'yard';
 
+/** Is there only the bay at this point of the planet? */
+export function overWater(dir: Vec3): boolean {
+  const { s, offset } = toStreet(dir);
+  return offset > G.river.water && surfaceAt(s, offset) === 'water';
+}
+
 /** What the ground is at (s, offset), to the band the shader draws. */
 export function surfaceAt(s: number, offset: number): Surface {
   // Beyond the margin, the city's grid (fabric.ts) covers both caps, the bay's far bank included.
@@ -439,7 +446,8 @@ const f = (x: number) => {
 const KIND_ID: Record<Kind, number> = { square: 0, street: 1, river: 2 };
 
 /** The GLSL the ground adds to MeshToonMaterial: declarations, and the colour body. */
-export function groundShader(colorNames: readonly string[]) {
+/** `played`: the ground he plays on, its bay answering him. The page's own is written without a word of it, so the compiler rounds it as it always has. */
+export function groundShader(colorNames: readonly string[], played = false) {
   const spans = kindSpans();
   const bounds = kindBoundaries();
   const cross = crossings();
@@ -448,10 +456,50 @@ export function groundShader(colorNames: readonly string[]) {
   const arr = (xs: number[]) => `float[${xs.length}](${xs.map(f).join(', ')})`;
   const vecs = (xs: [number, number][]) => `vec2[${xs.length}](${xs.map(([a, b]) => `vec2(${f(a)}, ${f(b)})`).join(', ')})`;
 
+  const playedBay = /* glsl */ `/** While he is played: small curved wavelets, each rising and flattening in its own time, for the straight dashes (from the street those read as lane lines). */
+float wavelets(float s, float dw, float seed) {
+  vec2 P = vec2(3.4, 2.1);
+  float row = floor(dw / P.y), x = s + row * 1.7 + (h21(vec2(row, seed)) - 0.5) * uTime * 0.5;
+  vec2 cell = vec2(floor(x / P.x), row + seed * 17.0);
+  float a = h21(cell), b = h21(cell + 5.3), swell = 0.5 + 0.5 * sin(uTime * (0.7 + 0.6 * b) + a * 6.283);
+  vec2 q = vec2(x - (cell.x + 0.5) * P.x + (a - 0.5) * 1.2, dw - (row + 0.5) * P.y + (b - 0.5) * 0.9);
+  float wide = (0.45 + 0.6 * b) * (0.35 + 0.65 * swell), u = abs(q.x) / wide;
+  return u >= 1.0 ? 0.0 : band(q.y - 0.3 * wide * u * u, 0.055 * (1.0 - u * u), gWO) * step(0.25, a) * keep(gWO, 1.6);
+}
+/** His rings, light on the crest and dark inside it (rippleAt() in water.ts). */
+vec3 rings(vec3 col) {
+  float lit = 0.0, low = 0.0;
+  for (int i = 0; i < NRING; i++) {
+    float age = uRing[i].w, k = uRingSize[i], u = age / (${f(RIPPLE.base)} + ${f(RIPPLE.more)} * k);
+    if (u < 0.0 || u >= 1.0) continue;
+    float r = ${f(RIPPLE.from)} + ${f(RIPPLE.wide)} * k * (1.0 - pow(1.0 - u, 1.8)), d = distance(vPlanet, uRing[i].xyz);
+    if (d > r + 1.0) continue;
+    float h = (0.045 + 0.03 * k) * (1.0 - u);
+    lit = max(lit, max(band(d - r, h, gWI), band(d - 0.55 * r, 0.6 * h, gWI) * step(u, 0.7)));
+    low = max(low, band(d - r + 2.2 * h, 1.2 * h, gWI));
+  }
+  return mix(mix(col, c_waterDeep, 0.55 * low), vec3(0.62, 1.05, 1.7), lit);
+}
+/** The bay he plays on: the same water with wavelets for the dashes, bluer (the low sun turned it to lawn), and his rings in it. */
+vec3 playedBay(float s, float dw) {
+  float far = dw - 9.0 - 1.2 * sin(s * 0.045 + 1.3) - 0.8 * sin(s * 0.11);
+  vec3 col = mix(c_water, mix(c_water, c_waterDeep, 0.55), over(far, gWO));
+  col = mix(col, c_waterDeep, wavelets(s + 1.1, dw + 0.9, 2.0) * 0.65);
+  col = mix(col, c_waterLight, wavelets(s, dw, 1.0));
+  col = rings(col * vec3(0.7, 1.02, 1.28));
+  col = mix(col, c_waterDeep, over(0.45 - dw, gWO) * 0.7);
+  return mix(col, c_waterLight, band(dw - 0.62 - 0.05 * sin(s * 0.9 + uTime * 1.1), 0.035, gWO) * 0.8);
+}
+`;
+
   const decl = /* glsl */ `
 varying vec3 vPlanet;
 uniform float uTime;
-${colorNames.map((k) => `uniform vec3 c_${k};`).join('\n')}
+${played ? `#define NRING ${RIPPLE.room}
+uniform float uPlayed;
+uniform vec4 uRing[NRING];
+uniform float uRingSize[NRING];
+` : ''}${colorNames.map((k) => `uniform vec3 c_${k};`).join('\n')}
 ${NOISE}
 const float L = ${f(LOOP)};
 const int NC = ${cross.length};
@@ -863,7 +911,7 @@ vec3 bay(float s, float dw) {
   col = mix(col, c_waterLight, band(dw - 0.62 - 0.05 * sin(s * 0.9 + t * 1.1), 0.035, gWO) * 0.8);
   return col;
 }
-vec3 river(float s, float off) {
+${played ? playedBay : ''}vec3 river(float s, float off) {
   // Park lawn inland: broad two-tone patches, darker at the gravel's edge.
   vec3 col = mix(c_lawn, c_lawnDeep, over(nA - 0.55, wA) * 0.6);
   float din = ${f(V.inland)} - off;
@@ -900,7 +948,8 @@ vec3 river(float s, float off) {
   col *= 1.0 - 0.16 * over(off - ${f(V.wall - 0.14)}, gWO) * over(${f(V.wall)} - off, gWO);
   col = mix(col, c_kerb * 0.85, over(off - ${f(V.wall)}, gWO));
   if (off > ${f(V.water - 1)}) col = mix(col, bay(s, off - ${f(V.water)}), over(off - ${f(V.water)}, gWO));
-  // Ink: both faces of the granite edging and of the band at the wall's foot; downtown's kerb.
+${played ? `  if (uPlayed > 0.0 && off > ${f(V.water - 1)}) col = mix(col, playedBay(s, off - ${f(V.water)}), uPlayed * over(off - ${f(V.water)}, gWO));
+` : ''}  // Ink: both faces of the granite edging and of the band at the wall's foot; downtown's kerb.
   float ink = max(kerbInk_river(off), max(inkLine(dt, gWO, ${f(A.kerb)}), inkLine(dt - ${f(A.kerb)}, gWO, ${f(A.kerb)})));
   // The Ferry Building's pier, over the wall and the water: big flags and a granite coping.
   vec3 pier = sdBox(vec2(s, off), vec2(${f((V.pier.from + V.pier.to) / 2)}, ${f((V.wall + V.pier.out) / 2)}), vec2(${f((V.pier.to - V.pier.from) / 2)}, ${f((V.pier.out - V.wall) / 2)}));
@@ -1105,32 +1154,46 @@ function resolveColors(THREE: Three, c: GroundColors): Record<string, THREE_NS.C
 }
 
 export function createGround(THREE: Three, ramp: THREE_NS.Texture, c: GroundColors) {
-  const mat = new THREE.MeshToonMaterial({ gradientMap: ramp });
+  const ripples = { at: Array.from({ length: RIPPLE.room }, () => new THREE.Vector4(0, 0, 0, -1)), size: Array.from({ length: RIPPLE.room }, () => 0) };
   const colors = resolveColors(THREE, c);
   const names = Object.keys(colors);
   const uniforms: Record<string, { value: unknown }> = {
     uTime: { value: 0 },
+    uPlayed: { value: 0 },
+    uRing: { value: ripples.at },
+    uRingSize: { value: ripples.size },
     ...Object.fromEntries(names.map((k) => ['c_' + k, { value: colors[k] }])),
   };
-  const { decl, body, melt } = groundShader(names);
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPlanet;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlanet = position;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${decl}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${body}`)
-      .replace('#include <fog_fragment>', `#include <fog_fragment>\n${melt}`);
+  const paint = (played: boolean) => {
+    const mat = new THREE.MeshToonMaterial({ gradientMap: ramp }), { decl, body, melt } = groundShader(names, played);
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPlanet;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlanet = position;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${decl}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${body}`)
+        .replace('#include <fog_fragment>', `#include <fog_fragment>\n${melt}`);
+    };
+    mat.customProgramCacheKey = () => (played ? 'walk-ground-played' : 'walk-ground');
+    return mat;
   };
-  mat.customProgramCacheKey = () => 'walk-ground';
+  const resting = paint(false), played = paint(true);
   const geo = new THREE.SphereGeometry(LOOP / (2 * Math.PI), 256, 128);
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, resting);
   mesh.receiveShadow = true;
+  // Never drawn: it only has the played ground's program compiled along with the rest (ink.ts compile).
+  const understudy = new THREE.Mesh(geo, played);
+  understudy.receiveShadow = true;
+  understudy.visible = false;
+  mesh.add(understudy);
   return {
     mesh,
-    /** Drifts the bay's ripples; `time` in seconds. */
-    update: (time: number) => void (uniforms.uTime.value = time),
-    dispose: () => (geo.dispose(), mat.dispose()),
+    /** The rings the bay shows (water-view.ts). */
+    ripples,
+    /** Drifts the bay's ripples; `time` in seconds. `k` 0..1: how much of the water he plays on, instead of the page's. */
+    update: (time: number, k = 0) => void ((uniforms.uTime.value = time), (uniforms.uPlayed.value = k), (mesh.material = k > 0 ? played : resting)),
+    dispose: () => (geo.dispose(), resting.dispose(), played.dispose()),
   };
 }

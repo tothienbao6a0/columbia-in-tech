@@ -46,7 +46,7 @@ export type RunInput = {
   /** −1 (right) … 1 (left). */
   turn: number;
   sprint?: boolean;
-  /** Head of steam, 0..1 (rush.ts). */
+  /** Head of steam, 0..1 (flow.ts). */
   flow?: number;
   /** Paws off the ground. */
   air?: boolean;

@@ -2,8 +2,9 @@
 
 /*
  * Demo 3. New York to San Francisco above the clouds, flying west with the
- * sun. The two cities are the only things tall enough to stand out of the
- * cloud. Between them: who is in it, where they work, how it started.
+ * sun: out between Midtown's towers, over the Rockies, down a hollow in the
+ * cloud and out at the Golden Gate. On the way: who is in it, where they work,
+ * how it started.
  *
  * sky.ts draws; flight.ts and light.ts compute; this file listens to the page
  * and puts the words where the arithmetic says. Without WebGL2 it is a plain
@@ -14,7 +15,6 @@ import { type CSSProperties, useEffect, useRef } from 'react';
 import Logo from '@/components/Logo';
 import { type Logo as CompanyLogo, logoSize } from '@/lib/logos';
 import { type Look, REACH, cameraAt, clamp, dayAt, fitType, lineFor, listScroll, namesAt, plan, scrollFor, sunLine, wordsAt } from './flight';
-import { cloudAround } from './light';
 import { type Sky, createSky } from './sky';
 import styles from './Crossing.module.css';
 
@@ -46,7 +46,7 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
     const page = root.current!;
     const find = (part: string) => page.querySelector<HTMLElement>(`[data-part="${part}"]`);
     const track = find('track')!, stage = find('stage')!, canvas = find('sky') as HTMLCanvasElement, bar = find('bar')!;
-    const line = find('line')!, names = find('people'), work = find('work'), origin = find('origin')!, end = find('end')!;
+    const line = find('line')!, names = find('people'), work = find('work'), origin = find('origin')!, end = find('end')!, foot = find('foot')!;
     const asking = end.querySelector('h2')!; // the button has a ground of its own
     const logos = work?.querySelector('ul');
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -60,8 +60,8 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
     page.dataset.flying = '';
 
     /* ── Sizes: everything is measured here, and measured again whenever anything changes size ── */
-    let view = { w: 1, h: 1 }, flight = plan(hasPeople, hasWork), extra = 0, look: Look = {}, bottoms: Record<string, number> = {}, stale = false;
-    let s = -1, past = 0; // where we are, in screens; and how far into the footer, in pixels
+    let view = { w: 1, h: 1 }, footHeight = 0, barHeight = 0, flight = plan(hasPeople, hasWork), extra = 0, look: Look = {}, bottoms: Record<string, number> = {}, stale = false;
+    let s = -1; // where we are, in screens
     const fit = (el: HTMLElement, most: number, least: number, room: number) => {
       const set = (px: number) => el.style.setProperty('--fit', `${px}px`);
       set(fitType(most, least, room, (px) => (set(px), el.offsetHeight)));
@@ -69,6 +69,9 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
     const settle = () => {
       if (page.dataset.flying === undefined) return; // the plain page lays itself out
       const before = view.h, total = flight.total;
+      footHeight = foot.offsetHeight;
+      barHeight = bar.offsetHeight - 12;
+      page.style.setProperty('--foot', `${footHeight}px`);
       view = { w: stage.clientWidth, h: stage.clientHeight };
       if (names) {
         fit(names, Math.min(25, view.w * 0.017 + 4), 13, view.h * REACH.good - names.offsetTop);
@@ -76,17 +79,17 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
         if (names.offsetTop + names.offsetHeight > view.h * REACH.good) fit(names, 16, 13, view.h * REACH.most - names.offsetTop);
       }
       const across = logos ? getComputedStyle(logos).gridTemplateColumns.split(' ').length : 0;
-      if (work) fit(work, view.w * (across > 3 ? 0.0135 : 0.0285), 8, view.h * REACH.good - work.offsetTop);
+      if (work) fit(work, view.w * (across > 3 ? 0.0148 : across > 2 ? 0.0285 : 0.0445), 8, view.h * (across > 2 ? REACH.good : REACH.most - 0.05) - work.offsetTop);
       const under = (el: HTMLElement | null, h = el?.offsetHeight ?? 0) => (el?.offsetTop ?? 0) + h;
       // Names that do not fit even at their smallest scroll by, like any list.
       extra = Math.max(0, under(names) / view.h - REACH.most);
       flight = plan(hasPeople, hasWork, extra);
       page.style.setProperty('--screens', `${flight.total}`);
-      bottoms = { line: under(line), people: Math.min(under(names), view.h), work: under(work), end: under(end, asking.offsetHeight) };
-      look = { line: lineFor(Math.max(bottoms.people!, bottoms.work!), view.h) };
+      bottoms = { line: under(line), people: Math.min(under(names), view.h), work: under(work), origin: under(origin), end: under(end, asking.offsetHeight) };
+      look = { line: lineFor(bottoms.people!, view.h), workLine: lineFor(bottoms.work! + view.h * 0.07, view.h) };
       look.aside = bottoms.work! > sunLine(flight, view, look) - 60;
       // The scroll is counted in screens: when a screen changes height, stay at the same moment.
-      if (s > 0 && (before !== view.h || total !== flight.total)) scrollTo({ top: scrollFor(Math.min(s, flight.total), track.offsetTop, view.h) + past, behavior: 'instant' });
+      if (s > 0 && (before !== view.h || total !== flight.total)) scrollTo({ top: scrollFor(Math.min(s, flight.total), track.offsetTop, view.h), behavior: 'instant' });
       stale = true;
     };
 
@@ -103,7 +106,6 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
       raf = requestAnimationFrame(frame);
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0, still = motion.matches;
       last = now;
-      past = Math.max(0, scrollY - scrollFor(flight.total, track.offsetTop, view.h));
       const target = clamp((scrollY - track.offsetTop) / view.h, 0, flight.total);
       // A little weight, so a wheel's steps become one movement; a jump to a link is a jump.
       s = s < 0 || still || Math.abs(target - s) > 2.5 ? target : s + (target - s) * (1 - Math.exp(-dt * 7));
@@ -113,7 +115,7 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
       else if (up) intro = Math.min(1, intro + (dt * 1000) / INTRO);
       for (const i of [0, 1] as const) lean[i] += ((still ? 0 : want[i]) - lean[i]) * (1 - Math.exp(-dt * 2.5));
 
-      const eased = 1 - (1 - intro) ** 2.2, day = dayAt(flight, s), words = wordsAt(flight, s), around = cloudAround(day, eased, still);
+      const eased = 1 - (1 - intro) ** 2.2, day = dayAt(flight, s), words = wordsAt(flight, s);
       show(line, words.line);
       show(names, words.people);
       const scrolled = listScroll(flight, s, extra);
@@ -121,18 +123,15 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
       show(work, words.work);
       show(origin, words.origin);
       show(end, words.end);
-      const over = (['line', 'people', 'work', 'end'] as const).map((part) => ({ bottom: bottoms[part]!, shown: words[part] }));
-      // In the cloud the header is ink; on the way in and out neither would read, so it steps aside,
-      // as it does for names that scroll.
-      const inside = around.veil > 0.6, crossing = s > 0.8 && !inside && (around.swell > 0.2 || around.veil > 0);
-      bar.toggleAttribute('data-ink', inside);
-      show(bar, crossing || (scrolled > 0 && words.people > 0) ? 0 : 1);
+      const over = (['line', 'people', 'work', 'origin', 'end'] as const).map((part) => ({ bottom: bottoms[part]!, shown: words[part] }));
+      over.push({ bottom: barHeight, shown: 1 }); // the header is words too, over whatever goes by
+      show(bar, scrolled > 0 && words.people > 0 ? 0 : 1); // names that scroll need its place
 
       // Only now, just before drawing: a canvas that changes size is blank until it is drawn again.
       if (stale) sky?.resize();
       stale = false;
       try {
-        if (sky?.draw({ day, intro: eased, time, still, camera: cameraAt(flight, s, view, { intro: eased, still, ...look }), lean, words: over.filter((w) => w.shown > 0) }) && !up) {
+        if (sky?.draw({ day, intro: eased, time, still, camera: cameraAt(flight, s, view, { intro: eased, still, ...look }), lean, foot: view.h - footHeight + scrollFor(flight.total, track.offsetTop, view.h) - scrollY, words: over.filter((w) => w.shown > 0) }) && !up) {
           up = true;
           page.dataset.up = '';
         }
@@ -168,7 +167,6 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
       delete page.dataset.flying;
       delete page.dataset.up;
       for (const el of [bar, line, names, work, origin, end]) el?.removeAttribute('style');
-      bar.removeAttribute('data-ink');
     };
     const lost = (e: Event) => {
       e.preventDefault();
@@ -191,7 +189,7 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
     };
     settle();
     const size = new ResizeObserver(settle);
-    for (const el of [stage, line, names, work, end]) if (el) size.observe(el);
+    for (const el of [stage, line, names, work, origin, end, foot]) if (el) size.observe(el);
     start();
     addEventListener('resize', settle); // a new pixel ratio changes no element's size
     document.addEventListener('visibilitychange', start);
@@ -274,7 +272,7 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
         </div>
       </div>
 
-      <footer className={styles.foot}>
+      <footer data-part="foot" className={styles.foot}>
         <nav aria-label="Pages">
           {nav.map((l) => <Link key={l.href} href={l.href}>{l.label}</Link>)}
           <a href={`mailto:${email}`}>{email}</a>

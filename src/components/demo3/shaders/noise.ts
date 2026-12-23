@@ -1,5 +1,5 @@
 /** Drawn once at the start: a tiling volume of billows, and a map of how high the cloud stands. */
-const HASHED = /* glsl */ `
+export const HASHED = /* glsl */ `
 vec3 hash3(ivec3 c, int period, int seed) {
   c = ((c % period) + period) % period;
   uvec3 v = uvec3(c) + uvec3(seed * 17, seed * 31, seed * 47);

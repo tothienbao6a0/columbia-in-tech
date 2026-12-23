@@ -53,6 +53,15 @@ vec4 bridge(vec3 dir, float height, out float far) {
     }
   }
   sum /= 8.0;
+  if (sum.a > 0.0) {
+    // The towers are fluted plate, and stand in the cloud's thin upper edge.
+    vec3 p = from + d0 * far;
+    float px = far * uFov.y * 2.0 / height, flute = abs(fract((p.x + p.z) / 0.0125) - 0.5) * 2.0, seam = abs(fract(p.y / 0.055) - 0.5) * 2.0;
+    float close = 1.0 - smoothstep(0.004, 0.011, px);
+    sum.rgb *= 1.0 - close * (0.24 * smoothstep(0.45, 0.8, flute) + 0.16 * smoothstep(0.9, 0.97, seam));
+    float over = p.y * SCALE - SUNK - 0.72;
+    sum.rgb = mix(sum.rgb, (uSunlight * 0.10 + uShade * 0.8) * sum.a, 0.62 * exp(-max(over, 0.0) * 3.4));
+  }
   float road = (0.425 - from.y) / d0.y;
   if (road > 0.0) {
     vec3 p = from + d0 * road;

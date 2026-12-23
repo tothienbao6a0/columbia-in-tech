@@ -6,16 +6,17 @@
  * of the island fit in one view.
  */
 export const METRE = 1 / 150;
-/** Where a building is drawn: north–south distances are drawn in, and Downtown comes north and stands further back. */
-const drawn = (x: number, z: number): [number, number] => (x < -3000 ? [(x + 2350) * 0.62, z + 850] : [x * 0.56, z]);
+/** Where a building is drawn: distances are drawn in, and Downtown comes north and stands further back. */
+const drawn = (x: number, z: number): [number, number] => (x < -3000 ? [(x + 2600) * 0.62, z * 0.8 + 900] : [x * 0.56, z * 0.7]);
 /** Heights are drawn a little taller, as a long lens has them (the bridge is too). */
 const TALLER = 1.22;
 
 /** What a building is made of; the shader draws each one's windows. */
-export const STONE = 0, GLASS = 1, GRID = 2, STEEL = 3, DARK = 4;
+export const STONE = 0, GLASS = 1, GRID = 2, STEEL = 3, DARK = 4, CROWN = 5, WOOD = 6;
 
 type Tier = { /** Width (north–south) and depth. */ w: number; d: number; /** Bottom and top. */ y0: number; y1: number; /** The top's size against the bottom's. */ taper?: number; made?: number; /** Off the building's own centre. */ dx?: number; dz?: number; /** How much lower the south edge of the top is. */ slant?: number };
-export type Building = { name: string; x: number; z: number; made: number; tiers: Tier[] };
+type Tank = { dx: number; dz: number; y: number; r: number };
+export type Building = { name: string; x: number; z: number; made: number; tiers: Tier[]; /** Water tanks on the roof. */ tanks?: Tank[] };
 
 const tower = (name: string, x: number, z: number, made: number, tiers: Tier[]): Building => ({ name, x, z, made, tiers });
 const needle = (w: number, y0: number, y1: number): Tier => ({ w, d: w, y0, y1, taper: 0.25, made: STEEL });
@@ -34,8 +35,9 @@ export const LANDMARKS: Building[] = [
   tower('Chrysler Building', 640, -450, STONE, [
     { w: 40, d: 44, y0: 0, y1: 205 },
     { w: 33, d: 33, y0: 0, y1: 236 },
-    ...[1, 0.93, 0.82, 0.68, 0.51, 0.33].map((k, i, all): Tier => ({ w: 30 * k, d: 30 * k, y0: 236 + i * 8, y1: 244 + i * 8, taper: (all[i + 1] ?? 0.16) / k, made: STEEL })),
-    needle(4.4, 282, 319),
+    // Seven arches, each standing behind and above the last.
+    ...[1, 0.95, 0.87, 0.76, 0.62, 0.46, 0.3].map((k, i, all): Tier => ({ w: 31 * k, d: 31 * k, y0: 236 + i * 7, y1: 250 + i * 7, taper: ((all[i + 1] ?? 0.14) / k) * 1.02, made: CROWN })),
+    needle(4.6, 288, 319),
   ]),
   tower('One Vanderbilt', 660, -150, GLASS, [
     { w: 58, d: 56, y0: 0, y1: 215, taper: 0.86 },
@@ -114,16 +116,40 @@ export function shoulders(): Building[] {
       const w = 26 + random() * 24, d = 26 + random() * 34, made = [STONE, GLASS, GRID, STONE, DARK][Math.floor(random() * 5)]!;
       const crowded = LANDMARKS.some((b) => Math.abs(b.x - x) < 62 && Math.abs(b.z - z) < 90);
       if (crowded) continue;
-      const tiers: Tier[] = [{ w, d, y0: 0, y1: h }];
-      // Stone towers of the twenties step back as they rise.
-      if (made === STONE) tiers.push({ w: w * 0.72, d: d * 0.72, y0: h, y1: h + 14 }, { w: w * 0.42, d: w * 0.42, y0: h + 14, y1: h + 24, taper: 0.5 });
-      else tiers.push({ w: w * 0.55, d: d * 0.5, y0: h, y1: h + 6 });
-      out.push(tower('', x, z, made, tiers));
+      const tiers: Tier[] = [{ w, d, y0: 0, y1: h }], kind = random();
+      const plant = (y: number, k: number): Tier => ({ w: w * k * (0.4 + random() * 0.3), d: d * k * 0.5, y0: y, y1: y + 5 + random() * 6, dx: (random() - 0.5) * w * k * 0.35, made: DARK });
+      if (made === STONE && kind < 0.6) {
+        // Stone towers of the twenties step back as they rise, no two alike.
+        let k = 1, y = h;
+        for (let step = 0, steps = 1 + Math.floor(random() * 3); step < steps; step++) {
+          k *= 0.62 + random() * 0.24;
+          const up = 7 + random() * 22;
+          tiers.push({ w: w * k, d: d * k, y0: y, y1: y + up });
+          y += up;
+        }
+        if (kind < 0.13) tiers.push({ w: w * k * 0.8, d: w * k * 0.8, y0: y, y1: y + 20, taper: 0.1, made: STEEL });
+        else tiers.push(plant(y, k));
+      } else if (kind < 0.8) {
+        tiers.push(plant(h, 1), plant(h, 0.7));
+      } else {
+        // A slab with a lower wing.
+        tiers.push({ w: w * 1.5, d: d * 0.8, y0: 0, y1: h * 0.82 }, plant(h, 1));
+      }
+      // What a New York roof has on it: stair heads, cooling plant, and a wooden water tank or two.
+      const roof = tiers.reduce((a, b) => (b.w > 11 && b.d > 11 && b.y1 > a.y1 ? b : a)), tanks: Tank[] = [];
+      const flat = tiers.every((t) => (t.taper ?? 1) > 0.9); // nothing stands on a spire
+      const spot = (across: number) => ({ dx: (roof.dx ?? 0) + (random() - 0.5) * (roof.w - across), dz: (random() - 0.5) * (roof.d - across) });
+      for (let n = 1 + Math.floor(random() * 4); flat && n > 0; n--) {
+        const across = 3 + random() * 6;
+        tiers.push({ w: across, d: across * (0.5 + random()), y0: roof.y1, y1: roof.y1 + 2 + random() * 4, made: random() < 0.5 ? DARK : STEEL, ...spot(across * 1.5) });
+      }
+      if (flat && made !== GLASS) for (let n = Math.floor(random() * 3); n > 0; n--) tanks.push({ y: roof.y1 + 3, r: 2 + random() * 1.1, ...spot(7) });
+      out.push({ ...tower('', x, z, made, tiers), tanks });
     }
   };
-  spread(420, 1950, -430, 900, 150, 128, 236);
-  spread(-500, 420, -260, 900, 40, 122, 186);
-  spread(-4900, -4100, -500, 300, 46, 130, 232);
+  spread(420, 1950, -430, 900, 210, 128, 236);
+  spread(-900, 420, -260, 1100, 76, 122, 180);
+  spread(-4900, -4100, -500, 300, 64, 130, 232);
   return out;
 }
 
@@ -150,16 +176,29 @@ export function cityMesh(): Float32Array {
     const [w, d] = [t.w / 2, t.d / 2];
     // Clockwise from the south-east corner, seen from above; the near (east) side first.
     const ring = (f: number, y: number, drop: number): P[] => [[cx - w * f, y - drop, cz - d * f], [cx + w * f, y, cz - d * f], [cx + w * f, y, cz + d * f], [cx - w * f, y - drop, cz + d * f]];
-    const low = ring(1, t.y0, 0), high = ring(k, t.y1, s);
+    const low = ring(1, t.y0, 0), high = ring(k, t.y1, s), arch = made === CROWN;
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4, side = i % 2 ? t.d : t.w;
-      face([low[i]!, high[i]!, high[j]!, low[j]!], made, shade, [[0, t.y0], [0, t.y1], [side, t.y1], [side, t.y0]]);
+      face([low[i]!, high[i]!, high[j]!, low[j]!], made, shade, arch ? [[-1, 0], [-1, 1], [1, 1], [1, 0]] : [[0, t.y0], [0, t.y1], [side, t.y1], [side, t.y0]]);
     }
     face([high[0]!, high[3]!, high[2]!, high[1]!], made, shade, [[0, -1], [0, -1], [0, -1], [0, -1]]);
   };
+  const drum = (x: number, z: number, { dx, dz, y, r }: Tank) => {
+    const [px, pz] = drawn(x, z), SIDES = 8, tall = r * 2.1;
+    const rim = (i: number, at: number): P => [px + dx + r * Math.cos((i / SIDES) * Math.PI * 2), at, pz + dz + r * Math.sin((i / SIDES) * Math.PI * 2)];
+    const flat: [number, number][] = [[0, -1], [0, -1], [0, -1], [0, -1]];
+    for (let i = 0; i < SIDES; i++) {
+      face([rim(i, y), rim(i, y + tall), rim(i + 1, y + tall), rim(i + 1, y)], WOOD, 1, flat);
+      face([rim(i, y + tall), [px + dx, y + tall + r * 0.9, pz + dz], rim(i + 1, y + tall)], WOOD, 1, flat);
+    }
+    block(x, z, { w: r, d: r, y0: y - 4, y1: y, dx, dz }, DARK, 1); // the legs, as one
+  };
   [...LANDMARKS, ...shoulders()].forEach((b, i) => {
     const shade = 0.5 + 0.5 * Math.sin(i * 12.9898);
-    for (const t of b.tiers) block(b.x, b.z, t, t.made ?? b.made, shade);
+    // The whole part of the shade says who it is: 0 a landmark, 1 one of the many between them.
+    const who = b.name ? shade * 0.999 : 1 + shade * 0.999;
+    for (const t of b.tiers) block(b.x, b.z, t, t.made ?? b.made, who);
+    for (const t of b.tanks ?? []) drum(b.x, b.z, t);
   });
   const { x, z, foot, roof, y0, y1, spire } = ONE_WTC, [cx, cz] = drawn(x, z);
   block(x, z, { w: foot, d: foot, y0: 0, y1: y0 }, GLASS, 0.5);
@@ -174,4 +213,26 @@ export function cityMesh(): Float32Array {
   block(x, z, { w: 34, d: 34, y0: y1, y1: y1 + 8 }, STEEL, 0.5);
   block(x, z, needle(6, y1 + 8, spire), STEEL, 0.5);
   return new Float32Array(out);
+}
+
+/**
+ * The sun's own view of the city, for the shadows its towers throw on each
+ * other: a turn (columns: across, up, towards the sun) and what to add and
+ * multiply so that everything lands between -1 and 1.
+ */
+export function shadowView(mesh: Float32Array, [x, y, z]: readonly [number, number, number]) {
+  const flat = Math.hypot(x, z), across = [z / flat, 0, -x / flat], up = [(-y * x) / flat, flat, (-y * z) / flat];
+  const axes = [across, up, [-x, -y, -z]], low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < mesh.length; i += STRIDE)
+    axes.forEach((a, k) => {
+      const at = a[0]! * mesh[i]! + a[1]! * mesh[i + 1]! + a[2]! * mesh[i + 2]!;
+      low[k] = Math.min(low[k]!, at);
+      high[k] = Math.max(high[k]!, at);
+    });
+  const scale = low.map((l, k) => 1.98 / (high[k]! - l));
+  return {
+    /** Column by column, as the graphics card reads it. */
+    turn: [0, 1, 2].flatMap((c) => axes.map((a, k) => a[c]! * scale[k]!)),
+    move: low.map((l, k) => (-(l + high[k]!) / 2) * scale[k]!),
+  };
 }

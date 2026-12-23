@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { plan, dayAt, wordsAt } from './flight';
-import { bridgeAt, cityAt, cloudAround, sunlight, thingAt } from './light';
+import { THROUGH, plan, dayAt, wayAt, wordsAt } from './flight';
+import { LANDFALL, bridgeAt, cityAt, cloudAround, rockiesAt, sunlight, thingAt } from './light';
 
 const flight = plan(true, true);
 const days = Array.from({ length: 701 }, (_, i) => i / 100);
@@ -15,17 +15,32 @@ describe('the light', () => {
     expect(thingAt(7)).toBe(1);
     expect(cityAt(1.75, 1.6).shown).toBe(0);
   });
-  it('brings the bridge in only while the cloud hides it', () => {
+  it('changes the mountains for the bridge only once the mountains have gone behind the bank of cloud', () => {
     const first = days.find((d) => thingAt(d) === 1)!;
-    expect(cloudAround(first, 1, false).white).toBe(1);
-    expect(cloudAround(first, 1, true).veil).toBe(1);
+    expect(thingAt(first - 0.02)).toBe(3);
+    for (const d of [first - 0.01, first]) {
+      expect(rockiesAt(d, false)).toBe(0);
+      expect(cloudAround(d, 1, false).walls).toBe(1);
+    }
     expect(bridgeAt(7, 1.6, false)).toMatchObject({ ahead: 8.8, shown: 1 });
   });
-  it('is white wherever the origin line can be read, and clear before the last words', () => {
+  it('fades one into the other for reduced motion, which has no cloud to hide them', () => {
+    expect(cloudAround(5.46, 1, true)).toEqual({ swell: 0, white: 0, walls: 0 });
+    expect(rockiesAt(5.46, true)).toBe(0);
+    expect(bridgeAt(5.47, 1.6, true).shown).toBe(0);
+  });
+  it('never closes over us again once we are up, so no screen is empty', () => {
+    for (const d of days) expect(cloudAround(d, 1, false)).toMatchObject({ swell: 0, white: 0 });
+  });
+  it('has us out of the city before the names, and out of the cloud before the last words', () => {
     for (let s = 0; s < flight.total; s += 0.005) {
       const words = wordsAt(flight, s), day = dayAt(flight, s);
-      if (words.origin > 0.3) expect(cloudAround(day, 1, false).veil).toBeGreaterThan(0.6);
-      if (words.end > 0) expect(cloudAround(day, 1, false).veil).toBe(0);
+      if (words.people > 0.5) expect(cityAt(day, 1.6).ahead).toBeLessThan(-6);
+      if (words.end > 0) expect(cloudAround(day, 1, false).walls).toBeLessThan(0.05);
     }
+  });
+  it('passes the Rockies on the way, and has not run out of them when the cloud closes', () => {
+    expect(wayAt(THROUGH)).toBeGreaterThan(LANDFALL);
+    expect(wayAt(THROUGH)).toBeLessThan(LANDFALL + 10);
   });
 });

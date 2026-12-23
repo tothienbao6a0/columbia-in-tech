@@ -90,10 +90,7 @@ html:has(.page) {
   transition: opacity 0.7s ease-out;
 }
 .page[data-flying] .bar {
-  transition: color 0.3s, opacity 0.3s;
-}
-.page[data-flying] .bar[data-ink] {
-  color: var(--ink);
+  transition: opacity 0.3s;
 }
 .page[data-flying] :is(.line, .people, .work, .origin, .end) {
   position: absolute;
@@ -128,7 +125,7 @@ html:has(.page) {
   margin-top: 0.12em;
   font-size: max(0.72em, 0.75rem);
   letter-spacing: 0;
-  opacity: 0.86;
+  opacity: 0.93;
 }
 /* Heard, not seen: the line break says it. */
 .people i {
@@ -181,11 +178,9 @@ html:has(.page) {
   line-height: 1.12;
 }
 .page[data-flying] .origin {
-  top: 46%;
-  left: 50%;
+  top: clamp(4.5rem, 13.5vh, 9rem);
+  left: var(--edge);
   width: min(20em, 100% - var(--edge) * 2);
-  translate: -50% -50%;
-  color: var(--ink);
 }
 
 .end h2 {
@@ -223,7 +218,7 @@ html:has(.page) {
   scale: 0.97;
 }
 
-/* ── Under the picture ── */
+/* ── At the foot of the picture ── */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -235,6 +230,16 @@ html:has(.page) {
   background: #2f2a45;
   font-size: 0.875rem;
   line-height: 1.5;
+}
+.page[data-flying] .foot {
+  position: relative;
+  z-index: 2;
+  margin-top: calc(-1 * var(--foot, 0px));
+}
+/* The picture itself darkens under it. */
+.page[data-up] .foot {
+  background: none;
+  color: #fff;
 }
 .foot nav {
   display: flex;
@@ -286,6 +291,25 @@ html:has(.page) {
     grid-template-columns: repeat(3, auto);
   }
 }
+@media (max-width: 600px) {
+  /* Broken by the sense: Columbia / alumni in tech, / from New York / to San Francisco. */
+  .line {
+    font-size: min(12.4vw, 9.5vh);
+  }
+  .line span {
+    display: block;
+  }
+  .work ul {
+    grid-template-columns: repeat(2, auto);
+  }
+  .page[data-flying] .work {
+    top: 5rem;
+  }
+  .page[data-flying] .work ul {
+    margin-top: 1.7em;
+    row-gap: 1.2em;
+  }
+}
 @media (max-width: 700px) {
   .page[data-flying] .people {
     top: 3.75rem;
@@ -295,6 +319,15 @@ html:has(.page) {
   }
 }
 @media (max-height: 500px) {
+  /* The small print on one line, so that the bridge keeps its light. */
+  .foot {
+    padding-block: 0.75rem;
+    align-items: center;
+  }
+  .foot p {
+    flex: 1 1 18rem;
+    font-size: 0.75rem;
+  }
   .join {
     height: 2.75rem;
     font-size: 1.0625rem;

@@ -3,7 +3,7 @@
  * the time of day (0–7, see dayAt). Colours are linear light unless a name
  * says otherwise. No DOM.
  */
-import { type Camera, PACE, type Vec3, clamp, key, mix, smooth } from './flight';
+import { THROUGH, type Camera, type Vec3, clamp, key, mix, smooth, wayAt } from './flight';
 
 /** What is left of sunlight after the air it crosses at this height, by colour. */
 export function sunlight(height: number): Vec3 {
@@ -32,37 +32,49 @@ export function lightAt(day: number, camera: Camera) {
   };
 }
 
-/** The cloud we pass through before the bridge, and the last of the one we came up out of. */
+/** The last of the cloud we came up out of, and the bank of it we fly into past the mountains. */
 export function cloudAround(day: number, intro: number, still: boolean) {
-  const swell = still ? 0 : Math.max(key(day, [[5.3, 0], [5.6, 1.8], [5.78, 1.8], [6.32, 0]]), 1.25 * (1 - smooth(0, 0.85, intro)));
+  const swell = still ? 0 : 1.25 * (1 - smooth(0, 0.85, intro));
   const white = smooth(0.5, 1.5, swell);
-  // Words are set in it, so it has to be bright and even; reduced motion goes there by a dissolve.
-  const inside = key(day, [[5.44, 0], [5.6, 1], [5.78, 1], [5.98, 0]]);
-  return { swell, white, veil: still ? inside : inside * 0.9 };
+  // A bank of it builds up past the mountains; we fly in at a gap, and its walls sink away before the bridge.
+  const walls = still ? 0 : key(day, [[4.98, 0], [5.36, 1], [5.8, 1], [6.3, 0]]);
+  return { swell, white, walls };
 }
 
-/** Which city stands in the cloud: only ever one. */
-export const thingAt = (day: number): 0 | 1 | 2 => (day < 1.75 ? 2 : day > 5.72 ? 1 : 0);
+/** Where the light on New York comes from: early, low, and a little behind us, so that it rakes across the walls we see. */
+const EARLY = { bearing: -1.95, height: 0.24 };
+export const CITY_SUN: Vec3 = [Math.sin(EARLY.bearing) * Math.cos(EARLY.height), Math.sin(EARLY.height), Math.cos(EARLY.bearing) * Math.cos(EARLY.height)];
+
+/** The light on the mountains: the sun in the sky, come round to the side, so that a face of each peak is lit and a face is not. */
+export const RANGE_SUN: Vec3 = [-0.94, 0.2, 0.16];
+
+/** Where the Rockies begin, on the way west. */
+export const LANDFALL = 28;
+/** Where the bank of cloud begins, on the way west. */
+export const BANK = 31.6;
+/** How far they have come up out of the haze, and gone back into it once the cloud stands between us. */
+export const rockiesAt = (day: number, still: boolean) => smooth(1.3, 2, day) * (1 - smooth(still ? 5.1 : 5.24, still ? 5.4 : 5.44, day));
+
+/** What stands in the cloud: New York, then the Rockies, then the bridge, and only ever one. */
+export const thingAt = (day: number): 1 | 2 | 3 => (day < 1.3 ? 2 : day > THROUGH ? 1 : 3);
 
 export function cityAt(day: number, aspect: number, still = false) {
   const wide = clamp((aspect - 0.46) / 1.14);
   return {
-    x: mix(-0.9, 0.8, wide),
-    ahead: mix(14.5, 12.8, wide) - (still ? 0 : day * PACE),
-    /** The cloud closes over it as we leave. */
-    sunk: 2.4 * smooth(0.4, 1.4, day),
-    closed: 0.7 * smooth(0.3, 1.5, day),
-    shown: 1 - smooth(1.05, 1.4, day),
+    // We leave between the Empire State Building, on the left, and the Chrysler, on the right.
+    x: mix(-1.0, -1.15, wide),
+    ahead: mix(11.5, 9.7, wide) - (still ? 0 : wayAt(day)),
+    shown: 1 - smooth(1.05, 1.28, day),
   };
 }
 
 export function bridgeAt(day: number, aspect: number, still: boolean) {
   const t = smooth(0.46, 1, aspect), wide = aspect > 1;
-  const turn = wide ? -0.62 : mix(-0.27, -0.55, t);
+  const turn = wide ? -0.5 : mix(-0.27, -0.47, t);
   return {
-    x: wide ? 4.15 : mix(1.7, 3.3, t),
-    ahead: (wide ? 8.8 : mix(9.6, 9.2, t)) + (still ? 0 : (7 - day) * PACE),
+    x: wide ? 3.75 : mix(1.7, 3.3, t),
+    ahead: (wide ? 8.8 : mix(9.6, 9.2, t)) + (still ? 0 : wayAt(7) - wayAt(day)),
     along: [Math.sin(turn), Math.cos(turn)] as [number, number],
-    shown: still ? smooth(5.74, 5.95, day) : 1,
+    shown: still ? smooth(5.5, 5.7, day) : 1,
   };
 }

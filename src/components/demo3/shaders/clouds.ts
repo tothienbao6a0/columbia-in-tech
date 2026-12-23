@@ -1,5 +1,31 @@
 import { SHARED } from './atmosphere';
 
+/** How high the cloud stands over a point: for the cloud itself, and for whatever stands in it. */
+export const CLOUD_TOP = /* glsl */ `
+uniform sampler2D uHeights;
+uniform float uSwell;  // the cloud rises around the camera
+uniform float uWalls; // 1: a bank of it stands up on both sides of a long hollow with a bend in it
+uniform float uBank;  // where that bank begins
+uniform float uCalm;   // 1: no towers near the way ahead
+uniform vec3 uClearing; // over the city: x, z, half width
+const float TILE = 52.0;
+float top(vec2 xz, float lod) {
+  vec4 h = textureLod(uHeights, xz / TILE, lod);
+  float aside = smoothstep(0.6 + uCalm * 3.4, 4.2 + uCalm * 6.0, abs(xz.x));
+  float y = h.x * mix(0.70, 1.0, aside) + h.y * mix(0.12, 1.7, aside);
+  if (uClearing.z > 0.0) {
+    vec2 q = abs(xz - uClearing.xy) - vec2(uClearing.z, 6.0);
+    float in_ = 1.0 - smoothstep(0.0, 3.5, max(q.x, q.y));
+    y = mix(y, 0.34 + h.x * 0.95, in_);
+  }
+  if (uWalls > 0.0) {
+    float bend = 0.5 * sin(xz.y * 0.55) - 0.5 * sin(uEye.z * 0.55), side = abs(xz.x - bend);
+    y = mix(y, 0.25 + h.x * 0.5 + (1.75 + h.x * 0.8) * smoothstep(0.35, 1.7, side), uWalls * smoothstep(-0.4, 1.5, xz.y - uBank - side * 0.25));
+  }
+  vec2 r = xz - uEye.xz;
+  return min(y + uSwell * exp(-dot(r, r) * 0.12), 2.3 + 0.3 * uWalls);
+}`;
+
 /**
  * The cloud, marched at a quarter of the picture's pixels. Besides the cloud
  * itself it keeps the part in front of whatever stands in it at that pixel (a
@@ -10,33 +36,17 @@ export const CLOUDS = /* glsl */ `
 precision highp sampler3D;
 ${SHARED}
 uniform sampler3D uVolume;
-uniform sampler2D uHeights, uCityDepth;
+uniform sampler2D uStanding;
 uniform vec2 uSize, uJitter;
 uniform float uFrame, uDensity;
-uniform float uSwell;  // the cloud rises around the camera
-uniform float uCalm;   // 1: no towers near the way ahead
-uniform vec4 uClearing; // over the city: x, z, half width, how far it has closed over
 uniform vec3 uGlow;
-uniform int uThing;    // what stands in the cloud: 0 nothing, 1 the bridge, 2 the city
+uniform int uThing;    // what stands in the cloud: 0 nothing, 1 the bridge, 2 the city, 3 the mountains
 uniform vec4 uBridge;  // x, z, and the way it runs
 layout(location = 0) out vec4 oCloud;
 layout(location = 1) out vec4 oFront;
 layout(location = 2) out vec4 oDepth;
-const float TILE = 52.0, CEILING = 2.75, FAR = 90.0;
-
-float top(vec2 xz, float lod) {
-  vec4 h = textureLod(uHeights, xz / TILE, lod);
-  float aside = smoothstep(0.6 + uCalm * 3.4, 4.2 + uCalm * 6.0, abs(xz.x));
-  float y = h.x * mix(0.70, 1.0, aside) + h.y * mix(0.12, 1.7, aside);
-  if (uClearing.z > 0.0) {
-    vec2 q = abs(xz - uClearing.xy) - vec2(uClearing.z, 6.0);
-    float in_ = 1.0 - smoothstep(0.0, 3.5, max(q.x, q.y));
-    y = mix(y, 0.34 + h.x * 0.95 + uClearing.w, in_);
-  }
-  vec2 r = xz - uEye.xz;
-  return min(y + uSwell * exp(-dot(r, r) * 0.12), 2.3);
-}
-
+const float CEILING = 2.75, FAR = 90.0;
+${CLOUD_TOP}
 /* How deep p is in the cloud: the height field, pushed out into billows, then finer ones. */
 float inside(vec3 p, float lod, float high, bool fine) {
   float d = high - p.y;
@@ -67,7 +77,18 @@ void main() {
     vec2 n = vec2(-uBridge.w, uBridge.z);
     float k = dot(uBridge.xy - uEye.xz, n) / dot(dir.xz, n);
     if (k > 0.0) standing = k;
-  } else if (uThing == 2) standing = textureLod(uCityDepth, uv, 0.0).r;
+  } else if (uThing > 1) {
+    // The nearest round about: a pixel of wall must never be given the cloud behind it.
+    // Where there is no wall the map holds the city's distance, below zero.
+    ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(uStanding, 0) - 1;
+    float here = texelFetch(uStanding, at, 0).r;
+    standing = here > 0.0 ? here : 1e5;
+    if (here < 0.0) for (int i = 0; i < 9; i++) {
+      float near = texelFetch(uStanding, clamp(at + ivec2(i % 3, i / 3) - 1, ivec2(0), last), 0).r;
+      if (near > 0.0) standing = min(standing, near);
+    }
+    if (standing > 9e4) standing = -here;
+  }
 
   // Only the stretch of the ray that can meet cloud.
   float t = 0.02, end = FAR;

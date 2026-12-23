@@ -84,7 +84,7 @@ export function wordsAt(f: Flight, s: number) {
     return b ? between(b.at + late, b.at + b.span + over, 0.15, s) : 0;
   };
   const end = beatOf(f, 'end')!;
-  return { line: 1 - smooth(0.3, 0.64, s), people: of('people'), work: of('work'), origin: of('origin', 0.2, 0.05), end: smooth(end.at + 0.45, end.at + 0.8, s) };
+  return { line: 1 - smooth(0.1, 0.32, s), people: of('people'), work: of('work'), origin: of('origin', 0.2, 0.05), end: smooth(end.at + 0.45, end.at + 0.8, s) };
 }
 
 /** How far names that do not fit have scrolled, in screens: with the page, once they are all the way in. */
@@ -97,12 +97,22 @@ export const namesAt = (f: Flight, extra: number, down: number) => (beatOf(f, 'p
 
 /* ── The camera ── */
 
+/** The moment the cloud stands all round us past the mountains: what changes unseen changes now. */
+export const THROUGH = 5.46;
 /** How far we fly in one step of the day. The cities stand still in the same air. */
 export const PACE = 3.4;
+/** And how much further while we fly out between New York's towers. */
+const DASH = 12.5;
+/** And inside the cloud, where the walls are close. */
+const RUSH = 6;
+/** The way forward since take-off, in sky units. */
+export const wayAt = (day: number) => day * PACE + DASH * smooth(0.02, 1.3, day) + RUSH * smooth(5.4, 6.1, day);
 
 export type Camera = {
   /** Height over the cloud's floor, and the way forward since take-off. */
   y: number; z: number; pitch: number;
+  /** Off the straight line west, and how far the wings are tipped into a turn (radians, right wing down). */
+  x: number; roll: number;
   /** Tangents of half the field of view. */
   fov: [number, number];
   /** The sun's height and bearing, in radians; bearing 0 is straight ahead. */
@@ -114,8 +124,9 @@ export const horizon = (c: Pick<Camera, 'pitch' | 'fov'>) => 0.5 + (Math.tan(c.p
 
 /** What the measured words ask of the camera. */
 export type Look = {
-  /** How far down the screen (0–1) the horizon must be while the names and the companies are up. */
+  /** How far down the screen (0–1) the horizon must be while the names are up, and while the companies are; the same unless given. */
   line?: number;
+  workLine?: number;
   /** Keep the sun out of the frame until the bridge: words need its place. */
   aside?: boolean;
 };
@@ -125,32 +136,36 @@ export type Look = {
  * `still` keeps the camera where it is and lets only the light move; for the
  * long passages it looks up in one cut.
  */
-export function cameraAt(f: Flight, s: number, view: { w: number; h: number }, { intro = 1, still = false, line = 0.62, aside = false }: Look & { intro?: number; still?: boolean } = {}): Camera {
+export function cameraAt(f: Flight, s: number, view: { w: number; h: number }, { intro = 1, still = false, line = 0.62, workLine = line, aside = false }: Look & { intro?: number; still?: boolean } = {}): Camera {
   const day = dayAt(f, s), aspect = view.w / view.h;
   const half = aspect > 1 ? 0.44 : mix(0.62, 0.46, clamp((aspect - 0.46) / 0.54));
   // Over the long passages the nose lifts: more sky than cloud.
   const long = f.beats.filter((b) => b.kind === 'people' || b.kind === 'work'), first = long[0], last = long.at(-1);
   const lift = first && last ? smooth(first.at - 0.35, first.at + 0.12, s) * (1 - smooth(last.at + last.span - 0.12, last.at + last.span + 0.3, s)) : 0;
   const y = key(day, [[0, 2.45], [1.6, 1.95], [5.2, 1.95], [5.8, 1.3], [6.4, 1.6], [7, 1.8]]) + lift * 0.45;
-  const up = Math.atan((line - 0.5) * 2 * half);
+  const work = beatOf(f, 'work'), under = work ? mix(line, workLine, smooth(work.at - 0.25, work.at, s)) : line;
+  const up = Math.atan((under - 0.5) * 2 * half);
   const pitch = mix(key(day, [[0, 0.055], [1.5, 0.075], [5, 0.08], [7, 0.075]]), up, lift);
   const bearing = key(day, [[0, -1.2], [1.5, -0.75], [3.4, -0.42], [5.4, -0.2], [7, 0]]);
   return {
     y: still ? 1.95 : y - (1 - intro) * 0.75,
-    z: still ? 0 : day * PACE,
+    z: still ? 0 : wayAt(day),
+    x: still ? 0 : key(day, [[0, 0], [0.55, 0.1], [1.1, 0]]),
+    // Tipped only while no words need a level horizon.
+    roll: still ? 0 : key(day, [[0, 0], [0.42, 0.075], [0.8, -0.05], [1.15, 0]]),
     pitch: still ? lift > 0.5 ? up : 0.075 : pitch + (1 - intro) * 0.27,
     fov: [half * aspect, half],
     sun: {
-      height: key(day, [[0, 0.17], [1.4, 0.16], [2.4, 0.112], [5, 0.07], [7, 0.036]]),
-      // Changed over in the white, where nobody sees it move.
-      bearing: aside && day < 5.68 ? Math.min(bearing, -Math.atan(half * aspect) - 0.22) : bearing,
+      height: key(day, [[0, 0.17], [1.4, 0.16], [2.4, 0.104], [4.4, 0.066], [5, 0.062], [7, 0.036]]),
+      // It comes round as the cloud builds up, when no words are there.
+      bearing: aside ? mix(Math.min(bearing, -Math.atan(half * aspect) - 0.22), bearing, smooth(5.02, THROUGH, day)) : bearing,
     },
   };
 }
 
 /** How far down the screen the sun is while the companies are up, in CSS pixels. */
 export const sunLine = (f: Flight, view: { w: number; h: number }, look: Look) => {
-  const c = cameraAt(f, beatOf(f, 'origin')!.at - 0.3, view, { line: look.line });
+  const c = cameraAt(f, beatOf(f, 'origin')!.at - 0.3, view, { line: look.workLine ?? look.line });
   return view.h * (horizon(c) - Math.tan(c.sun.height) / c.fov[1] / 2);
 };
 

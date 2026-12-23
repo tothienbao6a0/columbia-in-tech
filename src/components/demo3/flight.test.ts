@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REACH, cameraAt, dayAt, fitType, horizon, key, lineFor, listScroll, namesAt, pictureSize, plan, scrollFor, sunLine, wordsAt } from './flight';
+import { REACH, THROUGH, cameraAt, dayAt, fitType, horizon, key, lineFor, listScroll, namesAt, pictureSize, plan, scrollFor, sunLine, wordsAt } from './flight';
 
 const SIZES = [[1440, 900], [1215, 1280], [820, 1180], [390, 844], [844, 390], [1920, 1080], [1434, 1010], [1210, 935]] as const;
 const flight = plan(true, true);
@@ -57,12 +57,27 @@ describe('the camera', () => {
     expect([a.y, a.z, a.pitch]).toEqual([b.y, b.z, b.pitch]);
     expect(new Set(steps.map((s) => cameraAt(flight, s, view, { still: true }).pitch)).size).toBe(2);
   });
-  it('keeps the sun out of the frame where words need its place, until the white', () => {
+  it('keeps the sun out of the frame as long as the companies need its place, and brings it round without a jump', () => {
     for (const [w, h] of SIZES)
-      for (const s of steps.filter((x) => dayAt(flight, x) < 5.6)) {
+      for (const s of steps.filter((x) => dayAt(flight, x) < THROUGH)) {
         const c = cameraAt(flight, s, { w, h }, { aside: true });
-        expect(-Math.tan(c.sun.bearing)).toBeGreaterThan(c.fov[0]);
+        if (wordsAt(flight, s).work > 0 || dayAt(flight, s) < 4.9) expect(-Math.tan(c.sun.bearing)).toBeGreaterThan(c.fov[0]);
+        const next = cameraAt(flight, s + 0.005, { w, h }, { aside: true });
+        expect(Math.abs(next.sun.bearing - c.sun.bearing)).toBeLessThan(0.05);
       }
+  });
+  it('only ever goes forward, and keeps the wings level while names, companies or the last words are up', () => {
+    const view = { w: 1440, h: 900 };
+    steps.reduce((before, s) => {
+      const c = cameraAt(flight, s, view), words = wordsAt(flight, s);
+      expect(c.z).toBeGreaterThanOrEqual(before);
+      if (words.people + words.work + words.origin + words.end > 0.05) expect(Math.abs(c.roll)).toBeLessThan(0.01);
+      return c.z;
+    }, 0);
+  });
+  it('can give the companies a horizon of their own', () => {
+    const c = cameraAt(flight, flight.beats[1]!.at, { w: 390, h: 844 }, { line: 0.93, workLine: 0.8 });
+    expect(horizon(c)).toBeCloseTo(0.8, 2);
   });
   it('puts the horizon under whatever the words need, and the cities stand still in the air', () => {
     for (const [w, h] of SIZES)

@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
-import Table from '@/components/demo4/Table';
+import Link from 'next/link';
+import People from '@/components/demo4/People';
+import styles from '@/components/demo4/People.module.css';
+import Rest from '@/components/demo4/Rest';
+import Logo from '@/components/Logo';
 import { about, companyLogos, council, fellowship, memberCompanies, membership, nav, pages, pastSpeakers, portraits, site } from '@/data/site';
 import { firstSentence, splitAccent } from '@/lib/home-copy';
 import { room } from '@/lib/people';
@@ -12,20 +16,33 @@ export const metadata: Metadata = {
 
 export default function DemoFour() {
   const people = room([council.members, pastSpeakers, fellowship.mentors], portraits);
+  const join = { label: pages.home.joinLabel, href: '/membership#join' };
   return (
-    <Table
-      name={site.name}
-      line={splitAccent(site.tagline, pages.home.heroAccent)}
-      people={people.map(({ name, org, href }) => ({ name, org, href }))}
-      peopleLabel={pages.home.roomNote}
-      companies={memberCompanies.map((name) => ({ name, logo: companyLogos[name] }))}
-      companiesLabel={pages.home.companiesLabel}
-      origin={firstSentence(about.origin)[0]}
-      ask={membership.note}
-      join={pages.home.joinLabel}
-      nav={nav}
-      email={site.email}
-      disclaimer={site.disclaimer}
-    />
+    <>
+      <People
+        people={people}
+        label={pages.home.roomNote}
+        line={splitAccent(site.tagline, pages.home.heroAccent).filter(Boolean)}
+        join={join}
+      >
+        <header className={styles.bar}>
+          <Link href="/" aria-label="Columbia in Tech home"><Logo /></Link>
+          <nav aria-label="Main">
+            {nav.map((l) => <Link key={l.href} href={l.href} className={styles.far}>{l.label}</Link>)}
+            <Link href={join.href}>{join.label}</Link>
+          </nav>
+        </header>
+      </People>
+      <Rest
+        companies={{ label: pages.home.companiesLabel, list: memberCompanies.map((name) => ({ name, logo: companyLogos[name] })) }}
+        origin={firstSentence(about.origin).filter(Boolean)}
+        ask={firstSentence(membership.note).filter(Boolean)}
+        photos={people.map((p) => p.photo)}
+        join={join}
+        nav={nav}
+        email={site.email}
+        disclaimer={site.disclaimer}
+      />
+    </>
   );
 }

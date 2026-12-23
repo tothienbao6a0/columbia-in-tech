@@ -1,0 +1,147 @@
+/* Demo 4 below the first screen. Same paper, same ink, same size of type. */
+.rest {
+  color: var(--ink);
+  overflow-x: clip;
+}
+.rest section {
+  padding: clamp(6rem, 15vw, 14rem) var(--edge) 0;
+}
+.rest h2,
+.say {
+  font-size: clamp(1.75rem, 4vw, 5.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  text-wrap: pretty;
+}
+.say {
+  max-width: 21em;
+}
+.say span + span,
+.ask h2 span + span {
+  color: var(--soft);
+}
+.ask h2 span {
+  display: block;
+}
+.work ul {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  justify-content: space-between;
+  align-items: center;
+  gap: clamp(3rem, 5.5vw, 6rem) 2rem;
+  margin-top: clamp(3.5rem, 7vw, 7rem);
+}
+.work li {
+  font-size: 1.25rem;
+}
+.work img {
+  width: calc(var(--w) * clamp(0.9rem, 1.35vw, 1.7rem));
+  height: auto;
+  filter: brightness(0);
+  opacity: 0.93;
+}
+.ask > a {
+  display: inline-flex;
+  align-items: center;
+  margin-top: clamp(1.75rem, 2.8vw, 2.75rem);
+  padding: 0 1.75rem;
+  min-height: 3.25rem;
+  border-radius: 99px;
+  color: #f3f1ed;
+  background: var(--ink);
+  transition: background 0.2s ease;
+}
+@media (hover: hover) {
+  .ask > a:hover {
+    background: #3a3733;
+  }
+}
+.line {
+  --tall: clamp(12rem, 26vw, 30rem);
+  margin: clamp(3.5rem, 7vw, 7rem) calc(-1 * var(--edge)) 0;
+  overflow: clip;
+}
+.line > div {
+  /* Wider than the page: the middle of the line shows, and scrolling walks along it. */
+  --over: calc(var(--n) * var(--tall) * 0.78 - 100vw);
+  display: flex;
+  width: max-content;
+  margin-left: calc(var(--over) / -2);
+}
+.line span {
+  position: relative;
+  height: var(--tall);
+  aspect-ratio: 0.78;
+  overflow: hidden;
+}
+.line img {
+  position: absolute;
+  width: auto;
+  max-width: none;
+  aspect-ratio: 1;
+}
+.foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 2rem 4rem;
+  padding: clamp(3rem, 6vw, 5rem) var(--edge) var(--edge);
+  font-size: 0.875rem;
+}
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: -0.75rem;
+}
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+.foot p {
+  max-width: 30rem;
+  color: #6b6760;
+}
+.rest a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .rest h2,
+  .say {
+    font-size: min(7.4vw, 3rem);
+  }
+  .say span + span,
+  .ask h2 span + span {
+    color: #6b6760;
+  }
+  .work ul {
+    grid-template-columns: repeat(3, auto);
+    gap: 2.5rem 1.25rem;
+  }
+  .work img {
+    width: calc(var(--w) * 0.78rem);
+  }
+  .foot {
+    flex-direction: column;
+  }
+}
+/* The line drifts a little as it passes; the scroll itself is never held. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .line > div {
+      animation: pass linear both;
+      animation-timeline: view();
+    }
+  }
+}
+@keyframes pass {
+  from {
+    transform: translateX(min(45vw, var(--over) / 2));
+  }
+  to {
+    transform: translateX(max(-45vw, var(--over) / -2));
+  }
+}

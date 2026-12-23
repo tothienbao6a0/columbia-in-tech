@@ -1,0 +1,286 @@
+/* Demo 5. Black type on pale stone. */
+body:has(.page) > header,
+body:has(.page) > footer {
+  display: none;
+}
+html:has(.page),
+body:has(.page) {
+  background: #e8e2d8;
+}
+.page {
+  --ink: #161412;
+  --edge: clamp(1.25rem, 2.6vw, 2.5rem);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  color: var(--ink);
+  background: #e8e2d8; /* the stone in sun, before the picture is there */
+}
+.page > :not(canvas) {
+  position: relative;
+}
+.page :global(.text-heading),
+.page :global(.accent) {
+  color: inherit;
+}
+.picture {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: none;
+  opacity: 0;
+  pointer-events: none;
+}
+.page[data-up] .picture {
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+/* Fades into the bare stone at every side, and under the header. */
+.still {
+  position: absolute;
+  z-index: -1;
+  display: none;
+}
+.page[data-down] .still,
+.still.shown {
+  display: block;
+}
+.crowd {
+  inset: 0;
+  mask-image: linear-gradient(transparent 4.5rem, #000 9rem);
+}
+.crowd::before {
+  content: '';
+  position: absolute;
+  top: calc(49svh - 40.6vw);
+  left: 0;
+  width: 100%;
+  aspect-ratio: 1600 / 1300;
+  background: url('/demo-5/crowd.webp') center / 100% 100%;
+  mask-image: linear-gradient(transparent, #000 12%, #000 80%, transparent);
+}
+.twelve {
+  top: -230px;
+  left: -330px;
+  width: 600px;
+  height: 440px;
+  background: url('/demo-5/twelve.webp') center / 100% 100%;
+  mask-image: radial-gradient(closest-side, #000 80%, transparent);
+}
+
+.page > .bar {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  padding: calc(var(--edge) - 0.75rem) var(--edge);
+  font-size: 0.875rem;
+}
+.bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.hero {
+  display: grid;
+  place-content: center;
+  height: 112svh;
+  padding: 0 var(--edge) 14svh;
+}
+.hero h1,
+.ask h2 {
+  font-size: clamp(2.5rem, min(6.3vw, 12svh), 8rem);
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+}
+.hero h1 span,
+.ask h2 span {
+  display: block;
+  width: fit-content;
+}
+
+.origin {
+  display: flex;
+  align-items: center;
+  gap: 22vw;
+  height: max(88svh, 38rem);
+  padding: 0 var(--edge);
+}
+.origin p {
+  width: fit-content;
+  max-width: 13.6em;
+  font-size: clamp(1.75rem, 3.1vw, 3.8rem);
+  line-height: 1.12;
+  letter-spacing: -0.042em;
+  text-wrap: balance;
+}
+.origin > div {
+  position: relative;
+  width: 1px;
+  height: 1px;
+}
+.many {
+  height: max(68svh, 28rem);
+}
+
+/* A street crosses between the names: room for people and their shadows. */
+.people {
+  padding: 6rem var(--edge) 4rem;
+}
+.people h2,
+.work h2 {
+  width: fit-content;
+  font-size: clamp(1.5rem, 2.2vw, 3rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.people ul {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(max-content, 1fr));
+  gap: 2rem 1rem;
+  margin-top: 3rem;
+}
+.people li {
+  font-size: clamp(1.125rem, 1.7vw, 2.5rem);
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+.people li > div {
+  width: fit-content;
+}
+.people li span {
+  display: block;
+  font-size: max(0.9375rem, 0.72em);
+  letter-spacing: -0.01em;
+  color: #5b564e;
+}
+.people a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+@media (min-width: 1001px) {
+  .people li:nth-child(n + 16):nth-child(-n + 20) {
+    margin-top: 9.5rem;
+  }
+}
+
+.work {
+  padding: clamp(7rem, 20vh, 14rem) var(--edge);
+}
+.work ul {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  justify-content: space-between;
+  align-items: center;
+  gap: 9rem 2rem;
+  margin-top: 4.5rem;
+  font-size: clamp(0.9rem, 1.68vw, 2.4rem);
+}
+.work img {
+  max-width: none;
+  filter: brightness(0);
+}
+
+.ask {
+  display: grid;
+  place-content: center;
+  justify-items: start;
+  height: max(126svh, 56rem);
+  padding: 0 var(--edge);
+}
+.ask a {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2rem;
+  padding: 0 2.1em;
+  min-height: 3.15em;
+  font-size: clamp(1.1875rem, 1.15vw, 1.75rem);
+  border-radius: 99px;
+  color: #f4efe6;
+  background: var(--ink);
+}
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem 4rem;
+  padding: 4rem var(--edge) var(--edge);
+  font-size: 0.9375rem;
+}
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: -0.75rem;
+}
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.foot p {
+  max-width: 30rem;
+}
+
+@media (min-width: 701px) and (max-width: 1000px) {
+  .people ul {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .people li:nth-child(n + 16):nth-child(-n + 18) {
+    margin-top: 9.5rem;
+  }
+}
+@media (max-width: 1000px) {
+  .work ul {
+    grid-template-columns: repeat(3, auto);
+    gap: 7rem 1rem;
+    font-size: 3.05vw;
+  }
+}
+@media (max-width: 700px) {
+  .hero h1,
+  .ask h2 {
+    max-width: 7.7em;
+    font-size: min(11.4vw, 3.4rem);
+  }
+  .hero h1 span,
+  .ask h2 span {
+    display: inline;
+  }
+  .hero {
+    place-content: center start;
+  }
+  .crowd::before {
+    top: calc(49svh - 141vw);
+    aspect-ratio: 390 / 1100;
+    background-image: url('/demo-5/crowd-narrow.webp');
+  }
+  .origin {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 8rem;
+  }
+  .origin > div {
+    margin-left: 62%;
+  }
+  .many {
+    height: 60svh;
+  }
+  .people ul {
+    grid-template-columns: 1fr 1fr;
+  }
+  .people li:nth-child(n + 15):nth-child(-n + 16) {
+    margin-top: 9rem;
+  }
+  .work ul {
+    grid-template-columns: repeat(2, auto);
+    gap: 4.75rem 1rem;
+    font-size: 4.3vw;
+  }
+  .foot {
+    flex-direction: column;
+  }
+}

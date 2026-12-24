@@ -31,7 +31,7 @@ type Stat = SiteModule.Stat;
 /** Bump when a field in site.json is renamed or removed (additions are fine). */
 export const SITE_JSON_SCHEMA_VERSION = 1;
 
-/** Absolute URL for a site path, e.g. `/initiatives#fellowship`. */
+/** Absolute URL for a site path, e.g. `/about#fellowship`. */
 export function absUrl(base: string, path: string): string {
   return new URL(path, base).href;
 }
@@ -59,7 +59,7 @@ function section(title: string, lines: string[]): string[] {
 export function renderLlmsTxt(data: SiteData): string {
   const { site, membership, fellowship, grants, council, about } = data;
   const u = (path: string) => absUrl(site.url, path);
-  const join = u('/membership#join');
+  const join = u('/#join');
 
   const out: string[] = [
     `# ${site.name}`,
@@ -74,14 +74,13 @@ export function renderLlmsTxt(data: SiteData): string {
 
   out.push(
     ...section('Pages', [
-      `- [Home](${u('/')}): who is in the community, how it started, a speaker dinner, the community at a glance`,
-      `- [Membership](${u('/membership')}): eligibility, what members get, how to join`,
+      `- [Home](${u('/')}): who is in the community, where members work, the community at a glance, how to join`,
       `- [Join](${join}): sign up for the monthly letter and invitations`,
-      `- [Hsing Fellowship](${u('/initiatives#fellowship')}): ${fellowship.long}`,
-      `- [CIT Grants](${u('/initiatives#grants')}): funding for alumni- and student-led initiatives`,
-      `- [Council](${u('/initiatives#council')}): the Distinguished Alumni Council`,
-      `- [Events](${u('/initiatives#events')}): speaker dinners, reunions, talks`,
-      `- [About](${u('/about')}): mission, vision, origin, team, partners, geography`,
+      `- [Hsing Fellowship](${u('/about#fellowship')}): ${fellowship.long}`,
+      `- [CIT Grants](${u('/about#grants')}): funding for alumni- and student-led initiatives`,
+      `- [Council](${u('/about#council')}): the Distinguished Alumni Council`,
+      `- [Events](${u('/about#events')}): speaker dinners, reunions, talks`,
+      `- [About](${u('/about')}): how it started, the people, programs, team, partners`,
       `- [Structured data](${u('/site.json')}): everything on this page as JSON`,
     ]),
   );
@@ -211,12 +210,12 @@ export function buildSiteJson(data: SiteData) {
     contact: { email: site.email, social: site.social },
     links: {
       home: u('/'),
-      membership: u('/membership'),
-      join: u('/membership#join'),
-      fellowship: u('/initiatives#fellowship'),
-      grants: u('/initiatives#grants'),
-      council: u('/initiatives#council'),
-      events: u('/initiatives#events'),
+      membership: u('/#join'),
+      join: u('/#join'),
+      fellowship: u('/about#fellowship'),
+      grants: u('/about#grants'),
+      council: u('/about#council'),
+      events: u('/about#events'),
       about: u('/about'),
       llms: u('/llms.txt'),
     },

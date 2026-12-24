@@ -19,28 +19,44 @@ and what we take from each:
   serious; type and spacing do the work, and nothing is on a page that the
   page does not need.
 
-## Alumni, not campus
+## Two pages, and who they are about
 
-Feedback, Dec 2026: the Columbia campus gave the site a college feel, while the
-community is mostly working alumni. So:
+Team feedback, Dec 2026, after five demos. The site is Home and About, and the
+older site is kept whole at `/demo-1` (the other demos at `/demo-2` to `-5`).
 
-- **The world is two cities**, New York and San Francisco, where the chapters
-  are. It was Morningside Heights, with Low Library on the crest, and a campus
-  reads as admissions material.
-- **Work leads, Columbia follows.** Say what people do before where they
-  studied. School names appear where eligibility needs them and never open a
-  page; a class year is a quiet fact beside a name. No students, classes or
-  campus places in the copy unless a program is really about them.
-- **People before claims.** The home page goes: who is here, where they work,
-  how it started, a speaker dinner, the numbers, partners, Join. No
-  superlatives about ourselves: named people carry the status, and praising
-  ourselves costs warmth.
-- **Initiatives go in a working alum's order**: events, past speakers, the
-  council, then the fellowship and grants.
+- **People first, and never anonymous.** Home opens on a real event seen from
+  above: last light on a New York rooftop, the floor filling the picture, with
+  one long candlelit table, one round bar round an olive tree, and the avenue
+  far below its edge. The 29 people with a portrait are figurines in it, all
+  groups together. Pointing at one (or tapping, or tabbing) brings up their
+  photograph, name and work.
+- **From above, few things, room around them.** Turned down on the way here:
+  strings of bulbs (Bao: "a bit distracting"), an all-white room with one
+  winding table (no place, no meaning), and a rooftop with the skyline behind
+  it (Bao: "make it top down view like before", "elegant").
+- **No words on that picture, and no zoom** (Bao: "make it more like a real
+  event"). The tagline is there for screen readers only. It is a normal
+  event: a version whose room was shaped like the mark was dropped.
+- **Home, in order:** the event, where members work, the numbers, the join
+  form, and the footer.
+- **About is a journey:** campus, New York, the country between, San
+  Francisco, and what is next. Each stop says one thing (`journey` in
+  `site.ts`, with room for a photograph). Under it: the faces, stories and
+  photographs (hidden until there are any), and what we run.
+- **The two ends rhyme.** It starts outside a domed library above the clouds; it
+  ends inside that dome, grown vast and dark, floating on a line of daylight,
+  with one shaft of sun and people standing in it. Real stone and real light,
+  no props from the future. Dropped before it: Columbia on the Moon, and a
+  white city of columns over clouds (Bao: "fake", "superficial", "more aura").
+- **Both pages close on the lion:** "Converge to define what's next." stands in
+  the sky over demo 1's little planet, live, then the sign-off.
+- **A figurine is a likeness, not a copy.** Hair, glasses, beard and clothes
+  follow the portrait; no photograph is ever put on a body. Ask before adding
+  somebody, and take them out if they say so.
 
 ## Every page is a document
 
-Below the home hero, every page is one column of text on one vertical axis:
+Below its opening picture, every page is one column of text on one vertical axis:
 a small label on the left (`.label`, about a quarter of the width), the text
 on the right, and a lot of space between rows. `src/components/Doc.tsx` is the
 whole kit: `Doc` (the page), `Title` (label + h1 + one line), `Row` (label +
@@ -57,26 +73,17 @@ per page.
   model: a headline and a few short paragraphs, then who runs it, partners, where.
 - **Lists are text.** People, partners and areas are written out,
   in a list or a sentence (`listPhrase`), never as tiles or avatars. There are
-  two exceptions, both on the home page. "Where members work"
+  two exceptions: the company logos and the faces. "Where members work"
   (`home/Companies.tsx`) shows each company's own logo (Bao, Dec 2026), loose
   on the page with no tiles: every file in `public/logos/` is cropped to its
   edges and set in the heading ink (`#0f1b2d`), never brand colour, and sized
   to equal area (`logoSize`) so none shouts. Map a new one by name in
   `companyLogos` (`site.ts`); without one the name shows as copy. The other is
-  the room, "In the room since 2017" (`home/Room.tsx`): real
-  faces are the case for the community's caliber (Bao, Dec 2026, after
-  cosign.co). They sit small, round and in warm grey, the ink of the hero's
-  world, and come to colour only when reached; the line under them names the
-  person in copy (on a touch screen the first tap names them, the second opens
-  their link). Portraits are each person's LinkedIn photo, 320px, in
+  the wall on About (`journey/Wall.tsx`): everyone cut out in black and white,
+  the same size; the heading says who is pointed at, and on a touch screen the
+  first tap names them and the second opens their link. Portraits are each person's LinkedIn photo, 320px, in
   `public/people/`, mapped by name in `portraits` (`site.ts`); a test fails if
   a file is missing.
-- **The ask stays in reach.** The home page has one Join button,
-  `home/JoinDock.tsx`: it rises under the planet as the hero's line lands, at
-  the foot of the screen, and stays there as you scroll; a frosted pill fills
-  in around it and the one promise opens out beside it. It steps aside at the
-  closing Join row and while you walk the world (Bao, Dec 2026: the hero's
-  button should sit below the globe and become the dock).
 - **Five text styles, no more.** Bao, Dec 2026: "too much variation in text
   styling within page content". Every word on a page is one of:
   1. **Title** — `.display .t-1`, the page headline only.
@@ -116,19 +123,16 @@ wght 500 cut on a navy tile, heavier for 16px. The footer spells the name out
 once, full width: "Columbia ∈ Tech", and the bar slides into the C as it
 arrives.
 
-## The world in the footer
+## The two pictures
 
-The footer closes every page on the hero's own world, live:
-`src/components/walk/FooterWorld.tsx` shows a still at once, then loads the
-world as the footer comes near and fades it in over it, held on the same pose
-(`still.ts` `FOOTER_VIEW`), its life moving. It draws only while on screen;
-reduced motion and no WebGL keep the still. Re-shoot the still in `public/art/`
-when the pose or the world changes (development: `__footer.view()` to frame it,
-then grab the canvas).
+- **The event** (`src/components/gathering/`) is a rendered picture, wide and
+  tall, so it is the same with or without script; script adds the cards.
+  Never edit where people are by hand: `scripts/render/run.sh` writes it.
+- **The journey** (`src/components/journey/`) without WebGL2 or script is its
+  words, in order, under the campus. White words need the picture dark behind
+  them: check both ends of every crossfade.
 
-No page opens on a picture. About, Initiatives and the 404 once opened on
-views of the world (Bao, Dec 2026: "they are not relevant"), and Membership on
-the steps of Low with students in the sun, which went with the campus.
+The walk through two cities, with its lion, is at `/demo-1`.
 
 The share card (`src/app/opengraph-image.jpg`, `twitter-image.jpg`) has the
 hero line baked into a render of the world. Re-shoot it when either changes
@@ -169,16 +173,17 @@ hero line baked into a render of the world. Re-shoot it when either changes
   same face in the slate-blue `--accent-ink`: `<Accented text accent />` or
   `<span class="accent">`. Labels with `.label` (14px, muted, sentence case).
 - **Left-aligned, one axis.** Text starts at the same x on every page
-  (`Doc`'s label column). Only the home hero is centered.
+  (`Doc`'s label column). 
 - **Color is rare.** Warm white ground, navy-black headings, slate-blue
   accent: the hero's palette carried down the page. Columbia blue only in the
   mark's bar (`--columbia-bright`), the row marker and the join check.
 - **Motion is soft.** Each `Row` reveals on scroll (fade + rise + blur-in);
-  `Title` rises in word by word, the hero's own intro (pass it `Accented` or `Words`); leaving the home hero, its line lifts and blurs away and the planet sinks back, tied to the scroll; links draw their underline in
+  `Title` rises in word by word, (pass it `Accented` or `Words`); links draw their underline in
   (`.link-line`); arrows lean the way they go. Ease `--ease-out-soft`. Everything respects
   `prefers-reduced-motion`; content is visible with no JS.
 - No emoji, no stock photos, no gradient-wash backgrounds, no fake data. The
-  only pictures are the hero's world, the room's portraits and the company logos.
+  only pictures are the event, the journey, people's portraits, photographs of our
+  own events and the company logos.
 - Accessible: real `<a>`/`<button>`/`<label>`, 4.5:1 text, ≥44px targets,
   works at 375px with no horizontal scroll.
 
@@ -186,9 +191,9 @@ hero line baked into a render of the world. Re-shoot it when either changes
 
 - Next.js 16 App Router, Tailwind v4, **shadcn/ui** (`src/components/ui/*`,
   style `radix-nova`; add more with `pnpm dlx shadcn@latest add <name>`), motion
-  for animation, three.js for the home hero world (`src/components/walk/`).
+  for animation, three.js for demo 1's world (`src/components/walk/`); the flight in the journey is plain WebGL2.
 - Server components by default; `'use client'` only for interactivity.
-- Shared: `src/app/layout.tsx` (fixed header with pill nav, footer, reveal),
+- Shared: `src/app/(site)/layout.tsx` (header, footer),
   `src/components/Doc.tsx`, `Cta.tsx`, `Arrow.tsx`, `Accented.tsx`,
   `Logo.tsx`, `src/components/site/*`.
 - Copy comes from `src/data/site.ts`. Arithmetic (formatting, projection, URL

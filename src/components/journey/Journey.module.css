@@ -1,0 +1,146 @@
+/* About's opening: one face, one weight, over one long picture. */
+.journey {
+  position: relative;
+  color: #fff;
+  background: #0d0f16;
+}
+/* With script, as tall as the flight from the first paint: a link to a place further down (#fellowship) is
+   followed before the flight opens, and would land short if the page grew under it. */
+@media (scripting: enabled) {
+  .journey:not([data-plain]) {
+    min-height: calc((var(--screens) + 1) * 100lvh);
+  }
+}
+/* Before the first picture, and all there is without it: the same blue, the same warm horizon. */
+.stage {
+  position: relative;
+  background: linear-gradient(#24406f, #2d5189 34%, #45699a 62%, #6d80a0 84%, #8d7f8f);
+}
+.picture,
+.end + .end {
+  display: none;
+}
+/* The campus is the first screen, with script or without. */
+.end {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100lvh;
+  overflow: hidden;
+  background: #b9c6d6;
+}
+.end img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  /* Both pictures have their axis two thirds of the way across. */
+  object-position: 66% 100%;
+  transform-origin: 66% 80%;
+  will-change: transform;
+}
+.cloud {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(#e9edf3, #f7f2ec);
+}
+/* The last is a dark room: we come to it through the dark, and its words need the dome kept down. */
+.end + .end {
+  background: #0c0b0b;
+}
+.end + .end::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(12 11 11 / 0.5), transparent 60%);
+}
+.end + .end .cloud {
+  z-index: 1;
+  background: #0c0b0b;
+}
+.stop {
+  position: relative;
+  padding: 7rem 1.25rem 3rem;
+  max-width: 44rem;
+}
+.stop[data-stop='0'] {
+  min-height: 100lvh;
+  color: var(--heading);
+}
+.stop h2 {
+  margin-top: 0.75rem;
+  font-size: min(clamp(2.125rem, 4.4vw, 4.25rem), 10vh);
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.stop h2 + p {
+  margin-top: 1.25rem;
+  max-width: 27em;
+  font-size: clamp(1.0625rem, 1.35vw, 1.25rem);
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.stop img {
+  margin-top: 1.5rem;
+  width: min(20rem, 60vw);
+  height: auto;
+  max-height: 32vh;
+  object-fit: cover;
+  border-radius: 1rem;
+}
+@media (min-width: 40rem) {
+  .stop {
+    padding-inline: 2rem;
+  }
+}
+@media (min-width: 64rem) {
+  .stop {
+    padding-inline: 3rem;
+  }
+}
+
+/* ── In the air ── */
+.journey[data-flying] {
+  height: calc((var(--screens) + 1) * 100lvh);
+}
+.journey[data-flying] .stage {
+  position: sticky;
+  top: 0;
+  height: 100lvh;
+  overflow: hidden;
+}
+.journey[data-flying] .picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+.journey[data-up] .picture {
+  visibility: visible;
+}
+.journey[data-up] .stage {
+  background: #0d0f16;
+}
+/* Until the first frame is drawn (its shaders can take a second) it is still the campus and its words: the script shows the rest. */
+.journey[data-flying] .end + .end {
+  display: block;
+  visibility: hidden;
+}
+.journey[data-flying] .stop[data-stop] {
+  min-height: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding-block: clamp(5.5rem, 14vh, 8.5rem) 0;
+  opacity: 0;
+}
+.journey[data-flying] .stop[data-stop='0'] {
+  opacity: 1;
+}

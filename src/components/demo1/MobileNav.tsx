@@ -22,8 +22,8 @@ export default function MobileNav({ items, current }: { items: Item[]; current: 
         </SheetHeader>
         <nav aria-label="Mobile">
           <ul className="grid gap-1">
-            {[{ label: 'Home', href: '/' }, ...items].map((item) => {
-              const active = item.href === '/' ? current === '/' : current.startsWith(item.href);
+            {[{ label: 'Home', href: '/demo-1' }, ...items].map((item) => {
+              const active = item.href === '/demo-1' ? current === '/demo-1' : current.startsWith(item.href);
               return (
                 <li key={item.href}>
                   <SheetClose asChild>
@@ -41,7 +41,7 @@ export default function MobileNav({ items, current }: { items: Item[]; current: 
           </ul>
           <SheetClose asChild>
             <Button asChild size="lg" className="mt-4 h-11 w-full rounded-full text-base">
-              <Link href="/membership#join">Join</Link>
+              <Link href="/demo-1/membership#join">Join</Link>
             </Button>
           </SheetClose>
         </nav>

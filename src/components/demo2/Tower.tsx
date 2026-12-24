@@ -225,7 +225,7 @@ export default function Tower({ name, line, people, peopleLabel, companies, comp
       <div data-tall className={styles.tall} aria-hidden="true" />
       <header className={styles.bar}>
         <Link href="/" aria-label={name}><Logo /></Link>
-        <Link href="/membership#join">{join}</Link>
+        <Link href="/#join">{join}</Link>
       </header>
       <h1 data-part="line" className={styles.line}>{line.map((s) => <span key={s}>{s} </span>)}</h1>
 
@@ -262,7 +262,7 @@ export default function Tower({ name, line, people, peopleLabel, companies, comp
 
       <section data-part="ask" className={styles.ask}>
         <h2>{ask.map((s) => <span key={s}>{s} </span>)}</h2>
-        <Link href="/membership#join">{join}</Link>
+        <Link href="/#join">{join}</Link>
       </section>
       <footer data-part="foot" className={styles.foot}>
         <nav aria-label="Pages">

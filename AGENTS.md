@@ -18,16 +18,24 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
 ## Design
 
 - Rules and tokens: `docs/design.md`. Primitives: `src/styles/global.css`.
-  `src/app/layout.tsx` renders the header, footer and scroll reveal for every
-  route; pages below the home hero are built from `src/components/Doc.tsx`
+  `src/app/(site)/layout.tsx` renders the header and footer of the two real pages,
+  Home and About; the older site is whole at `src/app/demo-1/`, the other demos in
+  `src/app/(demos)/`. Pages below their opening picture are built from `src/components/Doc.tsx`
   (label column + text column; see `docs/design.md`). Server components by default;
   `'use client'` only where a component needs state, effects or the browser.
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
-- The home hero is a three.js world in `src/components/walk/`: one small
-  planet, half New York and half San Francisco. No campus: the community is
-  working alumni (see `docs/design.md`, "Alumni, not campus").
+- The home hero and both ends of About are pictures rendered in Blender by `scripts/render/`
+  (`run.sh` makes all of them; `event.py`, `campus.py`, `rotunda.py` are the scenes, `kit.py` what
+  they share). `src/components/gathering/event.ts` says who is pointed at, from the places the
+  renderer wrote to `wide.json` and `tall.json`: never edit those by hand. The figurines are in
+  `scripts/render/figures/`; `bake/alumni.py` holds who looks like what.
+- About opens on `src/components/journey/`: `route.ts` says what shows at each point of the
+  scroll, with demo 3's flight (`src/components/demo3/`) between the two pictures. Changing demo 3 changes About.
+- Both footers use demo 1's world (`src/components/walk/FooterWorld.tsx`). Changing the walk changes them.
+- Demo 1's hero is a three.js world in `src/components/walk/`: one small
+  planet, half New York and half San Francisco.
   - The plan: `world.ts` (the bent main loop, side streets, the avenue each
     side), `layout.ts` (what stands on it), `margin.ts` (the blocks behind the
     street), `fabric.ts` (the town past the avenues), `network.ts` (the streets
@@ -62,10 +70,10 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
     the view or smaller than a pixel. The world builds in steps that give the
     main thread back between them (`scene.ts`, `loading.ts`): keep new work at
     load inside a step.
-- Development-only inspection: `?intro=<ms>` freezes the home intro at that
-  moment, and `window.__walk` exposes the scene, camera and game state
+- Development-only inspection: on `/demo-1` `?intro=<ms>` freezes the home intro at that
+  moment and `window.__walk` exposes the scene, camera and game state
   (`__walk.cull(false)` draws every prop, to diff or time a frame against
-  culling). Both are guarded by `NODE_ENV === 'development'` and must not reach production.
+  culling). All are guarded by `NODE_ENV === 'development'` and must not reach production.
 
 ## Agent surface
 

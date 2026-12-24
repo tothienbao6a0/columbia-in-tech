@@ -1,8 +1,4 @@
 /* Demo 5. Black type on pale stone. */
-body:has(.page) > header,
-body:has(.page) > footer {
-  display: none;
-}
 html:has(.page),
 body:has(.page) {
   background: #e8e2d8;

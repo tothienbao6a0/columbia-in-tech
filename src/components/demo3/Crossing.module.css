@@ -1,9 +1,5 @@
 /* Demo 3. One face, one weight, over one long photograph. */
 
-body:has(.page) > header,
-body:has(.page) > footer {
-  display: none;
-}
 
 /* Behind and around the scene, wherever the browser shows it: dusk, never white. */
 html:has(.page),

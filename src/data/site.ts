@@ -23,11 +23,75 @@ export const site = {
   social: [] as { label: string; href: string }[],
 };
 
-export const nav = [
-  { label: 'Membership', href: '/membership' },
-  { label: 'Initiatives', href: '/initiatives' },
-  { label: 'About', href: '/about' },
+/** The site is two pages: Home (with the join form on it) and About. */
+export const nav = [{ label: 'About', href: '/about' }];
+/** The first version of the site, kept whole at /demo-1. The other demos link into it. */
+export const demoNav = [
+  { label: 'Membership', href: '/demo-1/membership' },
+  { label: 'Initiatives', href: '/demo-1/initiatives' },
+  { label: 'About', href: '/demo-1/about' },
 ];
+
+/** The home page: the gathering, where members work, the numbers, the form, the close. */
+export const landing = {
+  peopleLabel: 'Members of our council, fellowship mentors, and past speakers',
+  companiesLabel: 'Where members work',
+  glanceLabel: 'At a glance',
+  statLabels: ['On the monthly letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
+  joinLabel: 'Join',
+  joinTitle: 'No application. If you’re eligible, you’re in.',
+  joinAccent: 'you’re in.',
+  joinNote: 'For undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
+  /** The close of every page (CIT Brand doc, with Kevin's cut). */
+  closing: { line: 'Converge to define', accent: 'what’s next.' },
+};
+
+/**
+ * The About page: one flight, five short stops. `photo` is a real photograph
+ * from the archive (public/archive/); a stop without one shows only its words.
+ */
+export type Stop = { place: string; line: string; note: string; photo?: { src: string; alt: string; width: number; height: number } };
+export const journey: Stop[] = [
+  {
+    place: 'Morningside Heights',
+    line: 'Great careers and companies are not built in isolation.',
+    note: 'Columbia in Tech is for the years after Columbia.',
+  },
+  {
+    place: 'New York, 2017',
+    line: 'It started as brunch.',
+    note: 'A dozen friends compared notes on careers that rarely come with a ladder. Each of us invited friends, and they passed it on.',
+  },
+  {
+    place: 'In between',
+    line: 'We look out for each other.',
+    note: 'Founders, operators, and investors trade candid advice, warm introductions, and lucky meetings arranged on purpose.',
+  },
+  {
+    place: 'San Francisco',
+    line: 'Now we’re on both coasts.',
+    note: 'Dinners, reunions, and hikes in New York and the Bay, with alumni in cities around the world.',
+  },
+  {
+    place: 'What’s next',
+    line: 'Someone in this room is building it.',
+    note: 'Come find them.',
+  },
+];
+
+/** About, below the flight. */
+export const aboutPage = {
+  description: 'How Columbia in Tech started, what it does, and where it is going.',
+  peopleLabel: 'Some of us',
+  storiesLabel: 'In their words',
+  photosLabel: 'From the archive',
+  programsLabel: 'What we do',
+  teamLabel: 'Run by',
+  partnersLabel: 'With',
+};
+
+/** Photographs of past events, for About. Empty until the team sends the archive; the section hides. */
+export const photoArchive: { src: string; alt: string; width: number; height: number; caption?: string }[] = [];
 
 /**
  * Page copy: headlines, row labels and the few short lines around the data.

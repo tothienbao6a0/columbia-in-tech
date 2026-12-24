@@ -24,15 +24,20 @@ How things should look: `docs/design.md`. More routes in `docs/README.md`.
 
 ## Open items (need team input)
 
-- **TODO, first: signup endpoint.** Every Join button on the site (hero,
-  dock, Membership) ends at the join form, and with `signup.action` empty the
+- **TODO, first: signup endpoint.** Every Join link on the site ends at the
+  join form on the home page, and with `signup.action` empty the
   form only opens the visitor's email app with a drafted message. Most people
   drop off there, on phones especially. The team picks the service (the code
   expects a MailerLite embedded-form URL) and creates the list; then it is one
   line in `src/data/site.ts`. (Parked by Bao, 2026-12-16.)
 - **Company list**: confirm members work at every name in `memberCompanies`.
-- **Team photos and LinkedIn links** for `about.team`.
-- **Success stories**: three or four real quotes for `stories`.
+- **Team photos and LinkedIn links** for `about.team`: with a photo they can
+  join the event on the home page and the wall on About.
+- **OK from the people modelled**: everyone with a portrait is a figurine in the
+  home page's event. Ask them before launch.
+- **Photo archive**: photographs of past events for `photoArchive`, and one for
+  any stop of `journey`.
+- **Testimonies**: three or four real quotes for `stories`.
 - **Member geography**: real member counts by city before the map shows sizes.
 - **Logo redo**.
 - **Eligibility for graduate alumni**: membership is undergraduate-only (CC,

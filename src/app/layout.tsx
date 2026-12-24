@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import '@/styles/global.css';
 import RevealInit from '@/components/site/RevealInit';
-import SiteFooter from '@/components/site/SiteFooter';
-import SiteHeader from '@/components/site/SiteHeader';
 import { site } from '@/data/site';
 
 export const metadata: Metadata = {
@@ -21,6 +19,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#fbfaf7' };
 
+/** The bare page. Each part of the site, (site), demo-1 and (demos), brings its own header, footer and <main>. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -37,9 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Skip to content
         </a>
-        <SiteHeader />
-        <main id="main">{children}</main>
-        <SiteFooter />
+        {children}
         <RevealInit />
       </body>
     </html>

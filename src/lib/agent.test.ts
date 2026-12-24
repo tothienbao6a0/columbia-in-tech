@@ -27,8 +27,8 @@ describe('formatPerson', () => {
 
 describe('absUrl', () => {
   it('keeps the fragment', () => {
-    expect(absUrl('https://www.columbiaintech.com', '/initiatives#fellowship')).toBe(
-      'https://www.columbiaintech.com/initiatives#fellowship',
+    expect(absUrl('https://www.columbiaintech.com', '/about#fellowship')).toBe(
+      'https://www.columbiaintech.com/about#fellowship',
     );
   });
 });
@@ -46,14 +46,14 @@ describe('renderLlmsTxt', () => {
   });
 
   it('links pages with absolute URLs', () => {
-    expect(txt).toContain('(https://www.columbiaintech.com/membership)');
-    expect(txt).toContain('(https://www.columbiaintech.com/initiatives#fellowship)');
+    expect(txt).toContain('(https://www.columbiaintech.com/#join)');
+    expect(txt).toContain('(https://www.columbiaintech.com/about#fellowship)');
     expect(txt).toContain('(https://www.columbiaintech.com/site.json)');
   });
 
   it('points each section at the page that renders it', () => {
-    // The council is on /initiatives, not /about.
-    expect(txt).toContain('(https://www.columbiaintech.com/initiatives#council)');
+    // Programs and the council are on /about.
+    expect(txt).toContain('(https://www.columbiaintech.com/about#council)');
     const aboutLine = txt.split('\n').find((l) => l.startsWith('- [About]'));
     expect(aboutLine).toBeDefined();
     expect(aboutLine).not.toMatch(/council/i);
@@ -94,7 +94,7 @@ describe('buildSiteJson', () => {
 
   it('exposes the same facts as llms.txt', () => {
     expect(json.contact.email).toBe(data.site.email);
-    expect(json.links.fellowship).toBe('https://www.columbiaintech.com/initiatives#fellowship');
+    expect(json.links.fellowship).toBe('https://www.columbiaintech.com/about#fellowship');
     expect(json.membership.eligible).toHaveLength(data.membership.eligible.length);
     expect(json.council.members).toEqual(data.council.members);
     expect(json.team).toEqual(data.about.team);

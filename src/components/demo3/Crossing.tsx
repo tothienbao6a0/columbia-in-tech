@@ -221,7 +221,7 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
           <canvas data-part="sky" className={styles.sky} aria-hidden="true" />
           <header data-part="bar" className={styles.bar}>
             <Link href="/" aria-label={name}><Logo /></Link>
-            <Link href="/membership#join">{join}</Link>
+            <Link href="/#join">{join}</Link>
           </header>
 
           <h1 data-part="line" className={styles.line}>{line.map((part) => <span key={part}>{part} </span>)}</h1>
@@ -267,7 +267,7 @@ export default function Crossing({ name, line, people, peopleLabel, companies, c
 
           <section data-part="end" className={styles.end}>
             <h2>{ask.split(/(?<=[.,]) /).map((part) => <span key={part}>{part} </span>)}</h2>
-            <Link href="/membership#join" className={styles.join}>{join}</Link>
+            <Link href="/#join" className={styles.join}>{join}</Link>
           </section>
         </div>
       </div>

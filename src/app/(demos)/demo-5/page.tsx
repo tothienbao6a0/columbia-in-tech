@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { preload } from 'react-dom';
 import Plaza from '@/components/demo5/Plaza';
-import { about, companyLogos, council, fellowship, memberCompanies, membership, nav, pages, pastSpeakers, portraits, site } from '@/data/site';
+import { about, companyLogos, council, fellowship, memberCompanies, membership, demoNav, pages, pastSpeakers, portraits, site } from '@/data/site';
 import { firstSentence, splitAccent } from '@/lib/home-copy';
 import { room } from '@/lib/people';
 
@@ -26,7 +26,7 @@ export default function DemoFive() {
       origin={firstSentence(about.origin)[0]}
       ask={firstSentence(membership.note).filter(Boolean)}
       join={pages.home.joinLabel}
-      nav={nav}
+      nav={demoNav}
       email={site.email}
       disclaimer={site.disclaimer}
     />

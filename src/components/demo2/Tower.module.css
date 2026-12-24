@@ -1,8 +1,4 @@
 /* Demo 2. Warm white words on black bronze, at night. */
-body:has(.page) > header,
-body:has(.page) > footer {
-  display: none;
-}
 html:has(.page),
 body:has(.page) {
   background: #15130f;

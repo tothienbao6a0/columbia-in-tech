@@ -1,38 +1,27 @@
 import Link from 'next/link';
 import twoCities from '../../../public/art/two-cities.webp';
+import Cta from '@/components/Cta';
 import { Mark } from '@/components/Logo';
 import FooterWorld from '@/components/walk/FooterWorld';
-import { nav, site } from '@/data/site';
+import { landing, nav, site } from '@/data/site';
 
 /**
- * The close of every page. The links on the page's own axis; then the world
- * from the home hero, large: the Flatiron on the crest of the little planet,
- * live (FooterWorld: the hero's own world from a held camera pose, its
- * people and its lion going about their morning, over a still of the same
- * view), its sky dissolving into the paper; then the sign-off across the
- * full width: "Columbia ∈ Tech", the mark standing in for "in".
+ * The close of both pages: the call, standing in the sky over the little
+ * planet, where the lion goes about its morning (FooterWorld, live over a
+ * still of itself); then the sign-off, "Columbia ∈ Tech", the mark standing in for "in".
  */
 export default function SiteFooter() {
-  const links = [...nav, { label: 'Join', href: '/membership#join' }];
   return (
     <footer className="shell pb-8 pt-40 sm:pt-56">
-      <div className="grid gap-y-10 md:grid-cols-12 md:gap-x-8">
-        <div className="md:col-[4/span_9] lg:col-[4/span_8]">
-          <nav aria-label="Footer" className="copy flex flex-wrap gap-x-7 gap-y-2">
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} className="link-line text-heading">
-                {l.label}
-              </Link>
-            ))}
-            <a href={`mailto:${site.email}`} className="link-line text-muted-foreground hover:text-heading">
-              {site.email}
-            </a>
-          </nav>
-        </div>
+      <div data-reveal className="relative z-10 flex flex-col items-center gap-8 text-center sm:gap-10">
+        <p className="display t-close">
+          {landing.closing.line} <span className="accent">{landing.closing.accent}</span>
+        </p>
+        <Cta href="/#join">{`${landing.joinLabel} ${site.name}`}</Cta>
       </div>
 
       {/* Full bleed, the sky fading up into the paper and the lawn fading down into the sign-off. */}
-      <div className="relative left-1/2 mt-20 w-screen -translate-x-1/2 sm:mt-28" data-reveal>
+      <div className="relative left-1/2 mt-4 w-screen -translate-x-1/2 sm:-mt-[7vw]" data-reveal>
         <FooterWorld still={twoCities} className="[mask-image:linear-gradient(to_bottom,transparent_0%,black_38%,black_82%,transparent_100%)]" />
       </div>
 
@@ -47,11 +36,18 @@ export default function SiteFooter() {
         </p>
       </div>
 
-      <div className="label mt-8 flex flex-col gap-2 sm:mt-10 sm:flex-row sm:justify-between sm:gap-10">
+      <div className="label mt-8 flex flex-col gap-6 sm:mt-10 md:flex-row md:items-end md:justify-between md:gap-10">
         <p className="max-w-[34rem]">{site.disclaimer}</p>
-        <p className="shrink-0">
-          © {new Date().getFullYear()} · Est. {site.founded}
-        </p>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-1">
+          {[{ label: 'Home', href: '/' }, ...nav].map((l) => (
+            <Link key={l.href} href={l.href} className="link-line text-heading">
+              {l.label}
+            </Link>
+          ))}
+          <a href={`mailto:${site.email}`} className="link-line text-heading">
+            {site.email}
+          </a>
+        </nav>
       </div>
     </footer>
   );

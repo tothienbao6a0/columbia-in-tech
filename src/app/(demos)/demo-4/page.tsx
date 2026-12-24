@@ -4,7 +4,7 @@ import People from '@/components/demo4/People';
 import styles from '@/components/demo4/People.module.css';
 import Rest from '@/components/demo4/Rest';
 import Logo from '@/components/Logo';
-import { about, companyLogos, council, fellowship, memberCompanies, membership, nav, pages, pastSpeakers, portraits, site } from '@/data/site';
+import { about, companyLogos, council, fellowship, memberCompanies, membership, demoNav, pages, pastSpeakers, portraits, site } from '@/data/site';
 import { firstSentence, splitAccent } from '@/lib/home-copy';
 import { room } from '@/lib/people';
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function DemoFour() {
   const people = room([council.members, pastSpeakers, fellowship.mentors], portraits);
-  const join = { label: pages.home.joinLabel, href: '/membership#join' };
+  const join = { label: pages.home.joinLabel, href: '/#join' };
   return (
     <>
       <People
@@ -28,7 +28,7 @@ export default function DemoFour() {
         <header className={styles.bar}>
           <Link href="/" aria-label="Columbia in Tech home"><Logo /></Link>
           <nav aria-label="Main">
-            {nav.map((l) => <Link key={l.href} href={l.href} className={styles.far}>{l.label}</Link>)}
+            {demoNav.map((l) => <Link key={l.href} href={l.href} className={styles.far}>{l.label}</Link>)}
             <Link href={join.href}>{join.label}</Link>
           </nav>
         </header>
@@ -39,7 +39,7 @@ export default function DemoFour() {
         ask={firstSentence(membership.note).filter(Boolean)}
         photos={people.map((p) => p.photo)}
         join={join}
-        nav={nav}
+        nav={demoNav}
         email={site.email}
         disclaimer={site.disclaimer}
       />

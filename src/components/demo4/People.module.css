@@ -1,8 +1,4 @@
 /* Demo 4. Warm paper, black ink, everyone the same size. */
-body:has(.page) > header,
-body:has(.page) > footer {
-  display: none;
-}
 body:has(.page) {
   --edge: clamp(1.25rem, 2.6vw, 2.5rem);
   --ink: #121110;

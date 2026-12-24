@@ -211,6 +211,14 @@
     line-height: 1;
   }
 
+  /* The footer's call only (site/SiteFooter.tsx): the one line set larger than a title. */
+  .t-close {
+    font-size: clamp(3rem, 1.2rem + 8vw, 8.5rem);
+    letter-spacing: -0.05em;
+    line-height: 0.94;
+    max-width: 9em;
+  }
+
   /*
    * Copy: the one size for everything a page says below its title, from a
    * statement to a name in a list. Hierarchy inside copy is colour alone:

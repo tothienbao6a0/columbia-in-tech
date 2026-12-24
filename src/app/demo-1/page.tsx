@@ -3,10 +3,10 @@ import Accented from '@/components/Accented';
 import Cta from '@/components/Cta';
 import { Doc, Lit, More, Note, Row, Say } from '@/components/Doc';
 import Companies from '@/components/home/Companies';
-import JoinDock from '@/components/home/JoinDock';
-import Room from '@/components/home/Room';
+import JoinDock from '@/components/demo1/JoinDock';
+import Room from '@/components/demo1/Room';
 import Stats from '@/components/home/Stats';
-import TypeHero from '@/components/home/TypeHero';
+import TypeHero from '@/components/demo1/TypeHero';
 import { about, companyLogos, council, fellowship, memberCompanies, membership, pages, pastSpeakers, portraits, site, stats } from '@/data/site';
 import { firstSentence, listPhrase, withShortLabels } from '@/lib/home-copy';
 import { namesByOrg, room } from '@/lib/people';
@@ -16,7 +16,8 @@ const title = `${site.name} — ${site.tagline}`;
 export const metadata: Metadata = {
   title: { absolute: title },
   // Page-level openGraph replaces the layout's, so carry its fields too.
-  openGraph: { type: 'website', siteName: site.name, title, description: site.description, url: '/' },
+  openGraph: { type: 'website', siteName: site.name, title, description: site.description, url: '/demo-1' },
+  robots: { index: false, follow: false },
 };
 
 const copy = pages.home;
@@ -25,7 +26,7 @@ const faces = room([council.members, fellowship.mentors, pastSpeakers], portrait
 const [origin] = firstSentence(about.origin);
 const speakers = namesByOrg(pastSpeakers);
 const partners = about.partners.filter((p) => p.home).map((p) => p.name);
-const joinHref = '/membership#join';
+const joinHref = '/demo-1/membership#join';
 const joinLabel = `Join ${site.name}`;
 
 /**
@@ -73,7 +74,7 @@ export default function HomePage() {
             </Note>
           )}
           <p className="mt-12">
-            <More href="/initiatives#events">{copy.eventsLink}</More>
+            <More href="/demo-1/initiatives#events">{copy.eventsLink}</More>
           </p>
         </Row>
 

@@ -1,0 +1,80 @@
+/* The gathering: a picture with no words on it. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  height: 100svh;
+  min-height: 36rem;
+  max-height: 90rem;
+}
+.picture {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  user-select: none;
+}
+/* What is behind the header is kept down, over the cars and, as the page moves, over the stone. */
+.hero::before {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: block;
+  height: 9rem;
+  margin-bottom: -9rem;
+  background: linear-gradient(rgb(14 13 18 / 0.72), rgb(14 13 18 / 0.5) 45%, transparent);
+  pointer-events: none;
+}
+/* Over somebody's head: the point it hangs from is moved, and what hangs there sits above it. */
+.over {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  width: max-content;
+  transform: translate(-50%, -100%);
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  max-width: min(21rem, calc(100vw - 2rem));
+  padding: 0.5rem 1rem 0.5rem 0.5rem;
+  border-radius: 1.25rem;
+  background: oklch(0.995 0.002 85);
+  box-shadow: var(--shadow-float);
+  animation: card 260ms var(--ease-out-soft) both;
+}
+@keyframes card {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.card img {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 0.875rem;
+  object-fit: cover;
+}
+.card p {
+  line-height: 1.35;
+  color: var(--heading);
+}
+.card p + p {
+  color: var(--muted-foreground);
+}
+.card a {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-right: -0.5rem;
+  border-radius: 99px;
+  color: var(--heading);
+}
+.card a:hover {
+  background: var(--surface-2);
+}

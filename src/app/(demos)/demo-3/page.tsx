@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Crossing from '@/components/demo3/Crossing';
-import { about, companyLogos, council, fellowship, memberCompanies, membership, nav, pages, pastSpeakers, portraits, site } from '@/data/site';
+import { about, companyLogos, council, fellowship, memberCompanies, membership, demoNav, pages, pastSpeakers, portraits, site } from '@/data/site';
 import { firstSentence, splitAccent } from '@/lib/home-copy';
 import { room } from '@/lib/people';
 
@@ -23,7 +23,7 @@ export default function DemoThree() {
       origin={firstSentence(about.origin)[0]}
       ask={membership.note}
       join={pages.home.joinLabel}
-      nav={nav}
+      nav={demoNav}
       email={site.email}
       disclaimer={site.disclaimer}
     />

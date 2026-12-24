@@ -241,7 +241,7 @@ export default function Plaza({ name, line, people, peopleLabel, companies, comp
       <canvas className={styles.picture} aria-hidden="true" />
       <header className={styles.bar}>
         <Link href="/" aria-label={name}><span data-words="30"><Logo /></span></Link>
-        <Link href="/membership#join"><span data-words="30">{join}</span></Link>
+        <Link href="/#join"><span data-words="30">{join}</span></Link>
       </header>
 
       <section data-part="hero" className={styles.hero}>
@@ -294,7 +294,7 @@ export default function Plaza({ name, line, people, peopleLabel, companies, comp
 
       <section data-part="gather" className={styles.ask}>
         <h2>{lines(ask, 18)}</h2>
-        <Link href="/membership#join" data-words="18">{join}</Link>
+        <Link href="/#join" data-words="18">{join}</Link>
       </section>
 
       <footer className={styles.foot}>

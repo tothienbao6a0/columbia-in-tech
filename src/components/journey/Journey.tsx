@@ -1,9 +1,9 @@
 'use client';
 
 /*
- * About's opening, one long scroll: the campus above the clouds, New York,
- * the country between, San Francisco, and a room still to come: the campus's
- * rotunda grown vast and dark, with everyone in its one shaft of light. Each stop says one thing.
+ * About's opening, one long scroll: Low Library in late sun, New York, the
+ * country between, San Francisco, and a room still to come: a window the shape
+ * of Low's, and past it, over the Earth, a ship being built. Each stop says one thing.
  *
  * The two ends are rendered pictures (scripts/render/), the flight between
  * them is demo 3's sky.ts; route.ts computes; this file listens to the page.
@@ -164,7 +164,7 @@ export default function Journey({ title, stops }: { title: string; stops: Stop[]
           <div data-cloud className={styles.cloud} />
         </div>
         <div data-end="future" className={styles.end} aria-hidden="true">
-          <Picture file="rotunda" />
+          <Picture file="dock" />
           <div data-cloud className={styles.cloud} />
         </div>
         <h1 className="sr-only">{title}</h1>

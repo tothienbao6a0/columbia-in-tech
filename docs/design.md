@@ -43,11 +43,12 @@ older site is kept whole at `/demo-1` (the other demos at `/demo-2` to `-5`).
   Francisco, and what is next. Each stop says one thing (`journey` in
   `site.ts`, with room for a photograph). Under it: the faces, stories and
   photographs (hidden until there are any), and what we run.
-- **The two ends rhyme.** It starts outside a domed library above the clouds; it
-  ends inside that dome, grown vast and dark, floating on a line of daylight,
-  with one shaft of sun and people standing in it. Real stone and real light,
-  no props from the future. Dropped before it: Columbia on the Moon, and a
-  white city of columns over clouds (Bao: "fake", "superficial", "more aura").
+- **The two ends rhyme.** It starts at Low Library as it is: its published
+  measures, buff limestone, ten columns, Alma Mater, brick and copper round it.
+  A white, idealised campus was rejected (Bao, Dec 2026). It ends in a
+  room whose window is the half-round one from Low's drum, thirty metres
+  high, where the same people look out at a ship being built over the Earth:
+  ambitious, bright, and still about them.
 - **Both pages close on the lion:** "Converge to define what's next." stands in
   the sky over demo 1's little planet, live, then the sign-off.
 - **A figurine is a likeness, not a copy.** Hair, glasses, beard and clothes

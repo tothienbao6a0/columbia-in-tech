@@ -16,5 +16,5 @@ for shape, widths in (('wide', (1600, 2880)), ('tall', (800, 1200))):
     im = Image.open(f'{out}/event-{shape}.png').convert('RGB')
     for w in widths: save(im, f'gathering/{shape}-{w}.webp', w, 82)
     shutil.copy(f'{out}/event-{shape}.json', f'{src}/components/gathering/{shape}.json')
-    for name in ('campus', 'rotunda'):
+    for name in ('campus', 'dock'):
         save(Image.open(f'{out}/{name}-{shape}.png').convert('RGB'), f'journey/{name}-{shape}.webp', 2560 if shape == 'wide' else 1200, 80)

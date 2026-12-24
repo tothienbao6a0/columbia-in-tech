@@ -44,7 +44,7 @@ export function sceneAt(s: number) {
   return {
     /** How far the campus covers the flight, and how thick the cloud in front of it is. */
     campus: { shown: 1 - smooth(0.82, 0.98, s), cloud: smooth(0.5, 0.84, s), way: clamp(s / 0.98) },
-    /** The same for the rotunda at the end, but its veil is the dark: that comes first, and it is what clears. */
+    /** The same for the room at the end, but its veil is the dark: that comes first, and it is what clears. */
     future: { shown: smooth(4.8, 5.02, s), cloud: 1 - smooth(5.02, 5.45, s), way: clamp((s - 5) / 0.8) },
     /** The flight coming down out of the first cloud. */
     intro: smooth(0.8, 1.45, s),

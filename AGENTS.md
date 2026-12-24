@@ -27,7 +27,7 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
 - The home hero and both ends of About are pictures rendered in Blender by `scripts/render/`
-  (`run.sh` makes all of them; `event.py`, `campus.py`, `rotunda.py` are the scenes, `kit.py` what
+  (`run.sh` makes all of them; `event.py`, `campus.py`, `dock.py` are the scenes, `kit.py` what
   they share). `src/components/gathering/event.ts` says who is pointed at, from the places the
   renderer wrote to `wide.json` and `tall.json`: never edit those by hand. The figurines are in
   `scripts/render/figures/`; `bake/alumni.py` holds who looks like what.

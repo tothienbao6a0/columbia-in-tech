@@ -10,6 +10,6 @@ render event 2880 1800 160 $out/event-wide.png
 render event 1200 2400 160 $out/event-tall.png
 render campus 2560 1830 128 $out/campus-wide.png
 render campus 1200 2400 128 $out/campus-tall.png
-render rotunda 2560 1830 256 $out/rotunda-wide.png
-render rotunda 1200 2400 256 $out/rotunda-tall.png
+render dock 2560 1830 192 $out/dock-wide.png
+render dock 1200 2400 192 $out/dock-tall.png
 python3 $here/web.py

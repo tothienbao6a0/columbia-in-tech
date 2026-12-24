@@ -46,7 +46,22 @@
   opacity: 0;
   background: linear-gradient(#e9edf3, #f7f2ec);
 }
-/* The last is a dark room: we come to it through the dark, and its words need the dome kept down. */
+/* The words stand on the sky of both pictures: a screen of another shape loses ground before it loses sky. */
+.end[data-end='campus'] img {
+  object-position: 66% 78%;
+}
+@media (max-aspect-ratio: 4/5) {
+  .end[data-end] img {
+    object-position: 66% 0;
+  }
+}
+/* A tablet held upright is much squarer than the tall pictures: keep the middle of both. */
+@media (max-aspect-ratio: 4/5) and (min-width: 40rem) {
+  .end[data-end] img {
+    object-position: 66% 42%;
+  }
+}
+/* The last is a dark room: we come to it through the dark, and its words need the wall above the window kept down. */
 .end + .end {
   background: #0c0b0b;
 }

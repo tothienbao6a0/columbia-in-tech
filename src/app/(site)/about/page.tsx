@@ -1,83 +1,92 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
-import Cta from '@/components/Cta';
-import { Doc, Items, More, Note, People, Row, Say } from '@/components/Doc';
+import { More } from '@/components/Doc';
 import Journey from '@/components/journey/Journey';
-import Wall from '@/components/journey/Wall';
+import Face from '@/components/site/Face';
+import Part, { Cutout, Entry, Parts } from '@/components/site/Part';
 import { about, aboutPage as copy, council, eventFormats, fellowship, grants, journey, pages, pastSpeakers, photoArchive, portraits, site, stories } from '@/data/site';
 import { listPhrase } from '@/lib/home-copy';
 import { mailto } from '@/lib/initiatives';
-import { room } from '@/lib/people';
+import { personLine, room, unbroken } from '@/lib/people';
 
 export const metadata: Metadata = { title: 'About', description: copy.description };
 
 const faces = room([council.members, pastSpeakers, fellowship.mentors], portraits);
+const { fellowship: young, grants: money, council: board } = pages.initiatives;
 
-/** About is the way from campus to what is next, then the people, what they say, and what we run. */
+/** About is the way from campus to what is next, then who is in the room, what we do there, and who keeps it going. */
 export default function AboutPage() {
   return (
     <>
       <Journey title={`About ${site.name}`} stops={journey} />
-      <Doc className="pt-24 sm:pt-36">
-        {faces.length > 0 && <Wall people={faces} label={copy.peopleLabel} />}
+      <Parts>
+        {faces.length > 0 && (
+          <Part label={copy.peopleLabel} line={copy.peopleLine} note={copy.peopleNote}>
+            <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+              {faces.map((p) => <Face key={p.name} person={p} />)}
+            </ul>
+          </Part>
+        )}
 
         {stories.length > 0 && (
-          <Row label={copy.storiesLabel} id="stories">
-            <div className="flex flex-col gap-14">
-              {stories.map((s) => (
-                <figure key={s.name}>
-                  <blockquote className="copy text-heading"><p>{s.quote}</p></blockquote>
-                  <figcaption className="copy text-muted-foreground">{s.name}, {s.role} · {s.cls}</figcaption>
-                </figure>
+          <Part id="stories" label={copy.storiesLabel} line={stories[0]!.quote} note={<Said by={stories[0]!} />}>
+            <ul className="flex flex-col gap-10">
+              {stories.slice(1).map((s) => (
+                <li key={s.name} className="copy max-w-[30em]">
+                  <blockquote className="text-heading">{s.quote}</blockquote>
+                  <Said by={s} />
+                </li>
               ))}
-            </div>
-          </Row>
+            </ul>
+          </Part>
         )}
 
         {photoArchive.length > 0 && (
-          <Row label={copy.photosLabel} id="photos">
-            <div className="columns-1 gap-6 sm:columns-2">
+          <Part wide id="photos" label={copy.photosLabel} line={copy.photosLine}>
+            <div className="columns-1 gap-8 sm:columns-2 lg:columns-3">
               {photoArchive.map((p) => (
-                <figure key={p.src} className="mb-6 break-inside-avoid">
-                  <Image src={p.src} alt={p.alt} width={p.width} height={p.height} sizes="(min-width: 40rem) 30rem, 100vw" className="h-auto w-full rounded-2xl" />
+                <figure key={p.src} className="mb-8 break-inside-avoid">
+                  <Image src={p.src} alt={p.alt} width={p.width} height={p.height} sizes="(min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw" className="h-auto w-full rounded-2xl" />
                   {p.caption && <figcaption className="label mt-2">{p.caption}</figcaption>}
                 </figure>
               ))}
             </div>
-          </Row>
+          </Part>
         )}
 
-        <div id="programs" className="flex scroll-mt-28 flex-col gap-24 sm:gap-36">
-          {eventFormats.length > 0 && (
-            <Row label={copy.programsLabel} id="events">
-              <Items items={eventFormats.map((e) => ({ key: e.name, title: e.name, body: `${e.meta}. ${e.body}` }))} />
-            </Row>
-          )}
-          <Row label={pages.initiatives.fellowship.label} id="fellowship">
-            <Say>{fellowship.summary}</Say>
-            <Cta href={fellowship.interestForm} arrow="out" className="mt-10">{pages.initiatives.fellowship.cta}</Cta>
-          </Row>
-          <Row label={pages.initiatives.grants.label} id="grants">
-            <Say>{grants.summary}</Say>
-            <Note>{listPhrase(grants.areas)}.</Note>
-            <p className="mt-10"><More href={mailto(site.email, pages.initiatives.grants.subject)}>{pages.initiatives.grants.cta}</More></p>
-          </Row>
-          {council.members.length > 0 && (
-            <Row label={pages.initiatives.council.label} id="council">
-              <Say>{council.summary}</Say>
-            </Row>
-          )}
-        </div>
-
-        {about.team.length > 0 && <Row label={copy.teamLabel} id="team"><People people={about.team} /></Row>}
-
-        {about.partners.length > 0 && (
-          <Row label={copy.partnersLabel} id="partners">
-            <Say>{listPhrase(about.partners.map((p) => p.name))}.</Say>
-            <p className="mt-10"><More href={mailto(site.email, 'Partnering with Columbia in Tech')}>{pages.about.partnersCta}</More></p>
-          </Row>
+        {eventFormats.length > 0 && (
+          <Part wide id="programs" label={copy.programsLabel} line={copy.programsLine}>
+            <ul id="events" className="grid gap-x-8 gap-y-16 sm:grid-cols-2 xl:grid-cols-4">
+              {eventFormats.map((e) => <Entry key={e.name} title={e.name} detail={e.meta} above={<Cutout cut={e.cut} sizes="(min-width: 80rem) 22vw, (min-width: 40rem) 45vw, 100vw" />}>{e.body}</Entry>)}
+            </ul>
+          </Part>
         )}
-      </Doc>
+
+        <Part label={copy.initiativesLabel} line={copy.initiativesLine}>
+          <ul className="flex flex-col gap-10">
+            <Entry id="fellowship" title={young.label} more={<More href={fellowship.interestForm} external>{young.cta}</More>}>{fellowship.summary}</Entry>
+            <Entry id="grants" title={money.label} more={<More href={mailto(site.email, money.subject)}>{money.cta}</More>}>{grants.summary}</Entry>
+            {council.members.length > 0 && <Entry id="council" title={board.label}>{council.summary}</Entry>}
+          </ul>
+        </Part>
+
+        {about.team.length > 0 && (
+          <Part id="team" label={copy.teamLabel} line={copy.teamLine}>
+            <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+              {about.team.map((p) => <Entry key={p.name} title={p.name} detail={p.cls && unbroken(p.cls)}>{personLine(p)}</Entry>)}
+            </ul>
+            {about.partners.length > 0 && (
+              <ul className="mt-24">
+                <Entry id="partners" title={copy.partnersLabel} more={<More href={mailto(site.email, 'Partnering with Columbia in Tech')}>{pages.about.partnersCta}</More>}>
+                  {listPhrase(about.partners.map((p) => p.name))}.
+                </Entry>
+              </ul>
+            )}
+          </Part>
+        )}
+      </Parts>
     </>
   );
 }
+
+const Said = ({ by }: { by: (typeof stories)[number] }) => <p className="text-muted-foreground">{by.name}, {by.role} · {by.cls}</p>;

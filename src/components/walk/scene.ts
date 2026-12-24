@@ -33,6 +33,7 @@ import { createSky } from './sky';
 import { bridgeLegs } from './bridge-legs';
 import { buildTerrain, type Solid } from './terrain';
 import { createWaterView } from './water-view';
+import { NIGHT, lightPanes } from './night';
 import type { Vec3 } from './world';
 
 type Three = typeof THREE_NS;
@@ -65,24 +66,27 @@ export function createRenderer(THREE: Three, pixel: number): THREE_NS.WebGLRende
 }
 
 /** Every part of the world and its instance data, by screen size: the hero and the footer draw the same ones. */
-const partsCache = new Map<boolean, { placed: PlacedPart[]; sorted: ShapeData[] }>();
+const partsCache = new Map<string, { placed: PlacedPart[]; sorted: ShapeData[] }>();
 
-async function worldParts(THREE: Three, tones: Record<Tone, THREE_NS.Color>, small: boolean) {
-  const cached = partsCache.get(small);
+/** Another plan for the same planet: what to leave out of it. `name` tells one plan from another. */
+export type Replan = { name: string; keep: (part: PlacedPart) => boolean };
+
+async function worldParts(THREE: Three, tones: Record<Tone, THREE_NS.Color>, small: boolean, night: boolean, replan?: Replan) {
+  const key = `${small} ${night} ${replan?.name ?? ''}`, cached = partsCache.get(key);
   if (cached) return cached;
   // The streets of the loop, the blocks behind them (margin.ts) and the city over the rest of the planet (fabric.ts), in the same draws.
   const streets = buildWorld();
   await turn();
   // Three plans plant trees and build houses without knowing each other's: the crowns are pruned over all of them.
-  const placed = clearCrowns([...streets, ...marginParts({ small }), ...fabricParts({ small })]);
+  const all = clearCrowns([...streets, ...marginParts({ small }), ...fabricParts({ small })]), placed = replan ? all.filter(replan.keep) : all;
   await turn();
   const sorted: ShapeData[] = [];
   for (const shape of sortParts(THREE, placed, tones)) {
-    sorted.push(shape);
+    sorted.push(night ? { ...shape, color: lightPanes(shape.color, shape.matrix, tones.glass.toArray()) } : shape);
     await turn();
   }
   const made = { placed, sorted };
-  partsCache.set(small, made);
+  partsCache.set(key, made);
   return made;
 }
 
@@ -93,7 +97,7 @@ const COMPILE_WAIT = 3000;
 
 export type World = Awaited<ReturnType<typeof createWorld>>;
 
-export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { small }: { small: boolean }) {
+export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer, { small, night = false, replan }: { small: boolean; night?: boolean; replan?: Replan }) {
   // ── Palette: muted, warm stone and cool sky, one Columbia-blue accent ──
   const hex = (h: string) => new THREE.Color(h);
   const tones: Record<Tone, THREE_NS.Color> = {
@@ -121,14 +125,21 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
   const ramp = toonRamp(THREE);
 
   const scene = new THREE.Scene();
-  const sky = createSky(THREE, { top: hex('#5eb2bb'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
+  const sky = createSky(THREE, night ? { top: hex(NIGHT.sky.top), horizon: hex(NIGHT.sky.horizon), cloud: hex(NIGHT.sky.cloud), cloudShade: hex(NIGHT.sky.cloudShade) } : { top: hex('#5eb2bb'), horizon: hex('#cfe8e2'), cloud: hex('#eef6f1'), cloudShade: hex('#a3d0cc') });
   scene.add(sky.mesh);
-  const fog = new THREE.Fog(hex('#cfe6e2'), 70, 220);
+  const fog = new THREE.Fog(hex(night ? NIGHT.fog : '#cfe6e2'), 70, 220);
   scene.fog = fog;
 
   // ── Light: a morning sun and sky that travel with you ──────
   const hemi = new THREE.HemisphereLight(hex('#bfe3e6'), hex('#b89a78'), 0.45); // cool sky, warm bounce off stone and brick
   const sun = new THREE.DirectionalLight(hex('#ffd6a0'), 2.6); // a low morning sun
+  if (night) {
+    hemi.color.set(NIGHT.hemi.sky);
+    hemi.groundColor.set(NIGHT.hemi.ground);
+    hemi.intensity = NIGHT.hemi.intensity;
+    sun.color.set(NIGHT.sun.color);
+    sun.intensity = NIGHT.sun.intensity;
+  }
   sun.castShadow = true;
   sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 });
@@ -149,15 +160,16 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
     kerb: hex('#b9b4aa'),
     gravel: hex('#cfc3a8'),
     water: tones.water,
+    ...(night && { horizon: hex(NIGHT.fog) }),
   });
   ground.mesh.layers.enable(INK_LAYER);
   scene.add(ground.mesh);
   await turn();
-  const horizon = createHorizon(THREE, { small });
+  const horizon = createHorizon(THREE, { small, night: night ? NIGHT.far : undefined });
   scene.add(horizon.group);
   await turn();
-  const { placed, sorted } = await worldParts(THREE, tones, small);
-  const parts = buildParts(THREE, placed, tones, ramp, sorted);
+  const { placed, sorted } = await worldParts(THREE, tones, small, night, replan);
+  const parts = buildParts(THREE, placed, tones, ramp, sorted, night ? { skyHorizon: NIGHT.sky.horizon, skyZenith: NIGHT.sky.top } : undefined);
   parts.group.traverse((o) => o.layers.enable(INK_LAYER));
   scene.add(parts.group);
   await turn();
@@ -201,7 +213,7 @@ export async function createWorld(THREE: Three, renderer: THREE_NS.WebGLRenderer
   const streetBlocked = (p: Vec3) => isBlocked(p) || marginBlocked(p) || fabricBlocked(p);
 
   // ── Ink ────────────────────────────────────────────────────
-  const inkPass = createInk(THREE, hex('#2a3236'), small ? 2 : 4, parts.call);
+  const inkPass = createInk(THREE, hex(night ? NIGHT.ink : '#2a3236'), small ? 2 : 4, parts.call, !night);
 
   const lionX = new THREE.Vector3(), lionF = new THREE.Vector3(), lionU = new THREE.Vector3(), place = new THREE.Matrix4();
   const LION = 1.6;

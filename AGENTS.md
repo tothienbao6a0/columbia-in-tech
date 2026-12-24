@@ -20,19 +20,21 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
 - Rules and tokens: `docs/design.md`. Primitives: `src/styles/global.css`.
   `src/app/(site)/layout.tsx` renders the header and footer of the two real pages,
   Home and About; the older site is whole at `src/app/demo-1/`, the other demos in
-  `src/app/(demos)/`. Pages below their opening picture are built from `src/components/Doc.tsx`
+  `src/app/(demos)/`. Home and About's sections are all `src/components/site/Part.tsx`
+  (`docs/design.md`, "One layout, two pages"; read "Not a cult" there first); the older pages are built from `src/components/Doc.tsx`
   (label column + text column; see `docs/design.md`). Server components by default;
   `'use client'` only where a component needs state, effects or the browser.
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
-- The home hero and both ends of About are pictures rendered in Blender by `scripts/render/`
-  (`run.sh` makes all of them; `event.py`, `campus.py`, `dock.py` are the scenes, `kit.py` what
-  they share). `src/components/gathering/event.ts` says who is pointed at, from the places the
-  renderer wrote to `wide.json` and `tall.json`: never edit those by hand. The figurines are in
-  `scripts/render/figures/`; `bake/alumni.py` holds who looks like what.
-- About opens on `src/components/journey/`: `route.ts` says what shows at each point of the
-  scroll, with demo 3's flight (`src/components/demo3/`) between the two pictures. Changing demo 3 changes About.
+- Every picture on Home and About is demo 1's world (`src/components/walk/`), drawn live, with stills of the same
+  world under it for no script, no WebGL and reduced motion. Changing the walk changes them.
+  - Home, `src/components/roof/`: `plan.ts` (what stands on the roof, who stands where), `view.ts` (the two cameras),
+    `looks.ts` (who looks like what), `crowd.ts` (people, drawn together), `party.ts` (runs it). `src/components/gathering/`
+    lays the name cards over it. A new person needs a line in `looks.ts`; `event.test.ts` fails until everybody is in the picture.
+  - About, `src/components/journey/`: `flight.ts` (the camera at each point of the scroll, and when the words show),
+    `campus.ts`, `ship.ts`, `people.ts` (what this flight adds to the planet), `world.ts` (runs it), `Journey.tsx`.
+  - After changing either, retake the stills: `docs/design.md`, "The stills".
 - Both footers use demo 1's world (`src/components/walk/FooterWorld.tsx`). Changing the walk changes them.
 - Demo 1's hero is a three.js world in `src/components/walk/`: one small
   planet, half New York and half San Francisco.

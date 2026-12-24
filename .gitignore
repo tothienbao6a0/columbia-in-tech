@@ -30,5 +30,4 @@ pnpm-debug.log*
 out/
 next-env.d.ts
 *.tsbuildinfo
-/scripts/render/out/
 __pycache__/

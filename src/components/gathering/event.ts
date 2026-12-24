@@ -1,21 +1,21 @@
 /*
- * Where everyone is in the picture of the event. The picture is rendered
- * (scripts/render/event.py), once for a wide screen and once for a tall one,
- * and the renderer writes down where each guest's head and feet came out.
+ * Where everyone is in the picture of the party (roof/plan.ts, through
+ * roof/view.ts), once for a wide screen and once for a tall one.
  * Pure: the page asks here who is pointed at.
  */
-import tall from './tall.json';
-import wide from './wide.json';
+import { footOf, guests, headOf, seat } from '../roof/plan';
+import { VIEWS, type Shape, seen } from '../roof/view';
 
 /** As fractions of the picture, from its top left corner. */
 export type Spot = { slug: string; head: number[]; foot: number[] };
 export type Scene = { width: number; height: number; spots: Spot[] };
 export type Box = { width: number; height: number };
 
-export const SCENES: { wide: Scene; tall: Scene } = {
-  wide: { width: 2880, height: 1800, spots: wide },
-  tall: { width: 1200, height: 2400, spots: tall },
-};
+/** The picture for a shape of screen, with everyone on the list in their place. */
+export function sceneOf(slugs: readonly string[], shape: Shape): Scene {
+  const view = VIEWS[shape];
+  return { width: view.width, height: view.height, spots: seat(slugs, view).map(({ slug, at }) => ({ slug, head: seen(headOf(guests[at]!), view), foot: seen(footOf(guests[at]!), view) })) };
+}
 /** When the tall picture is the one shown: the same words in the page's <source> and in its script. */
 export const TALL = '(max-aspect-ratio: 4/5)';
 

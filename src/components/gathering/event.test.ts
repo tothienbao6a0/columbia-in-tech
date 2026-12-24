@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { council, fellowship, pastSpeakers, portraits } from '@/data/site';
 import { room } from '@/lib/people';
-import { SCENES, onPage, whoIsAt } from './event';
+import { sceneOf, onPage, whoIsAt } from './event';
 
 const guests = room([council.members, pastSpeakers, fellowship.mentors], portraits).map((p) => p.photo.replace(/^.*\/|\.\w+$/g, '')).sort();
 const screens = { wide: { width: 1440, height: 900 }, tall: { width: 390, height: 844 } };
 
 describe.each(['wide', 'tall'] as const)('the %s picture', (name) => {
-  const scene = SCENES[name], box = screens[name];
+  const scene = sceneOf(guests, name), box = screens[name];
   it('has every guest in it once', () => {
     expect(scene.spots.map((s) => s.slug).sort()).toEqual(guests);
   });

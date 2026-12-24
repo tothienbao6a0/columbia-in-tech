@@ -31,6 +31,8 @@ type Props = {
   email: string;
   schools: string[];
   cities: string[];
+  /** On Home: its labels on the page's own edge, and the long answer one line until there is more. */
+  quiet?: boolean;
 };
 
 const ORDER = Object.keys(FIELD_LABELS) as FieldName[];
@@ -47,7 +49,7 @@ const EMPTY: Required<SignupFields> = {
 const field =
   'h-12 rounded-xl border-0 bg-surface px-4 text-base shadow-[inset_0_0_0_1px_transparent] transition-[box-shadow,background-color] hover:bg-surface-2 focus-visible:bg-background placeholder:text-muted-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/35 aria-invalid:ring-[3px] aria-invalid:ring-destructive/25';
 
-export default function JoinForm({ action, email, schools, cities }: Props) {
+export default function JoinForm({ action, email, schools, cities, quiet }: Props) {
   const [hydrated, setHydrated] = React.useState(false);
   const [values, setValues] = React.useState<Required<SignupFields>>(EMPTY);
   const [touched, setTouched] = React.useState<Set<FieldName>>(new Set());
@@ -245,7 +247,7 @@ export default function JoinForm({ action, email, schools, cities }: Props) {
       encType={action ? undefined : 'text/plain'}
       noValidate={hydrated}
       onSubmit={onSubmit}
-      className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2"
+      className={cn('grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2', quiet && 'gap-x-8 [&_label]:px-0')}
     >
       <div className="grid content-start gap-2.5 sm:col-span-2">
         <Label htmlFor="f-name" className="px-1">
@@ -341,20 +343,20 @@ export default function JoinForm({ action, email, schools, cities }: Props) {
 
       <div className="grid content-start gap-2.5 sm:col-span-2">
         <Label htmlFor="f-building" className="px-1">
-          Building {opt}
+          {quiet ? 'What are you building?' : 'Building'} {opt}
         </Label>
         <Textarea
           id="f-building"
           name="building"
           data-field="building"
-          rows={3}
+          rows={quiet ? 1 : 3}
           maxLength={2000}
           value={values.building}
           onChange={(e) => set('building', e.target.value)}
           onBlur={() => blur('building')}
           aria-invalid={errors.building ? true : undefined}
           aria-describedby={describe('building')}
-          className={cn(field, 'h-auto min-h-28 resize-none py-3 leading-relaxed')}
+          className={cn(field, 'h-auto min-h-28 resize-none py-3 leading-relaxed', quiet && 'min-h-12')}
         />
         {err('building')}
       </div>

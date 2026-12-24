@@ -22,14 +22,14 @@ export default function SiteHeader() {
     const picture = document.querySelector<HTMLElement>('[data-opening]');
     const look = () => {
       const box = picture?.getBoundingClientRect();
-      const at = headerOver(picture && box ? { top: box.top, bottom: box.bottom, tone: picture.dataset.tone, screenOnly: picture.dataset.opening === 'screen' } : null, innerHeight);
+      const at = headerOver(picture && box ? { top: box.top, bottom: box.bottom, tone: picture.dataset.tone } : null);
       setOver(at.over);
       setLight(at.light);
     };
     look();
     // A picture that turns dark says so (About's flight).
     const turns = new MutationObserver(look);
-    if (picture) turns.observe(picture, { attributeFilter: ['data-tone', 'data-opening'] });
+    if (picture) turns.observe(picture, { attributeFilter: ['data-tone'] });
     addEventListener('scroll', look, { passive: true });
     addEventListener('resize', look);
     return () => {

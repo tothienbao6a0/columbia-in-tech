@@ -92,6 +92,10 @@ describe('buildSiteJson', () => {
     expect(JSON.parse(JSON.stringify(json))).toEqual(json);
   });
 
+  it('gives the kinds of event in words, not the pictures the pages draw of them', () => {
+    for (const f of json.events.formats) expect(Object.keys(f)).toEqual(['name', 'meta', 'body']);
+  });
+
   it('exposes the same facts as llms.txt', () => {
     expect(json.contact.email).toBe(data.site.email);
     expect(json.links.fellowship).toBe('https://www.columbiaintech.com/about#fellowship');

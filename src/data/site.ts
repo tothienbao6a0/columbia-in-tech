@@ -36,14 +36,16 @@ export const demoNav = [
 export const landing = {
   peopleLabel: 'Members of our council, fellowship mentors, and past speakers',
   companiesLabel: 'Where members work',
+  companiesLine: 'Founders, operators, and investors who went to Columbia.',
+  companiesNote: 'We keep in touch as careers move between companies, roles, and cities.',
+  storyLink: 'How it started',
   glanceLabel: 'At a glance',
   statLabels: ['On the monthly letter', 'At one reunion', 'Hsing Fellows', 'Pledged to grants'],
   joinLabel: 'Join',
-  joinTitle: 'No application. If you’re eligible, you’re in.',
-  joinAccent: 'you’re in.',
-  joinNote: 'For undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard.',
+  joinTitle: 'Come to the next one.',
+  joinNote: 'For undergraduate alumni of Columbia College, SEAS, General Studies, and Barnard. There is no application.',
   /** The close of every page (CIT Brand doc, with Kevin's cut). */
-  closing: { line: 'Converge to define', accent: 'what’s next.' },
+  closing: { line: 'Where Columbia’s sharpest minds in tech converge to define', accent: 'what’s next.' },
 };
 
 /**
@@ -64,8 +66,8 @@ export const journey: Stop[] = [
   },
   {
     place: 'In between',
-    line: 'We look out for each other.',
-    note: 'Founders, operators, and investors trade candid advice, warm introductions, and lucky meetings arranged on purpose.',
+    line: 'Good people to know.',
+    note: 'Founders, operators, and investors who trade honest advice and introductions.',
   },
   {
     place: 'San Francisco',
@@ -74,20 +76,27 @@ export const journey: Stop[] = [
   },
   {
     place: 'What’s next',
-    line: 'Someone in this room is building it.',
-    note: 'Come find them.',
+    line: 'What will you build?',
+    note: 'You will find people here who can help.',
   },
 ];
 
 /** About, below the flight. */
 export const aboutPage = {
   description: 'How Columbia in Tech started, what it does, and where it is going.',
-  peopleLabel: 'Some of us',
+  peopleLabel: 'People',
+  peopleLine: 'Council, mentors, and speakers.',
+  peopleNote: 'Some of the people who advise, mentor, and come to talk.',
   storiesLabel: 'In their words',
   photosLabel: 'From the archive',
+  photosLine: 'Dinners, reunions, and hikes in New York and the Bay.',
   programsLabel: 'What we do',
-  teamLabel: 'Run by',
-  partnersLabel: 'With',
+  programsLine: 'Dinners, reunions, and hikes.',
+  initiativesLabel: 'Initiatives',
+  initiativesLine: 'A fellowship, grants, and a council.',
+  teamLabel: 'Team',
+  teamLine: 'Run entirely by volunteers.',
+  partnersLabel: 'Partners',
 };
 
 /** Photographs of past events, for About. Empty until the team sends the archive; the section hides. */
@@ -339,24 +348,38 @@ export const otherInitiatives = [
   },
 ];
 
+/** Pieces of the pictures' world for the pages under them (public/cuts/, made by journey/cuts.ts). */
+export const cuts = {
+  planet: { src: '/cuts/planet.webp', width: 1280, height: 1456 },
+  dinner: { src: '/cuts/dinner.webp', width: 960, height: 626 },
+  reunion: { src: '/cuts/reunion.webp', width: 960, height: 881 },
+  hike: { src: '/cuts/hike.webp', width: 960, height: 812 },
+  talk: { src: '/cuts/talk.webp', width: 960, height: 688 },
+  come: { src: '/cuts/come.webp', width: 960, height: 627 },
+};
+
 export const eventFormats = [
   {
     name: 'Speaker Dinners',
+    cut: cuts.dinner,
     meta: '~15 seats',
     body: 'One founder, operator, or investor and a table of alumni, in person or virtual. There is no panel, and the table is small so that people can speak candidly.',
   },
   {
     name: 'Spring & Summer Reunions',
+    cut: cuts.reunion,
     meta: 'Annual',
     body: 'Our largest gatherings, held in late July or early August. More than 150 alumni have come to a single one.',
   },
   {
     name: 'Summer Hike',
+    cut: cuts.hike,
     meta: 'Annual',
     body: 'An outdoor tradition. Past trips to Yosemite, Tahoe, and Mission Peak.',
   },
   {
     name: 'Talks & Socials',
+    cut: cuts.talk,
     meta: 'Year-round',
     body: 'Themed panels like Paths to Engineering Leadership and Distinguished Alumni in Fintech, plus improv nights and happy hours in NYC and the Bay.',
   },

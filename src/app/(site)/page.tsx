@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import Accented from '@/components/Accented';
-import { Doc, Note, Row, Say } from '@/components/Doc';
+import { More } from '@/components/Doc';
 import Gathering, { type Guest } from '@/components/gathering/Gathering';
 import Companies from '@/components/home/Companies';
 import Stats from '@/components/home/Stats';
 import JoinForm from '@/components/membership/JoinForm';
-import { companyLogos, council, fellowship, landing, memberCompanies, pastSpeakers, portraits, signup, site, stats } from '@/data/site';
+import Part, { Cutout, Parts } from '@/components/site/Part';
+import { companyLogos, council, cuts, fellowship, landing, memberCompanies, pastSpeakers, portraits, signup, site, stats } from '@/data/site';
 import { withShortLabels } from '@/lib/home-copy';
 import { personLine, room } from '@/lib/people';
 
@@ -28,27 +28,26 @@ export default function HomePage() {
       {/* The picture says it; the words are for whoever hears the page. */}
       <h1 className="sr-only">{site.tagline}</h1>
       <Gathering guests={guests} label={landing.peopleLabel} />
-      <Doc className="pt-20 sm:pt-28">
+      <Parts>
         {memberCompanies.length > 0 && (
-          <Row label={landing.companiesLabel}>
+          <Part
+            label={landing.companiesLabel}
+            line={landing.companiesLine}
+            note={<><p>{landing.companiesNote}</p><p className="mt-5"><More href="/about">{landing.storyLink}</More></p></>}
+          >
             <Companies names={memberCompanies} logos={companyLogos} />
-          </Row>
+          </Part>
         )}
         {stats.length > 0 && (
-          <Row label={landing.glanceLabel}>
-            <Stats stats={withShortLabels(stats, landing.statLabels)} />
-          </Row>
+          <Part line={landing.glanceLabel}>
+            <Cutout cut={cuts.planet} sizes="25rem" className="mb-12 max-w-[25rem]" />
+            <Stats quiet stats={withShortLabels(stats, landing.statLabels)} />
+          </Part>
         )}
-        <Row label={landing.joinLabel} id="join">
-          <Say>
-            <Accented text={landing.joinTitle} accent={landing.joinAccent} />
-          </Say>
-          <Note>{landing.joinNote}</Note>
-          <div className="mt-12">
-            <JoinForm action={signup.action} email={site.email} schools={signup.schools} cities={signup.cities} />
-          </div>
-        </Row>
-      </Doc>
+        <Part id="join" label={landing.joinLabel} line={landing.joinTitle} note={landing.joinNote} cut={cuts.come}>
+          <JoinForm quiet action={signup.action} email={site.email} schools={signup.schools} cities={signup.cities} />
+        </Part>
+      </Parts>
     </>
   );
 }

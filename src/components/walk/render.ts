@@ -529,18 +529,20 @@ function instanced(THREE: Three, geo: THREE_NS.BufferGeometry, material: THREE_N
  */
 export const createCall = (THREE: Three) => ({ uCall: { value: new THREE.Vector4(0, 0, 0, -1) }, uCallReach: { value: 0 }, uPrey: { value: new THREE.Vector4(0, 0, 0, 0) }, uPreyEye: { value: new THREE.Vector3() } });
 export type Call = ReturnType<typeof createCall>;
+/** The sky that glass gives back. */
+export type Reflected = { readonly skyHorizon: string; readonly skyZenith: string };
 
 /**
  * The toon material parts are drawn in; `coated` for vehicles, whose meshes carry their own colours (vehicle-mesh.ts).
  * `played`: the one that answers him (`call`). It is a program of its own because a compiler given one word of it rounds
  * the page's own crowns differently, even with nobody playing: a pixel or two on a phone.
  */
-export function partsMaterial(THREE: Three, ramp: THREE_NS.Texture, coated = false, call: Call = createCall(THREE), played = false) {
+export function partsMaterial(THREE: Three, ramp: THREE_NS.Texture, coated = false, call: Call = createCall(THREE), played = false, sky: Reflected = SURFACE) {
   const material = new THREE.MeshToonMaterial({ gradientMap: ramp });
   if (played) material.defines = { ...material.defines, PLAYED: '' };
   const uniforms = {
-    uSkyHorizon: { value: rgbOf(THREE, SURFACE.skyHorizon) },
-    uSkyZenith: { value: rgbOf(THREE, SURFACE.skyZenith) },
+    uSkyHorizon: { value: rgbOf(THREE, sky.skyHorizon) },
+    uSkyZenith: { value: rgbOf(THREE, sky.skyZenith) },
     uCourseInk: { value: rgbOf(THREE, SURFACE.courseInk) },
     ...call,
   };
@@ -560,9 +562,10 @@ export function buildParts(
   tones: Record<Tone, THREE_NS.Color>,
   ramp: THREE_NS.Texture,
   sorted: Iterable<ShapeData> = sortParts(THREE, placed, tones),
+  sky: Reflected = SURFACE,
 ) {
   const group = new THREE.Group();
-  const call = createCall(THREE), material = partsMaterial(THREE, ramp, false, call), played = partsMaterial(THREE, ramp, false, call, true), coated = partsMaterial(THREE, ramp, true);
+  const call = createCall(THREE), material = partsMaterial(THREE, ramp, false, call, false, sky), played = partsMaterial(THREE, ramp, false, call, true, sky), coated = partsMaterial(THREE, ramp, true, undefined, false, sky);
   const disposables: { dispose(): void }[] = [material, played, coated];
   const shapes = [...sorted].map((data) => {
     const geo = geometryFor(THREE, data.shape), coarseGeo = coarseGeometryFor(THREE, data.shape);

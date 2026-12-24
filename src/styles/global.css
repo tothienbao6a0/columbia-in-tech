@@ -211,14 +211,6 @@
     line-height: 1;
   }
 
-  /* The footer's call only (site/SiteFooter.tsx): the one line set larger than a title. */
-  .t-close {
-    font-size: clamp(3rem, 1.2rem + 8vw, 8.5rem);
-    letter-spacing: -0.05em;
-    line-height: 0.94;
-    max-width: 9em;
-  }
-
   /*
    * Copy: the one size for everything a page says below its title, from a
    * statement to a name in a list. Hierarchy inside copy is colour alone:
@@ -261,6 +253,22 @@
   .surface {
     background: var(--surface);
     border-radius: 1.75rem;
+  }
+
+  /*
+   * The two real pages (site/Part.tsx): About's flight speaks in a place, a line and a
+   * sentence, high on the left; everything under it, and all of Home, goes on speaking so.
+   */
+  .axis {
+    @apply w-full px-5 sm:px-8 lg:px-12;
+  }
+  .line {
+    font-size: min(clamp(2rem, 1.55rem + 1.9vw, 3.25rem), 10vh);
+    letter-spacing: -0.038em;
+    line-height: 1.06;
+    max-width: 12em;
+    color: var(--heading);
+    text-wrap: balance;
   }
 
   /* A link's underline draws in on hover (on the element or its .group). */

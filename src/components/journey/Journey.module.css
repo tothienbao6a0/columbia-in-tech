@@ -1,105 +1,50 @@
-/* About's opening: one face, one weight, over one long picture. */
+/* About's opening: one face, one weight, over one long flight. */
 .journey {
   position: relative;
+  color: var(--heading);
+  background: #cfe8e2;
+  transition: color 400ms;
+}
+.journey[data-tone='light'] {
   color: #fff;
-  background: #0d0f16;
 }
 /* With script, as tall as the flight from the first paint: a link to a place further down (#fellowship) is
    followed before the flight opens, and would land short if the page grew under it. */
 @media (scripting: enabled) {
-  .journey:not([data-plain]) {
+  .journey {
     min-height: calc((var(--screens) + 1) * 100lvh);
   }
 }
-/* Before the first picture, and all there is without it: the same blue, the same warm horizon. */
-.stage {
+/* Without script: every stop a screen of its own, its words on its picture. */
+.stop {
   position: relative;
-  background: linear-gradient(#24406f, #2d5189 34%, #45699a 62%, #6d80a0 84%, #8d7f8f);
+  min-height: 100lvh;
 }
-.picture,
-.end + .end {
-  display: none;
+.stop[data-last] {
+  color: #fff;
+  background: #0b1129;
 }
-/* The campus is the first screen, with script or without. */
-.end {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 100lvh;
-  overflow: hidden;
-  background: #b9c6d6;
-}
-.end img {
+.picture img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   max-width: none;
   object-fit: cover;
-  /* Both pictures have their axis two thirds of the way across. */
-  object-position: 66% 100%;
-  transform-origin: 66% 80%;
-  will-change: transform;
 }
-.cloud {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: linear-gradient(#e9edf3, #f7f2ec);
-}
-/* The words stand on the sky of both pictures: a screen of another shape loses ground before it loses sky. */
-.end[data-end='campus'] img {
-  object-position: 66% 78%;
-}
-@media (max-aspect-ratio: 4/5) {
-  .end[data-end] img {
-    object-position: 66% 0;
-  }
-}
-/* A tablet held upright is much squarer than the tall pictures: keep the middle of both. */
-@media (max-aspect-ratio: 4/5) and (min-width: 40rem) {
-  .end[data-end] img {
-    object-position: 66% 42%;
-  }
-}
-/* The last is a dark room: we come to it through the dark, and its words need the wall above the window kept down. */
-.end + .end {
-  background: #0c0b0b;
-}
-.end + .end::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(rgb(12 11 11 / 0.5), transparent 60%);
-}
-.end + .end .cloud {
-  z-index: 1;
-  background: #0c0b0b;
-}
-.stop {
+/* The words are the page's own (.label, .line, .copy): the sections under the flight go on in the same voice. */
+.words {
   position: relative;
-  padding: 7rem 1.25rem 3rem;
-  max-width: 44rem;
+  z-index: 2;
+  padding-top: clamp(5.5rem, 14vh, 8.5rem);
 }
-.stop[data-stop='0'] {
-  min-height: 100lvh;
-  color: var(--heading);
+.words > * {
+  color: inherit;
 }
-.stop h2 {
-  margin-top: 0.75rem;
-  font-size: min(clamp(2.125rem, 4.4vw, 4.25rem), 10vh);
-  letter-spacing: -0.04em;
-  line-height: 1.04;
-  text-wrap: balance;
+.words > :global(.line) {
+  max-width: 12em;
 }
-.stop h2 + p {
-  margin-top: 1.25rem;
-  max-width: 27em;
-  font-size: clamp(1.0625rem, 1.35vw, 1.25rem);
-  letter-spacing: -0.01em;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-.stop img {
+.words img {
   margin-top: 1.5rem;
   width: min(20rem, 60vw);
   height: auto;
@@ -107,17 +52,22 @@
   object-fit: cover;
   border-radius: 1rem;
 }
-@media (min-width: 40rem) {
-  .stop {
-    padding-inline: 2rem;
-  }
+.world {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 700ms;
+  pointer-events: none;
 }
-@media (min-width: 64rem) {
-  .stop {
-    padding-inline: 3rem;
-  }
+.world canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-
+.pause {
+  display: none;
+}
 /* ── In the air ── */
 .journey[data-flying] {
   height: calc((var(--screens) + 1) * 100lvh);
@@ -128,34 +78,26 @@
   height: 100lvh;
   overflow: hidden;
 }
-.journey[data-flying] .picture {
+.journey[data-flying] .stop {
   position: absolute;
   inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  visibility: hidden;
-}
-.journey[data-up] .picture {
-  visibility: visible;
-}
-.journey[data-up] .stage {
-  background: #0d0f16;
-}
-/* Until the first frame is drawn (its shaders can take a second) it is still the campus and its words: the script shows the rest. */
-.journey[data-flying] .end + .end {
-  display: block;
-  visibility: hidden;
-}
-.journey[data-flying] .stop[data-stop] {
   min-height: 0;
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  padding-block: clamp(5.5rem, 14vh, 8.5rem) 0;
+  color: inherit;
+  background: none;
+}
+.journey[data-flying] .picture {
+  opacity: 0;
+  transition: opacity 400ms;
+}
+.journey[data-flying] .picture[data-on] {
+  opacity: 1;
+}
+.journey[data-flying] .stop + .stop .words {
   opacity: 0;
 }
-.journey[data-flying] .stop[data-stop='0'] {
+.journey[data-up] .world {
   opacity: 1;
+}
+.journey[data-up] .pause {
+  display: block;
 }

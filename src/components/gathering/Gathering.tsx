@@ -1,21 +1,22 @@
 'use client';
 
 /*
- * The home page's opening: last light on a New York rooftop, from above,
- * and the people on the list at it. Each of them is a figurine made after their own
- * portrait; point at one and the portrait and the name come up. There are no
- * other words on it.
+ * The home page's opening: a rooftop party in the lion's own New York at
+ * night, from above, and the people on the list at it. Each of them is drawn
+ * after their own portrait; point at one and the portrait and the name come up.
+ * There are no other words on it.
  *
- * It is a rendered picture (scripts/render/), so it costs an image and works
- * without script; event.ts knows who is where in it.
+ * It is a picture first (public/roof/, taken from the scene itself), so it
+ * works without script; the party (roof/party.ts) loads over it, alive.
  */
-import Image from 'next/image';
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Arrow from '@/components/Arrow';
-import { SCENES, TALL, onPage, whoIsAt } from './event';
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PersonCard, { type Named } from '@/components/site/PersonCard';
+import Pause from '../Pause';
+import type { Party } from '../roof/party';
+import { TALL, onPage, sceneOf, whoIsAt } from './event';
 import styles from './Gathering.module.css';
 
-export type Guest = { name: string; line: string; cls?: string; photo: string; href?: string };
+export type Guest = Named;
 type Props = {
   guests: Guest[];
   /** What the list of guests is, for whoever hears the page. */
@@ -25,12 +26,14 @@ type Props = {
 /** How long a card stays once nobody is pointed at, so that it can be reached: milliseconds. */
 const STAYS = 500;
 const slug = (photo: string) => photo.replace(/^.*\/|\.\w+$/g, '');
-const scene = () => (matchMedia(TALL).matches ? SCENES.tall : SCENES.wide);
 
 export default function Gathering({ guests, label }: Props) {
-  const root = useRef<HTMLElement>(null), card = useRef<HTMLDivElement>(null), leaving = useRef(0);
-  const [active, setActive] = useState(-1);
+  const root = useRef<HTMLElement>(null), card = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), party = useRef<Party | null>(null), names = useRef<HTMLUListElement>(null), leaving = useRef(0), held = useRef(false);
+  const [active, setActive] = useState(-1), [paused, setPaused] = useState(false);
   const guest = guests[active];
+  const slugs = useMemo(() => guests.map((g) => slug(g.photo)), [guests]);
+  const scenes = useMemo(() => ({ wide: sceneOf(slugs, 'wide'), tall: sceneOf(slugs, 'tall') }), [slugs]);
+  const scene = useCallback(() => (matchMedia(TALL).matches ? scenes.tall : scenes.wide), [scenes]);
 
   const choose = useCallback((i: number) => {
     clearTimeout(leaving.current);
@@ -54,10 +57,15 @@ export default function Gathering({ guests, label }: Props) {
     place();
     addEventListener('resize', place);
     return () => removeEventListener('resize', place);
-  }, [guest]);
+  }, [guest, scene]);
 
   useEffect(() => {
-    const back = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && choose(-1);
+    const back = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // From the card's link, back to the name it belongs to: the link is about to go.
+      if (card.current?.contains(document.activeElement)) names.current!.querySelector<HTMLElement>('button[tabindex="0"]')?.focus();
+      choose(-1);
+    };
     document.addEventListener('keydown', back);
     return () => {
       document.removeEventListener('keydown', back);
@@ -65,9 +73,43 @@ export default function Gathering({ guests, label }: Props) {
     };
   }, [choose]);
 
+  // The party: for this shape of screen, for whoever has not asked for less motion.
+  useEffect(() => {
+    const shape = matchMedia(TALL), less = matchMedia('(prefers-reduced-motion: reduce)');
+    let turn = 0;
+    const begin = () => {
+      const mine = ++turn;
+      party.current?.end();
+      party.current = null;
+      if (less.matches) return;
+      void import('../roof/party')
+        .then((m) => (mine === turn ? m.mountParty(stage.current!, slugs, shape.matches ? 'tall' : 'wide') : null))
+        .then((p) => {
+          if (mine !== turn) return p?.end();
+          party.current = p;
+          p?.pause(held.current);
+        })
+        .catch(() => {}); // the picture stays
+    };
+    begin();
+    for (const q of [shape, less]) q.addEventListener('change', begin);
+    return () => {
+      turn++;
+      party.current?.end();
+      party.current = null;
+      for (const q of [shape, less]) q.removeEventListener('change', begin);
+    };
+  }, [slugs]);
+  const pause = (on: boolean) => {
+    held.current = on;
+    setPaused(on);
+    party.current?.pause(on);
+  };
+
   const point = (e: PointerEvent<HTMLElement>) => {
     // On the card itself: not somebody behind it.
     if (card.current?.contains(e.target as Node)) return choose(active);
+    if ((e.target as Element).closest('button')) return;
     const box = e.currentTarget.getBoundingClientRect();
     const who = whoIsAt(e.clientX - box.left, e.clientY - box.top, scene(), box);
     const i = who ? guests.findIndex((g) => slug(g.photo) === who) : -1;
@@ -95,20 +137,21 @@ export default function Gathering({ guests, label }: Props) {
       onPointerLeave={(e) => e.pointerType !== 'touch' && active >= 0 && leave()}
     >
       <picture>
-        <source media={TALL} srcSet="/gathering/tall-800.webp 800w, /gathering/tall-1200.webp 1200w" sizes="max(100vw, 50svh)" />
+        <source media={TALL} srcSet="/roof/tall-800.webp 800w, /roof/tall-1200.webp 1200w" sizes="max(100vw, 50svh)" />
         <img
           className={styles.picture}
-          src="/gathering/wide-1600.webp"
-          srcSet="/gathering/wide-1600.webp 1600w, /gathering/wide-2880.webp 2880w"
+          src="/roof/wide-1600.webp"
+          srcSet="/roof/wide-1600.webp 1600w, /roof/wide-2880.webp 2880w"
           sizes="max(100vw, 160svh)"
           alt=""
-          width={SCENES.wide.width}
-          height={SCENES.wide.height}
+          width={scenes.wide.width}
+          height={scenes.wide.height}
           fetchPriority="high"
           draggable={false}
         />
       </picture>
-      <ul className="sr-only" aria-label={label} onKeyDown={step}>
+      <div ref={stage} className={styles.party} aria-hidden="true" />
+      <ul ref={names} className="sr-only" aria-label={label} onKeyDown={step}>
         {guests.map((g, i) => (
           <li key={g.name}>
             <button type="button" tabIndex={i === Math.max(0, active) ? 0 : -1} onFocus={() => choose(i)} onBlur={leave}>{`${g.name}. ${g.line}`}</button>
@@ -117,16 +160,10 @@ export default function Gathering({ guests, label }: Props) {
       </ul>
       {guest && (
         <div key={guest.name} ref={card} className={styles.over}>
-          <div className={styles.card}>
-            <Image src={guest.photo} alt="" width={128} height={128} />
-            <div>
-              <p>{guest.name}</p>
-              <p className="label">{guest.line}{guest.cls && <span className="block">{guest.cls}</span>}</p>
-            </div>
-            {guest.href && <a href={guest.href} onFocus={() => choose(active)} onBlur={leave} target="_blank" rel="noopener noreferrer" aria-label={`${guest.name} on LinkedIn (opens in a new tab)`}><Arrow dir="out" /></a>}
-          </div>
+          <PersonCard person={guest} onFocus={() => choose(active)} onBlur={leave} />
         </div>
       )}
+      <Pause paused={paused} onChange={pause} />
     </section>
   );
 }

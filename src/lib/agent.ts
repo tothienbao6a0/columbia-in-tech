@@ -227,7 +227,7 @@ export function buildSiteJson(data: SiteData) {
       other: data.otherInitiatives,
     },
     events: {
-      formats: data.eventFormats,
+      formats: data.eventFormats.map(({ name, meta, body }) => ({ name, meta, body })), // the pages' pictures of them are the pages' own
       pastSpeakers: data.pastSpeakers,
       past: data.pastEvents,
     },

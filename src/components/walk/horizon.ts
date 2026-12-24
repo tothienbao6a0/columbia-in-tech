@@ -681,11 +681,13 @@ const PLANE_SHAPE = [
 
 // ── Three ────────────────────────────────────────────────────────────────
 
-export function createHorizon(THREE: Three, opts: { small: boolean }) {
+export function createHorizon(THREE: Three, opts: { small: boolean; night?: { color: string; keep: number } }) {
   const group = new THREE.Group();
   group.name = 'horizon';
+  // By night everything out there goes most of the way to one colour: `keep` of its own is left.
   const rgb = (h: string): Rgb => {
     const c = new THREE.Color(h);
+    if (opts.night) c.multiplyScalar(opts.night.keep).add(new THREE.Color(opts.night.color).multiplyScalar(1 - opts.night.keep));
     return [c.r, c.g, c.b];
   };
   const geos: THREE_NS.BufferGeometry[] = [];

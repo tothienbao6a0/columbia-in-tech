@@ -25,15 +25,17 @@ Team feedback, Dec 2026, after five demos. The site is Home and About, and the
 older site is kept whole at `/demo-1` (the other demos at `/demo-2` to `-5`).
 
 - **People first, and never anonymous.** Home opens on a real event seen from
-  above: last light on a New York rooftop, the floor filling the picture, with
-  one long candlelit table, one round bar round an olive tree, and the avenue
-  far below its edge. The 29 people with a portrait are figurines in it, all
+  above: a rooftop party at night, with a bar round an olive tree, sofas on a
+  rug, a few tables, a planted edge, and past it only the dark. The 29 people with a portrait are figurines in it, all
   groups together. Pointing at one (or tapping, or tabbing) brings up their
   photograph, name and work.
 - **From above, few things, room around them.** Turned down on the way here:
-  strings of bulbs (Bao: "a bit distracting"), an all-white room with one
+  strings of bulbs (Bao: "a bit distracting", so the lamps are never in view), an all-white room with one
   winding table (no place, no meaning), and a rooftop with the skyline behind
-  it (Bao: "make it top down view like before", "elegant").
+  it (Bao: "make it top down view like before", "elegant"). Traffic below the
+  edge went too ("why do we need the cars", "confusing"), and so did still
+  water ("wtf is the water for") and sunlit clouds ("the sky is bad", "make
+  it dark like a night event"). Whatever is there has to need no explaining.
 - **No words on that picture, and no zoom** (Bao: "make it more like a real
   event"). The tagline is there for screen readers only. It is a normal
   event: a version whose room was shaped like the mark was dropped.
@@ -43,21 +45,60 @@ older site is kept whole at `/demo-1` (the other demos at `/demo-2` to `-5`).
   Francisco, and what is next. Each stop says one thing (`journey` in
   `site.ts`, with room for a photograph). Under it: the faces, stories and
   photographs (hidden until there are any), and what we run.
+- **The journey is one shot.** Bao, Dec 2026: "why are all the scenes static",
+  "there's no continuity". The camera never cuts or fades to a colour: it rises
+  off the campus into open sky and comes down on New York, and from the bridge
+  it climbs until there are stars, then drops to the ship and backs in through
+  the window. Each join is made where both sides show the same thing (sky,
+  then stars); `route.test.ts` holds it to that.
+- **Nothing stands still.** Every picture is alive while nobody scrolls:
+  people talk and cross, leaves, cloud, the fountain, the turning ring. It is
+  the quiet kind of life: no camera drift, no sudden moves, and one small
+  button stops it. With reduced motion the pictures are stills.
 - **The two ends rhyme.** It starts at Low Library as it is: its published
   measures, buff limestone, ten columns, Alma Mater, brick and copper round it.
   A white, idealised campus was rejected (Bao, Dec 2026). It ends in a
   room whose window is the half-round one from Low's drum, thirty metres
   high, where the same people look out at a ship being built over the Earth:
   ambitious, bright, and still about them.
-- **Both pages close on the lion:** "Converge to define what's next." stands in
+- **Both pages close on the lion:** the closing line stands in
   the sky over demo 1's little planet, live, then the sign-off.
 - **A figurine is a likeness, not a copy.** Hair, glasses, beard and clothes
   follow the portrait; no photograph is ever put on a body. Ask before adding
   somebody, and take them out if they say so.
 
-## Every page is a document
+## One layout, two pages
 
-Below its opening picture, every page is one column of text on one vertical axis:
+Bao, Dec 2026, on the first two-page version: "there's no consistency and
+cohesiveness within the home page's sections and the about page's too".
+
+- **Every section speaks as About's flight does:** a label, a line, a sentence,
+  on the same left edge. `src/components/site/Part.tsx` is the whole kit:
+  `Parts`, `Part`, and `Entry` for anything listed. What a section shows stands
+  in the right half from a laptop up, and the words wait beside it. Only four
+  sizes: `.line`, `.copy`, `.label`, controls; the wordmark is the one large thing.
+- **Both pages run the same way:** a picture, the warm white page, the morning
+  planet.
+- **People are in colour, with their names showing** (`site/Face.tsx`).
+- Better was not bigger: a version with huge headlines, logos and a full-width
+  photo wall was rejected as having lost the site's elegance.
+
+### Not a cult
+
+The next version tied the pages together by making both of them night, and Bao
+said: "this shit looks like a cult". What did it, so nobody does it again:
+
+- a page that is dark from top to bottom, with cream words on it;
+- portraits cut out, tinted one colour and fading into the black;
+- guests in two silent rows at a long white table with candles, in long dark
+  or pale clothes, and a row of backs watching a spaceship. Now: sofas, small
+  tables, plants, clothes in colour, and people facing each other;
+- lines that recruit: "Some of us.", "Come find them.", "If you're eligible,
+  you're in.", "Converge". Say what it is in plain words.
+
+## The older pages are documents
+
+This section describes `/demo-1` and "not found" (`Doc.tsx`). Below its opening picture, every page is one column of text on one vertical axis:
 a small label on the left (`.label`, about a quarter of the width), the text
 on the right, and a lot of space between rows. `src/components/Doc.tsx` is the
 whole kit: `Doc` (the page), `Title` (label + h1 + one line), `Row` (label +
@@ -80,9 +121,8 @@ per page.
   edges and set in the heading ink (`#0f1b2d`), never brand colour, and sized
   to equal area (`logoSize`) so none shouts. Map a new one by name in
   `companyLogos` (`site.ts`); without one the name shows as copy. The other is
-  the wall on About (`journey/Wall.tsx`): everyone cut out in black and white,
-  the same size; the heading says who is pointed at, and on a touch screen the
-  first tap names them and the second opens their link. Portraits are each person's LinkedIn photo, 320px, in
+  the people on About (`site/Face.tsx`): their photograph, name, class and work,
+  the name being their link. Portraits are each person's LinkedIn photo, 320px, in
   `public/people/`, mapped by name in `portraits` (`site.ts`); a test fails if
   a file is missing.
 - **Five text styles, no more.** Bao, Dec 2026: "too much variation in text
@@ -126,12 +166,28 @@ arrives.
 
 ## The two pictures
 
-- **The event** (`src/components/gathering/`) is a rendered picture, wide and
-  tall, so it is the same with or without script; script adds the cards.
-  Never edit where people are by hand: `scripts/render/run.sh` writes it.
-- **The journey** (`src/components/journey/`) without WebGL2 or script is its
-  words, in order, under the campus. White words need the picture dark behind
-  them: check both ends of every crossfade.
+One world draws everything: the inked planet the lion lives on. Home, About, the
+footers and the small scenes in the white sections are all of it. Three styles on
+one site (rendered clay, a photographic flight, this) was what felt off, so a new
+picture is made here or not at all.
+
+- **The event** (`src/components/roof/`, cards in `src/components/gathering/`): a
+  rooftop from above, at night. Everybody on the list stands where the page points,
+  so they stay put; they talk, drink and shift their weight.
+- **The journey** (`src/components/journey/`): one camera and one planet, scrolled.
+  Campus stands on the pole, New York and San Francisco are where demo 1 has them,
+  and the ship is up past the bay. No cuts and no fades: `flight.test.ts` holds the
+  camera to a top speed. Each stop leaves clear sky where its words go; up through
+  a deeper blue on the way out, because straight from day to night goes grey.
+- **The scenes** in the white sections (`public/cuts/`): one per kind of event, the
+  planet by the numbers, the lion by the form. They say nothing the words beside
+  them do not, so they have no alt text.
+
+### The stills
+
+`public/roof/`, `public/journey/` and `public/cuts/` are taken from the running
+world, never drawn by hand. With `pnpm dev` up and Chrome installed:
+`node scripts/stills.mjs`.
 
 The walk through two cities, with its lion, is at `/demo-1`.
 
@@ -192,7 +248,8 @@ hero line baked into a render of the world. Re-shoot it when either changes
 
 - Next.js 16 App Router, Tailwind v4, **shadcn/ui** (`src/components/ui/*`,
   style `radix-nova`; add more with `pnpm dlx shadcn@latest add <name>`), motion
-  for animation, three.js for demo 1's world (`src/components/walk/`); the flight in the journey is plain WebGL2.
+  for animation, three.js for demo 1's world (`src/components/walk/`) and the pictures
+  Home and About draw with it.
 - Server components by default; `'use client'` only for interactivity.
 - Shared: `src/app/(site)/layout.tsx` (header, footer),
   `src/components/Doc.tsx`, `Cta.tsx`, `Arrow.tsx`, `Accented.tsx`,

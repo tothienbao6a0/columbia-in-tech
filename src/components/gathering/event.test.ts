@@ -7,8 +7,9 @@ const guests = room([council.members, pastSpeakers, fellowship.mentors], portrai
 const screens = { wide: { width: 1440, height: 900 }, tall: { width: 390, height: 844 } };
 
 describe.each(['wide', 'tall'] as const)('the %s picture', (name) => {
-  const scene = sceneOf(guests, name), box = screens[name];
-  it('has every guest in it once', () => {
+  const scene = sceneOf(name), box = screens[name];
+  // Someone new on the list? They need a figure, a place in CAST and a new picture (docs/design.md).
+  it('has every guest in it once, and nobody who is not on the list', () => {
     expect(scene.spots.map((s) => s.slug).sort()).toEqual(guests);
   });
   it('has them all on the screen', () => {

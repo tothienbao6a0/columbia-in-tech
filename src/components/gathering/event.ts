@@ -11,10 +11,10 @@ export type Spot = { slug: string; head: number[]; foot: number[] };
 export type Scene = { width: number; height: number; spots: Spot[] };
 export type Box = { width: number; height: number };
 
-/** The picture for a shape of screen, with everyone on the list in their place. */
-export function sceneOf(slugs: readonly string[], shape: Shape): Scene {
+/** The picture for a shape of screen, with everyone in it in their place. */
+export function sceneOf(shape: Shape): Scene {
   const view = VIEWS[shape];
-  return { width: view.width, height: view.height, spots: seat(slugs, view).map(({ slug, at }) => ({ slug, head: seen(headOf(guests[at]!), view), foot: seen(footOf(guests[at]!), view) })) };
+  return { width: view.width, height: view.height, spots: seat(view).map(({ slug, at }) => ({ slug, head: seen(headOf(guests[at]!), view), foot: seen(footOf(guests[at]!), view) })) };
 }
 /** When the tall picture is the one shown: the same words in the page's <source> and in its script. */
 export const TALL = '(max-aspect-ratio: 4/5)';

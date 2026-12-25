@@ -36,7 +36,7 @@ export default function Part({ id, label, line, note, cut, wide, children }: Pro
 }
 
 export type Cut = { src: string; width: number; height: number };
-/** Cut out of the world of the big pictures (journey/cuts.ts). The words beside it say what it is, so it says nothing itself. */
+/** A small scene, made as the big pictures are (scripts/render/cuts.py). The words beside it say what it is, so it says nothing itself. */
 export function Cutout({ cut, className, sizes }: { cut: Cut; className?: string; sizes: string }) {
   return <Image {...cut} alt="" sizes={sizes} className={cn('h-auto w-full select-none', className)} draggable={false} />;
 }

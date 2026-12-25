@@ -1,77 +1,71 @@
 import { describe, expect, it } from 'vitest';
 import { journey } from '@/data/site';
-import { R } from '../walk/world';
-import { CAMPUS, REST, SHIP, TOTAL, WORDS, axes, inSite, lensFor, looking, poseAt, shiftFor, spaceAt, stopAt, toneAt, wordAt } from './flight';
+import { horizon, wayAt } from '../demo3/flight';
+import { STILLS, TOTAL, WORDS, altitudeAt, cameraAt, dayAt, dipAt, glide, lineFor, stopAt, wordAt } from './flight';
 
-const steps = (n: number) => Array.from({ length: n + 1 }, (_, i) => (i / n) * TOTAL);
-const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+const desk = { w: 1440, h: 900 }, phone = { w: 390, h: 844 };
+const along = (step: number) => Array.from({ length: Math.floor(TOTAL / step) + 1 }, (_, i) => i * step);
 
 describe('the words', () => {
-  it('has a time for every stop, the first up at the start and the last at the end', () => {
-    expect(WORDS).toHaveLength(journey.length);
-    expect(REST).toHaveLength(journey.length);
+  it('are as many as there are stops to say them', () => expect(WORDS).toHaveLength(journey.length));
+  it('are up one at a time, each whole for at least half a screen', () => {
+    for (const s of along(0.01)) expect(WORDS.filter((_, i) => wordAt(i, s) > 0).length).toBeLessThanOrEqual(1);
+    WORDS.forEach((_, i) => expect(along(0.01).filter((s) => wordAt(i, s) === 1).length).toBeGreaterThan(30));
     expect(wordAt(0, 0)).toBe(1);
-    expect(wordAt(journey.length - 1, TOTAL)).toBe(1);
+    expect(wordAt(WORDS.length - 1, TOTAL)).toBe(1);
   });
-  it('never shows two at once, and shows each in full where its picture is taken', () => {
-    for (const s of steps(2000)) expect(WORDS.filter((_, i) => wordAt(i, s) > 0).length).toBeLessThan(2);
-    REST.forEach((s, i) => expect([wordAt(i, s), stopAt(s)]).toEqual([1, i]));
-  });
-  it('is on its own picture whenever a stop can be read', () => {
-    for (const s of steps(800)) WORDS.forEach((_, i) => wordAt(i, s) > 0 && expect(stopAt(s)).toBe(i));
-  });
-  it('turns the words light only once the sky is dark', () => {
-    expect([toneAt(0), toneAt(7), toneAt(TOTAL)]).toEqual(['dark', 'dark', 'light']);
-    expect(spaceAt(WORDS[3]![1])).toBe(0);
-    expect(spaceAt(WORDS[4]![0])).toBe(1);
+  it('have, where nothing may move, a picture each, taken while they are up', () => {
+    expect(STILLS).toHaveLength(WORDS.length);
+    STILLS.forEach((s, i) => {
+      expect(wordAt(i, s)).toBe(1);
+      expect(stopAt(s)).toBe(i);
+    });
   });
 });
 
 describe('the flight', () => {
-  it('never jumps, and never cuts from one look to another', () => {
-    const n = 4000;
-    let before = poseAt(0);
-    for (const s of steps(n).slice(1)) {
-      const now = poseAt(s), moved = Math.hypot(...now.eye.map((v, i) => v - before.eye[i]!));
-      expect(moved / (before.alt + 20)).toBeLessThan(0.02);
-      expect(Math.acos(Math.min(1, Math.abs(dot(now.turn, before.turn)))) * 2).toBeLessThan(0.012);
-      before = now;
+  it('never parks: every tenth of a screen takes us on, by ground or by height', () => {
+    for (const s of along(0.1).slice(1)) {
+      const a = cameraAt(s - 0.1, desk), b = cameraAt(s, desk);
+      expect(b.z).toBeGreaterThan(a.z);
+      expect(Math.hypot(b.z - a.z, b.y - a.y)).toBeGreaterThan(0.3);
     }
   });
-  it('stays over the ground, and over the campus', () => {
-    for (const s of steps(1000)) {
-      const { eye, alt } = poseAt(s);
-      expect(alt).toBeGreaterThan(4);
-      const d = eye.map((v, i) => v - CAMPUS.origin[i]!) as [number, number, number], z = dot(d, CAMPUS.z) / CAMPUS.scale, y = dot(d, CAMPUS.y) / CAMPUS.scale, x = dot(d, CAMPUS.x) / CAMPUS.scale;
-      if (z > -10 && z < 60 && Math.abs(x) < 60) expect(y).toBeGreaterThan(52); // clear of the dome
+  it('never jumps: nothing about the camera changes by more than a little in a hundredth of a screen', () => {
+    for (const view of [desk, phone]) for (const s of along(0.01).slice(1)) {
+      const a = cameraAt(s - 0.01, view), b = cameraAt(s, view);
+      expect(b.z - a.z).toBeLessThan(0.5);
+      expect(Math.abs(b.y - a.y)).toBeLessThan(0.12);
+      expect(Math.abs(b.pitch - a.pitch)).toBeLessThan(0.02);
+      expect(Math.abs(b.roll - a.roll)).toBeLessThan(0.02);
+      expect(Math.abs(b.sun.bearing - a.sun.bearing)).toBeLessThan(0.03);
     }
   });
-  it('keeps its head up but for the turn at the top', () => {
-    for (const s of steps(1000)) {
-      const { eye, turn, alt } = poseAt(s);
-      if (alt < 60) expect(dot(axes(turn).up, eye) / Math.hypot(...eye)).toBeGreaterThan(0.5);
-    }
+  it('is on demo 3\'s own way at every time of day, and starts before it and ends after it', () => {
+    expect(dayAt(0)).toBeLessThan(-1.5);
+    expect(dayAt(TOTAL)).toBe(9);
+    for (const s of along(0.25)) expect(cameraAt(s, desk).z).toBeCloseTo(wayAt(dayAt(s)), 9);
   });
-  it('ends with the ship ahead, clear of the planet', () => {
-    const { eye, turn } = poseAt(TOTAL), { to } = axes(turn);
-    const d = SHIP.origin.map((v, i) => v - eye[i]!);
-    expect(dot(d, to) / Math.hypot(...d)).toBeGreaterThan(0.99);
-    for (const x of [-24, 0, 24]) expect(Math.hypot(...inSite(SHIP, x, -9, 0))).toBeGreaterThan(R + 12);
+  it('goes up only after the bridge, from where demo 3 flies to the top of the air, and the horizon sinks with it', () => {
+    expect(altitudeAt(0)).toBeCloseTo(2.2);
+    expect(altitudeAt(7)).toBeCloseTo(2.2);
+    expect(altitudeAt(9)).toBeCloseTo(55);
+    expect(dipAt(0)).toBe(0);
+    expect(dipAt(420)).toBeGreaterThan(0.33);
+    expect(cameraAt(TOTAL, desk).pitch).toBeLessThan(cameraAt(4, desk).pitch);
+  });
+  it('keeps the horizon under the words', () => {
+    const lines = WORDS.map(() => 0.8);
+    STILLS.slice(0, 4).forEach((s) => expect(horizon(cameraAt(s, desk, { lines }))).toBeGreaterThan(0.74));
+    expect(lineFor(300, 900)).toBeCloseTo(0.5);
+    expect(lineFor(5000, 900)).toBe(0.86);
   });
 });
 
-it('turns to look where it is told', () => {
-  for (const to of [[1, 0, 0], [0, 0, 1], [-0.6, 0.64, 0.48], [0, 0.8, -0.6]] as const) {
-    const a = axes(looking([...to], [0, 1, 0]));
-    to.forEach((v, i) => expect(a.to[i]).toBeCloseTo(v));
-    expect(a.up[1]).toBeGreaterThan(0);
-    expect(Math.abs(a.right[1]!)).toBeLessThan(1e-9);
-  }
-});
-
-it('opens the lens on a tall window, and leaves the words their side of a wide one', () => {
-  expect(lensFor(1.6)).toBe(40);
-  expect(lensFor(0.46)).toBeGreaterThan(60);
-  expect(shiftFor(1.6)[0]).toBeCloseTo(0.17);
-  expect(shiftFor(0.46)[0]).toBe(0);
+it('glides through its points without turning back or overshooting', () => {
+  const points = [[0, 0], [1, 1], [2, 1.1], [3, 5]] as const;
+  for (const [x, y] of points) expect(glide(x, points)).toBeCloseTo(y);
+  for (let x = 0.01; x <= 3; x += 0.01) expect(glide(x, points)).toBeGreaterThanOrEqual(glide(x - 0.01, points));
+  expect(glide(-1, points)).toBe(0);
+  expect(glide(9, points)).toBe(5);
 });

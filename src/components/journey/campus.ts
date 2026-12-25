@@ -1,168 +1,293 @@
 /*
- * The start of About: Low Library, its steps and its plaza, to its published
- * measures (metres; x to the viewer's left, z away from the viewer, 0 at the
- * portico's columns), as parts of the same kit the two cities are built from.
- * It stands at a pole of the planet, on a terrace of its own (world.ts).
+ * Morningside Heights, as it is: Low Library to its published measures, with
+ * its steps, its ten columns and its granite dome, Alma Mater on the way up,
+ * and round it the brick halls with their copper roofs, Earl Hall and St
+ * Paul's. In metres: x east of Low's middle, z north of its columns, y over the
+ * plaza. No DOM.
  */
-import { box, cone, cylinder, dome, sphere, steps, torus, wedge, type Part, type Tone } from '../walk/kit';
-import { inscription, pediment, place, roll } from '../walk/props/classical';
+import { type P, type Paint, chance, mesher } from './mesh';
 
-/** The levels: the plaza at 0, the terrace, the portico's floor; a column's height; the wings' roof; the foot of the dome. */
-export const LEVEL = { terrace: 5.2, floor: 8.9, column: 10.7, roof: 26.5, drum: 35.7, top: 46.3 } as const;
-const { terrace: T, floor: F, column: C, roof: ROOF, drum: DRUM, top: TOP } = LEVEL;
-/** The middle of the dome. */
-const CZ = 29;
-/** The campus's own ground, half its width, and where it begins and ends in z. */
-export const GROUND = { x: 60, from: -74, to: 50 } as const;
+/** Drawn larger than New York, which is a good way behind it: sky units in a metre. */
+const METRE = 1 / 31;
+/** How high the plaza lies in the cloud. */
+const PLAZA = 0.52;
 
-const P: Part[] = [];
-const add = (...p: Part[]) => void P.push(...p);
-const LS: Tone = 'limestone', GR: Tone = 'granite';
+/** What a thing is made of (shaders/campus.ts). */
+const STONE = 0, HALL = 1, COPPER = 2, GRANITE = 3, COLUMN = 4, PANE = 5, LEAF = 6, BRONZE = 7, PAVING = 8, LAWN = 9, STAIN = 10, CLOTH = 11, BRICK = 12;
 
-/** A cornice right round a block: a band, a shelf, its cap. */
-function crownRound(z: number, w: number, d: number, y: number, k = 1) {
-  add(box(0, y, z, w + 0.5 * k, 0.55 * k, d + 0.5 * k, LS), box(0, y + 0.55 * k, z, w + 1.9 * k, 0.45 * k, d + 1.9 * k, LS), box(0, y + k, z, w + 1.3 * k, 0.4 * k, d + 1.3 * k, GR));
-}
-function pane(x: number, y: number, z: number, w: number, h: number) {
-  add(box(x, y - 0.3, z - 0.08, w + 0.9, h + 0.75, 0.3, 'cream'), box(x, y, z - 0.2, w, h, 0.16, 'glass'));
-}
+/** The brick halls: middle, width (east to west), depth, height to the cornice. */
+const HALLS: readonly { name: string; x: number; z: number; w: number; d: number; h: number }[] = [
+  { name: 'Dodge', x: -98, z: -48, w: 58, d: 20, h: 22 },
+  { name: 'Lewisohn', x: -114, z: 16, w: 22, d: 56, h: 23 },
+  { name: 'Mathematics', x: -114, z: 104, w: 22, d: 60, h: 23 },
+  { name: 'Havemeyer', x: -92, z: 166, w: 64, d: 24, h: 26 },
+  { name: 'Kent', x: 98, z: -48, w: 58, d: 20, h: 24 },
+  { name: 'Philosophy', x: 84, z: 6, w: 20, d: 50, h: 24 },
+  { name: 'Buell', x: 47, z: 24, w: 15, d: 20, h: 13 },
+  { name: 'Avery', x: 80, z: 124, w: 20, d: 46, h: 24 },
+  { name: 'Fayerweather', x: 116, z: 112, w: 20, d: 52, h: 24 },
+  { name: 'Schermerhorn', x: 88, z: 172, w: 70, d: 22, h: 28 },
+];
 
-/* ── The library: a Greek cross, its corners filled lower ── */
-add(box(0, T, CZ, 59, F - T, 31, GR), box(0, F, CZ, 58, ROOF - F - 1.3, 30, LS));
-crownRound(CZ, 58, 30, ROOF - 1.3);
-add(box(0, T, CZ - 1.5, 37, F - T, 49, GR), box(0, F, CZ - 1, 35.5, ROOF - F + 0.4, 46, LS));
-crownRound(CZ - 1, 35.5, 46, ROOF + 0.4);
-for (const s of [-1, 1]) {
-  for (const x of [21, 25.6]) for (const [y, h] of [[10.6, 3.4], [16, 3], [21, 2.2]] as const) pane(s * x, y, CZ - 15, 1.7, h);
-  for (const y of [14.9, 20]) add(box(s * 23.3, y, CZ - 15.1, 11.6, 0.35, 0.5, GR));
-  add(box(s * 16.75, F, 5.1, 1.5, C, 1.6, LS));
-}
-/* The portico: ten Ionic columns, 3.2 m apart. */
-function column(x: number, z: number) {
-  add(
-    box(x, F, z, 1.8, 0.27, 1.8, LS), cylinder(x, F + 0.27, z, 1.65, 0.42, LS), cylinder(x, F + 0.69, z, 1.3, C - 1.55, 'cream'),
-    box(x, F + C - 0.42, z, 1.75, 0.42, 1.5, LS), roll(x - 0.72, F + C - 0.62, z - 0.72, 0.66, 1.44, LS), roll(x + 0.72, F + C - 0.62, z - 0.72, 0.66, 1.44, LS),
-  );
-}
-for (let i = 0; i < 10; i++) column(-14.4 + i * 3.2, 0);
-for (const s of [-1, 1]) column(s * 14.4, 3.1);
-const A = F + C;
-add(box(0, A, 2.3, 30.6, 0.9, 6, LS), box(0, A + 0.9, 2.3, 30.4, 1.2, 5.8, 'cream'), box(0, A + 2.1, 2.3, 31.2, 0.35, 6.4, LS));
-for (let i = 0; i < 38; i++) add(box(-15.1 + i * 0.816, A + 2.2, -1.05, 0.42, 0.4, 0.5, LS));
-add(box(0, A + 2.6, 2.3, 32.8, 0.65, 8.1, LS), box(0, A + 3.25, 2.6, 30.4, 4.1, 6, LS), box(0, A + 7.35, 2.6, 31.4, 0.55, 6.9, GR));
-add(...inscription('THE LIBRARY OF COLUMBIA UNIVERSITY', 0, A + 1.1, -0.62, 0.56, 0.72, 'bronze').map((p) => ({ ...p, at: [-p.at[0], p.at[1], p.at[2]] as Part['at'] })));
-for (let k = 0; k < 4; k++) add(box(0, A + 6.4 - k * 0.72, -0.44, [17, 14, 21, 25][k]!, 0.2, 0.1, GR));
-for (let i = 0; i < 9; i++) {
-  const x = -12.8 + i * 3.2;
-  if (i === 4) add(box(x, F, 5.8, 3.4, 7.4, 0.6, 'cream'), box(x, F, 5.5, 2.3, 6.2, 0.5, 'bronze'), box(x, F + 0.2, 5.3, 1.7, 5, 0.3, 'glass'));
-  else pane(x, F + 1.2, 6, 1.35, 3.5), pane(x, F + 6.6, 6, 1.35, 2.5);
-}
-/* The drum, eight sides with a half-round window in the front, and the dome, in steps. */
-const DR = 17.2, SIDE = 2 * DR * Math.tan(Math.PI / 8);
-const eight = (r: number, y: number, h: number, tone: Tone) => {
-  for (let i = 0; i < 4; i++) add(box(0, y, CZ, 2 * r * Math.tan(Math.PI / 8), h, 2 * r, tone, (i * Math.PI) / 4));
+/** Five dots by seven, for the one line of letters on the front. */
+const LETTERS: Record<string, string> = {
+  A: '0e11111f111111', B: '1e11111e11111e', C: '0e11101010110e', E: '1f10101e10101f', F: '1f10101e101010', H: '1111111f111111', I: '0e04040404040e',
+  L: '1010101010101f', M: '111b1515111111', N: '11191513111111', O: '0e11111111110e', R: '1e11111e141211', S: '0f10100e01011e', T: '1f040404040404', U: '1111111111110e', V: '11111111110a04', Y: '11110a04040404',
 };
-eight(DR, ROOF, DRUM - ROOF - 1.1, LS);
-eight(DR + 0.5, DRUM - 1.1, 0.5, LS);
-eight(DR + 1.2, DRUM - 0.6, 0.6, GR);
-for (let i = 0; i < 8; i++) {
-  const a = (i * Math.PI) / 4, y = ROOF + 1.2;
-  add(...place([
-    roll(0, y, -0.12, 13.4, 0.4, 'cream'), roll(0, y, -0.3, 11.8, 0.4, 'glass'),
-    ...[-3.6, 0, 3.6].map((x) => box(x, y, -0.42, 0.45, Math.sqrt(34.8 - x * x), 0.3, 'cream')), box(0, y + 2.7, -0.4, 10.3, 0.3, 0.3, 'cream'),
-    box(0, ROOF - 5, -0.5, SIDE - 0.2, 6.2, 0.4, LS),
-  ], DR * Math.sin(a), CZ - DR * Math.cos(a), -a));
-}
-for (let i = 0; i < 4; i++) add(cylinder(0, DRUM + i * 0.42, CZ, 33.2 - i * 0.9, 0.42, LS));
-add(dome(0, DRUM + 1.6, CZ, 29.6, 'cream', (TOP - DRUM - 1.6) / 14.8), torus(0, TOP - 0.15, CZ, 3, 0.3, LS));
 
-/* ── The way up: the great steps, the landing with Alma Mater, the terrace, the portico's own flight ── */
-/** `n` steps, `w` wide, from the front at z0, y0 to the back at z1, y1. */
-const flight = (w: number, z0: number, z1: number, y0: number, y1: number, n: number) => add(...steps(0, y0, z0, w, n, (y1 - y0) / n, (z1 - z0) / n, LS));
-flight(27.5, -9.4, -1.4, T, F, 12);
-add(box(0, T, 2, 34, F - T, 8, GR), box(0, 0, 16, 110, T, 67, GR), box(0, T - 0.02, -15, 58, 0.06, 5, 'paving'));
-for (const s of [-1, 1]) {
-  add(box(s * 15.6, T, -5.6, 3.6, F - T, 8.6, GR), box(s * 15.6, F, -5.6, 4, 0.3, 9, LS));
-  // The bronze lamps on the cheek blocks.
-  add(cylinder(s * 15.6, F + 0.3, -8.2, 1.5, 0.5, 'copper'), cylinder(s * 15.6, F + 0.8, -8.2, 0.7, 2.2, 'copper'), sphere(s * 15.6, F + 3.2, -8.2, 0.75, 'cream'));
-  for (let k = 0; k < 6; k++) add(sphere(s * 15.6 + 0.75 * Math.cos(k * 1.047), F + 2.75, -8.2 + 0.75 * Math.sin(k * 1.047), 0.6, 'cream'));
-  // The terrace wall either side, with its urns.
-  add(box(s * 38, 1.6, -13.2, 34, T - 0.7, 8, GR), box(s * 38, T + 0.9, -13.2, 34.6, 0.3, 8.6, LS), box(s * 38, T + 1.2, -14, 31, 1.1, 3, 'leafDeep'));
-  add(cylinder(s * 23, T + 1.2, -15.8, 1.5, 0.4, LS), cylinder(s * 23, T + 1.6, -15.8, 0.7, 0.5, LS), { ...cone(s * 23, T + 3.4, -15.8, 2.3, 1.5, LS), rot: [Math.PI, 0, 0] }, cylinder(s * 23, T + 3.3, -15.8, 2.4, 0.2, LS));
-}
-flight(42, -24.5, -17.5, 3.4, T, 6);
-flight(42, -33.5, -27.5, 1.6, 3.4, 6);
-add(box(0, 0, -22, 42, 3.4, 11, GR), box(0, 0, -22, 100, 1.6, 23, GR));
-flight(100, -38.5, -33.4, 0, 1.6, 5);
-/** Where the steps are, for those who sit on them: the height of the great flight at z. */
-export const treadAt = (z: number) => {
-  const run = (y0: number, y1: number, z0: number, z1: number, n: number) => y0 + ((Math.floor(((z - z0) / (z1 - z0)) * n) + 1) * (y1 - y0)) / n;
-  if (z < -38.5) return 0;
-  if (z < -33.5) return Math.min(1.6, run(0, 1.6, -38.5, -33.4, 5));
-  if (z < -27.5) return run(1.6, 3.4, -33.5, -27.5, 6);
-  if (z < -24.5) return 3.4;
-  if (z < -17.5) return run(3.4, T, -24.5, -17.5, 6);
-  return T;
-};
-/* Alma Mater: enthroned, arms open, a sceptre in one hand. */
-const M = -25.4, B: Tone = 'copper';
-add(box(0, 3.4, M, 4, 0.7, 4, GR), box(0, 4.1, M, 3.1, 1.7, 3.1, GR), box(0, 5.8, M, 3.4, 0.25, 3.4, LS));
-add(box(0, 6, M + 0.5, 2.2, 1.25, 1.7, B), box(0, 6, M + 1.25, 2.1, 3.1, 0.35, B), sphere(0, 6.5, M - 0.15, 2.1, B, 0.55), sphere(0, 6.9, M + 0.25, 1.35, B, 1.35), sphere(0, 8.62, M + 0.15, 0.72, B, 1.1), torus(0, 9.25, M + 0.2, 0.7, 0.14, B));
-for (const s of [-1, 1]) {
-  add(box(s * 1.15, 6, M + 0.2, 0.3, 1.9, 2, B), sphere(s * 0.45, 6, M - 0.85, 0.85, B, 1.35), sphere(s * 0.78, 7.8, M + 0.1, 0.62, B));
-  add({ shape: 'cylinder', at: [s * 0.8, 8.05, M + 0.05], size: [0.34, 1.25, 0.34], rot: [-0.45, 0, -s * 1.15], tone: B });
-}
-add(cylinder(-1.95, 7.1, M - 0.42, 0.12, 2.6, B), sphere(-1.95, 9.6, M - 0.42, 0.34, B));
+export function campusMesh(): Float32Array {
+  const { face, box, lathe, done } = mesher(([x, y, z]) => [x * METRE, y * METRE + PLAZA, z * METRE]), R = chance(11);
+  const stone: Paint = { made: STONE, shade: 0.4 }, stain: Paint = { made: STAIN }, granite: Paint = { made: GRANITE, shade: 0.4 }, pane: Paint = { made: PANE, shade: 0.2 };
+  const TERRACE = 5.2, FLOOR = 8.9, COLUMN_TALL = 10.7, ROOF = 26.5, CZ = 29;
 
-/* ── The plaza: brick in a grid of stone, two fountains, the walk, the lawns this side of it ── */
-const W = GROUND.x;
-add(box(0, -17, (GROUND.from + GROUND.to) / 2, 2 * W, 17, GROUND.to - GROUND.from, GR), box(0, -0.35, (GROUND.from + GROUND.to) / 2, 2 * W + 1.4, 0.38, GROUND.to - GROUND.from + 1.4, LS));
-add(box(0, 0, -49.5, 112, 0.05, 21.5, 'brownstone'));
-for (let i = -9; i <= 9; i++) add(box(i * 6, 0.02, -49.5, 0.8, 0.06, 21.5, 'paving'));
-for (let k = 0; k < 4; k++) add(box(0, 0.02, -40 - k * 6.4, 112, 0.065, 0.8, 'paving'));
-add(box(0, 0, -64, 118, 0.07, 6.4, 'paving'));
-for (const s of [-1, 1]) {
-  add(cylinder(s * 31, 0, -50, 9.4, 0.7, GR), cylinder(s * 31, 0.62, -50, 8.4, 0.12, 'water'), cylinder(s * 31, 0.6, -50, 1, 1.6, GR), cylinder(s * 31, 2.2, -50, 3.6, 0.35, GR), sphere(s * 31, 2.5, -50, 0.9, LS));
-  add(box(s * 33, 0, -70.6, 48, 0.12, 5.4, 'grass'), box(s * 33, 0, -67.6, 48, 0.9, 0.9, 'leafDeep'));
-}
+  /** Dentils, a dark weathered shelf over them, and the small upright leaves along its edge. */
+  const cornice = (x: number, z: number, w: number, d: number, y: number, crest = true) => {
+    box(x, z, w + 0.3, d + 0.3, y, y + 0.35, stone);
+    for (let i = 0; i <= w / 0.8; i++) box(x - w / 2 + i * 0.8, z - d / 2 - 0.3, 0.42, 0.35, y + 0.35, y + 0.67, stone);
+    for (let i = 0; i <= d / 0.8; i++) for (const s of [-1, 1]) box(x + s * (w / 2 + 0.3), z - d / 2 + i * 0.8, 0.35, 0.42, y + 0.35, y + 0.67, stone);
+    box(x, z, w + 1.7, d + 1.7, y + 0.67, y + 1.25, stain);
+    if (!crest) return;
+    const leaf = (px: number, pz: number) => box(px, pz, 0.55, 0.55, y + 1.25, y + 1.95, stain, { taper: 0.3 });
+    for (let i = 0; i <= w / 1.25; i++) leaf(x - w / 2 + i * 1.25, z - d / 2 - 0.65);
+    for (let i = 1; i <= d / 1.25; i++) for (const s of [-1, 1]) leaf(x + s * (w / 2 + 0.65), z - d / 2 + i * 1.25);
+  };
+  /** A window in the front of something, with its frame of stone standing out a little. */
+  const window = (x: number, z: number, y: number, w: number, h: number, shut = 0) => {
+    box(x, z - 0.1, w + 0.8, 0.4, y - 0.3, y + h + 0.45, { ...stone, shut });
+    box(x, z - 0.2, w, 0.34, y, y + h, { ...pane, shut, shade: R() * 0.8 });
+    box(x, z - 0.3, w + 1.1, 0.5, y - 0.5, y - 0.25, { ...stone, shut });
+    box(x, z - 0.36, 0.12, 0.06, y, y + h, { made: STAIN, shut });
+    box(x, z - 0.36, w, 0.06, y + h * 0.5, y + h * 0.5 + 0.12, { made: STAIN, shut });
+  };
 
-/* ── The halls round it: stone below, brick above, a green copper roof ── */
-function hall(x: number, z: number, w: number, d: number, h: number, turn: number, y0 = 0) {
-  const q: Part[] = [box(0, y0, 0, w, h * 0.27, d, LS), box(0, y0 + h * 0.27, 0, w - 0.3, h * 0.7, d - 0.3, 'brick'), box(0, y0 + h * 0.27, 0, w + 0.5, 0.5, d + 0.5, LS), box(0, y0 + h * 0.8, 0, w + 0.4, 0.4, d + 0.4, LS), box(0, y0 + h * 0.965, 0, w + 2, 0.7, d + 2, LS)];
-  // A hipped roof: a long gable, its ends closed by brick pediments.
-  const top = y0 + h * 0.965 + 0.7, rise = d * 0.3;
-  q.push(wedge(0, top, -(d + 2) / 4, w + 1.6, rise, (d + 2) / 2, 'copper'), wedge(0, top, (d + 2) / 4, w + 1.6, rise, (d + 2) / 2, 'copper', Math.PI));
-  for (const s of [-1, 1]) q.push(box(s * w * 0.34, top, 0, 1.7, rise + 2, 2.7, 'brick'), box(s * w * 0.34, top + rise + 2, 0, 2.1, 0.35, 3.1, LS));
-  const n = Math.max(3, Math.round(w / 4));
-  for (const side of [0, Math.PI])
-    for (let i = 0; i < n; i++) {
-      const u = ((i - (n - 1) / 2) * w) / n;
-      for (const [y, hh] of [[0.06, 0.15], [0.33, 0.18], [0.56, 0.17], [0.85, 0.08]] as const)
-        q.push(...place([box(u, y0 + h * y - 0.25, -d / 2 - 0.05, 2.2, h * hh + 0.6, 0.3, 'cream'), box(u, y0 + h * y, -d / 2 - 0.16, 1.5, h * hh, 0.3, 'glass')], 0, 0, side));
+  /* ── The library: a Greek cross with its corners filled ── */
+  box(0, CZ, 59, 31, 0, FLOOR, granite);
+  box(0, CZ, 58, 30, FLOOR, ROOF - 1.3, stone);
+  cornice(0, CZ, 58, 30, ROOF - 1.3);
+  box(0, CZ - 1.5, 37, 49, 0, FLOOR, granite);
+  box(0, CZ - 1, 35.5, 46, FLOOR, ROOF + 0.4, stone);
+  cornice(0, CZ - 1, 35.5, 46, ROOF + 0.4);
+  for (const s of [-1, 1]) {
+    for (const x of [21, 25.6]) for (const [y, h] of [[10.6, 3.4], [16, 3], [21, 2.2]] as const) window(s * x, CZ - 15, y, 1.7, h);
+    for (const y of [14.9, 19.9]) box(s * 23.3, CZ - 15.1, 11.6, 0.5, y, y + 0.35, stone);
+    box(s * 16.75, 5.1, 1.5, 1.6, FLOOR, FLOOR + COLUMN_TALL, stone);
+    // The sides, as the camera passes them.
+    for (const z of [18, 23.5, 29, 34.5, 40]) for (const [y, h] of [[10.6, 3.4], [16, 3], [21, 2.2]] as const) {
+      box(s * 29.05, z, 0.3, 2.5, y - 0.3, y + h + 0.45, stone);
+      box(s * 29.15, z, 0.3, 1.7, y, y + h, { ...pane, shade: R() * 0.8 });
     }
-  const m = Math.max(2, Math.round(d / 5));
-  for (const side of [Math.PI / 2, -Math.PI / 2])
-    for (let i = 0; i < m; i++)
-      for (const [y, hh] of [[0.06, 0.15], [0.33, 0.18], [0.56, 0.17], [0.85, 0.08]] as const) {
-        const u = ((i - (m - 1) / 2) * d) / m;
-        q.push(...place([box(u, y0 + h * y - 0.25, -w / 2 - 0.05, 2.2, h * hh + 0.6, 0.3, 'cream'), box(u, y0 + h * y, -w / 2 - 0.16, 1.5, h * hh, 0.3, 'glass')], 0, 0, side));
-      }
-  add(...place(q, x, z, turn));
+  }
+
+  /* ── The portico: ten columns, 3.2 m apart ── */
+  const column = (x: number, z: number) => {
+    const r = 0.68, h = COLUMN_TALL, y = FLOOR;
+    box(x, z, 2.7 * r, 2.7 * r, y, y + 0.3, stone);
+    lathe(x, z, [[1.32 * r, y + 0.3], [1.34 * r, y + 0.5], [1.12 * r, y + 0.6], [1.02 * r, y + 0.78]], 20, stone);
+    lathe(x, z, [[r, y + 0.78], [0.985 * r, y + 3.2], [0.93 * r, y + 6.4], [0.85 * r, y + h - 0.95]], 24, { made: COLUMN });
+    lathe(x, z, [[0.9 * r, y + h - 0.95], [1.2 * r, y + h - 0.6]], 20, stone);
+    for (const s of [-1, 1]) lathe(x + s * 1.12 * r, y + h - 0.68, [[0, z - 1.2 * r], [0.46 * r, z - 1.2 * r], [0.4 * r, z], [0.46 * r, z + 1.2 * r]], 14, stone, { axis: 'z' });
+    box(x, z, 2.9 * r, 2.5 * r, y + h - 0.42, y + h, stone);
+  };
+  for (let i = 0; i < 10; i++) column(-14.4 + i * 3.2, 0);
+  for (const s of [-1, 1]) column(s * 14.4, 3.1);
+  const top = FLOOR + COLUMN_TALL;
+  box(0, 2.3, 30.6, 6, top, top + 0.85, stone);
+  box(0, 2.3, 30.9, 6.3, top + 0.85, top + 0.97, stone);
+  box(0, 2.3, 30.5, 5.9, top + 0.97, top + 2.12, stone);
+  box(0, 2.3, 31.2, 6.4, top + 2.12, top + 2.42, stone);
+  for (let i = 0; i < 40; i++) box(-15.2 + i * 0.78, -0.98, 0.42, 0.3, top + 2.42, top + 2.72, stone);
+  box(0, 2.3, 32.8, 8.1, top + 2.72, top + 3.44, stain);
+  box(0, 2.6, 30.4, 6, top + 3.44, top + 7.44, stone);
+  box(0, 2.6, 31.2, 6.7, top + 7.44, top + 7.89, stain);
+  const line = 'THE LIBRARY OF COLUMBIA UNIVERSITY', dot = 0.105, wide = line.length * dot * 5.9;
+  [...line].forEach((c, i) => {
+    const rows = LETTERS[c];
+    if (rows) for (let y = 0; y < 7; y++) for (let x = 0; x < 5; x++) {
+      if (!((parseInt(rows.slice(y * 2, y * 2 + 2), 16) >> (4 - x)) & 1)) continue;
+      const px = -wide / 2 + (i * 5.9 + x) * dot, py = top + 1.92 - y * dot;
+      face([[px, py, -0.66], [px + dot, py, -0.66], [px + dot, py + dot, -0.66], [px, py + dot, -0.66]], { made: STAIN, shade: 0 }, [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    }
+  });
+  for (let i = 0; i < 9; i++) {
+    const x = -12.8 + i * 3.2; // what is behind them, in their shade
+    if (i === 4) {
+      box(x, 5.9, 3.4, 0.6, FLOOR, FLOOR + 7.4, { ...stone, shut: 4 });
+      box(x, 5.6, 2.3, 0.5, FLOOR, FLOOR + 6.2, { ...pane, shut: 4 });
+    } else for (const [y, h] of [[1.2, 3.5], [6.6, 2.7]] as const) window(x, 5.9, FLOOR + y, 1.35, h, 4);
+  }
+  box(0, 6, 31, 0.3, FLOOR, top, { ...stone, shut: 4 });
+
+  /* ── The drum: eight sides, a half-round window in each of four; then the dome, in steps ── */
+  const DR = 17.2, TOP = 35.7, corner = 1 / Math.cos(Math.PI / 8), eighth = Math.PI / 8;
+  const drum = (r: number, y0: number, y1: number, paint: Paint) => {
+    lathe(0, CZ, [[r * corner, y0], [r * corner, y1], [0, y1]], 8, paint, { from: eighth });
+  };
+  drum(DR, ROOF, TOP - 1.2, stone);
+  drum(DR + 0.25, TOP - 1.2, TOP - 0.7, stone);
+  drum(DR + 1.05, TOP - 0.7, TOP, stain);
+  for (let a = 0; a < 8; a++) {
+    const turn = (a * Math.PI) / 4 - Math.PI / 2, side = 2 * (DR + 0.9) * Math.tan(eighth), cos = Math.cos(turn), sin = Math.sin(turn);
+    for (let k = 0; k <= 11; k++) {
+      const u = (k / 11 - 0.5) * side;
+      box((DR + 0.8) * cos - u * sin, CZ + (DR + 0.8) * sin + u * cos, 0.55, 0.55, TOP, TOP + 0.75, stain, { taper: 0.3 });
+    }
+    if (a % 2) continue;
+    // The half-round windows, one to each front.
+    const put = (u: number, y: number, out: number): P => [(DR + out) * cos - u * sin, ROOF + 1.6 + y, CZ + (DR + out) * sin + u * cos];
+    const N = 20, at = (r: number, i: number) => [r * Math.cos((i / N) * Math.PI), r * Math.sin((i / N) * Math.PI)] as const;
+    for (let i = 0; i < N; i++) {
+      const [x0, y0] = at(5.6, i), [x1, y1] = at(5.6, i + 1), [X0, Y0] = at(6.5, i), [X1, Y1] = at(6.5, i + 1), none = [[0, 0], [0, 0], [0, 0], [0, 0]] as const;
+      face([put(0, 0, 0.06), put(x0, y0, 0.06), put(x1, y1, 0.06)], { made: PANE, shade: 0.35 }, none);
+      face([put(x0, y0, 0.35), put(X0, Y0, 0.35), put(X1, Y1, 0.35), put(x1, y1, 0.35)], stone, [[0, y0], [1, Y0], [1, Y1], [0, y1]]);
+    }
+    for (const u of [-3.6, -1.8, 0, 1.8, 3.6]) {
+      const h = Math.sqrt(5.6 ** 2 - u * u), w = Math.abs(u) === 1.8 ? 0.22 : 0.08;
+      face([put(u - w, 0, 0.16), put(u - w, h, 0.16), put(u + w, h, 0.16), put(u + w, 0, 0.16)], stone, [[0, 0], [0, h], [1, h], [1, 0]]);
+    }
+  }
+  const rise = 46.3 - TOP - 1.7, half = 15.1, round = (half * half + rise * rise) / (2 * rise), outline: [number, number][] = [[16.6, TOP - 0.2]];
+  for (let i = 0; i < 4; i++) outline.push([16.6 - i * 0.42, TOP + 0.42 * (i + 1)], [16.6 - (i + 1) * 0.42, TOP + 0.42 * (i + 1)]);
+  for (let i = 0; i <= 17; i++) {
+    // Courses, each a hand's step in from the last.
+    const a = Math.asin(Math.min(1, 14.8 / round)) * (1 - i / 17), r = round * Math.sin(a), y = 46.3 - round + round * Math.cos(a), before = outline.at(-1)!;
+    outline.push([before[0] - 0.02, Math.max(before[1], y - 0.02)], [r, y]);
+  }
+  lathe(0, CZ, outline, 72, stone);
+
+  /* ── The way up, and who sits on it ── */
+  const steps = (w: number, z0: number, z1: number, y0: number, y1: number, n: number) => {
+    const d = (z1 - z0) / n, h = (y1 - y0) / n;
+    for (let i = 0; i < n; i++) box(0, (z0 + i * d + z1) / 2, w, z1 - z0 - i * d, y0 + i * h, y0 + (i + 1) * h, { ...granite, shade: 0.3 + 0.4 * R() });
+  };
+  steps(27.5, -9.4, -1.4, TERRACE, FLOOR, 16);
+  box(0, 2, 34, 8, 0, FLOOR, granite);
+  for (const s of [-1, 1]) {
+    box(s * 15.6, -5.6, 3.6, 8.6, 0, FLOOR, granite);
+    box(s * 15.6, -5.6, 4, 9, FLOOR - 0.1, FLOOR + 0.2, granite);
+    lathe(s * 15.6, -8.2, [[0.85, FLOOR + 0.2], [0.9, FLOOR + 0.5], [0.42, FLOOR + 1.1], [0.34, FLOOR + 1.9], [0.32, FLOOR + 2.9], [0.75, FLOOR + 3.3], [0.95, FLOOR + 3.9], [0.4, FLOOR + 4.5], [0, FLOOR + 4.6]], 12, { made: BRONZE });
+  }
+  box(0, 14, 110, 47, -2, TERRACE, granite);
+  steps(42, -24.5, -17.5, 3.4, TERRACE, 8);
+  steps(42, -33.5, -27.5, 1.6, 3.4, 8);
+  box(0, -22, 42, 11, 0, 3.4, granite);
+  box(0, -22, 100, 23, -1, 1.6, granite);
+  steps(100, -38.5, -33.4, 0, 1.6, 7);
+  for (const s of [-1, 1]) {
+    box(s * 38, -13.2, 34, 8, 1.6, TERRACE + 1, granite);
+    lathe(s * 23, -15.8, [[0.7, 6.2], [0.35, 6.8], [0.8, 7.6], [1.15, 8.45], [0.9, 8.5], [0, 8.4]], 14, stone);
+  }
+  // Alma Mater, enthroned, her arms open.
+  const AZ = -24.6, bronze: Paint = { made: BRONZE };
+  box(0, AZ, 3.6, 3.6, 3, 3.9, granite);
+  box(0, AZ, 2.9, 2.9, 3.9, 5.4, granite);
+  box(0, AZ + 0.5, 1.9, 1.5, 5.4, 6.4, bronze);
+  box(0, AZ + 0.95, 1.7, 0.3, 5.4, 7.9, bronze);
+  box(0, AZ - 0.35, 1.4, 1.5, 5.4, 6.7, bronze, { taper: 0.8 });
+  box(0, AZ + 0.25, 1.1, 0.7, 6.4, 7.9, bronze, { taper: 0.7 });
+  lathe(0, AZ + 0.12, [[0, 7.8], [0.24, 8], [0.26, 8.3], [0, 8.6]], 10, bronze);
+  for (const s of [-1, 1]) {
+    box(s * 0.8, AZ - 0.1, 0.9, 0.3, 7, 7.3, bronze, { turn: s * -0.5 });
+    box(s * 1.2, AZ - 0.45, 0.22, 0.22, 7.1, s < 0 ? 8.9 : 7.7, bronze);
+  }
+
+  /* ── The ground ── */
+  const sheet = (x: number, z: number, w: number, d: number, y: number, paint: Paint) => {
+    const [a, b, c, e] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+    face([[a, y, c], [b, y, c], [b, y, e], [a, y, e]], paint, [[a, c], [b, c], [b, e], [a, e]]);
+  };
+  sheet(0, 20, 420, 420, -0.4, { made: LAWN });
+  sheet(0, -60, 130, 44, 0, { made: PAVING });
+  sheet(0, -90, 230, 16, 0.05, { made: GRANITE });
+
+  /* ── The halls: stone below, brick over it, a hipped copper roof ── */
+  for (const { x, z, w, d, h } of HALLS) {
+    const shade = R();
+    box(x, z, w, d, -1, h, { made: HALL, shade }, { lid: null });
+    for (const [y, out, tall] of [[6.3, 0.5, 0.45], [h * 0.8, 0.4, 0.35]] as const) box(x, z, w + out, d + out, y, y + tall, stone);
+    box(x, z, w + 1.2, d + 1.2, h, h + 0.4, stone);
+    box(x, z, w + 2.2, d + 2.2, h + 0.4, h + 0.8, stain);
+    const a = w / 2 + 1, b = d / 2 + 1, k = Math.min(a, b) * 0.62, y0 = h + 0.8, y1 = y0 + k * 0.68;
+    const eaves: P[] = [[x - a, y0, z - b], [x + a, y0, z - b], [x + a, y0, z + b], [x - a, y0, z + b]], ridge: P[] = [[x - a + k, y1, z - b + k], [x + a - k, y1, z - b + k], [x + a - k, y1, z + b - k], [x - a + k, y1, z + b - k]];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4, long = i % 2 ? 2 * b : 2 * a;
+      face([eaves[i]!, ridge[i]!, ridge[j]!, eaves[j]!], { made: COPPER, shade }, [[0, 0], [k, 1], [long - k, 1], [long, 0]]);
+    }
+    face([...ridge].reverse(), { made: COPPER, shade }, [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    // Dormers along the long sides, and the chimneys.
+    const long = w > d, run = long ? w : d;
+    for (let i = 0; i < Math.floor(run / 7.4); i++) for (const s of [-1, 1]) {
+      const u = (i - (Math.floor(run / 7.4) - 1) / 2) * 7.4, off = s * ((long ? b : a) - 1.6);
+      box(x + (long ? u : off), z + (long ? off : u), long ? 1.9 : 2.2, long ? 2.2 : 1.9, y0, y0 + 2.2, { made: COPPER, shade: 0.1 });
+      box(x + (long ? u : off + s * 1.12), z + (long ? off + s * 1.12 : u), long ? 1.2 : 0.1, long ? 0.1 : 1.2, y0 + 0.4, y0 + 1.8, pane);
+    }
+    for (const s of [-1, 1]) box(x + (long ? s * w * 0.36 : 0), z + (long ? 0 : s * d * 0.36), 2, 2, y0, y1 + 2.4, { made: BRICK, shade });
+  }
+  /** Uris, behind Low, and the taller ones north of it: there, but not what one looks at. */
+  for (const [x, z, w, d, h] of [[0, 132, 62, 40, 20], [-98, 230, 60, 22, 25], [98, 236, 60, 24, 24]] as const) {
+    box(x, z, w, d, -1, h, { made: HALL, shade: R() }, { lid: { made: GRANITE } });
+    box(x, z, w + 1, d + 1, h, h + 0.8, stain);
+    box(x, z, w * 0.5, d * 0.5, h, h + 3.4, { made: GRANITE, shade: 0.4 });
+  }
+  /** Brick with a low tiled dome: Earl Hall in the west, St Paul's in the east with its lantern. */
+  const domed = (x: number, z: number, w: number, d: number, h: number, r: number, drumTall: number, lantern: boolean) => {
+    box(x, z, w, d, -1, h, { made: HALL, shade: 0.3 }, { lid: { made: COPPER, shade: 0.2 } });
+    box(x, z, w + 1.4, d + 1.4, h, h + 0.7, stone);
+    lathe(x, z, [[r, h + 0.7], [r, h + drumTall]], 24, { made: BRICK, shade: 0.35 });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      if (lantern) box(x + (r + 0.02) * Math.cos(a), z + (r + 0.02) * Math.sin(a), 0.3, 1.5, h + 2, h + drumTall - 1.6, pane, { turn: a });
+      box(x + r * Math.cos(a + 0.196), z + r * Math.sin(a + 0.196), 0.5, 0.6, h + 0.7, h + drumTall, stone, { turn: a + 0.196 });
+    }
+    lathe(x, z, [[r + 0.7, h + drumTall], [r + 0.7, h + drumTall + 0.6]], 32, stone);
+    const y = h + drumTall + 0.6, bow: [number, number][] = Array.from({ length: 12 }, (_, i) => [(r + 0.4) * Math.cos((i / 11) * 1.45), y + r * 0.6 * Math.sin((i / 11) * 1.45)]);
+    if (!lantern) bow.push([0, bow.at(-1)![1]]);
+    lathe(x, z, bow, 40, { made: lantern ? COPPER : STONE, shade: 0.25 });
+    if (lantern) lathe(x, z, [[1.2, y + r * 0.58], [1.1, y + r * 0.58 + 2], [1.4, y + r * 0.58 + 2.1], [0, y + r * 0.58 + 3.8]], 12, { made: COPPER, shade: 0.3 });
+  };
+  domed(-72, 34, 24, 30, 13, 8, 2.5, false);
+  domed(74, 66, 21, 26, 15, 8.6, 8.8, true);
+
+  /* ── Trees: leaves in clumps along the ends of their boughs, so sky shows between them ── */
+  const tree = (x: number, z: number, size: number, y: number, leaves: number) => {
+    const shade = R(), clumps = Array.from({ length: 13 }, () => {
+      const a = R() * Math.PI * 2, up = R() * 1.5 - 0.5, q = Math.sqrt(Math.max(0, 1 - up * up)) * (0.5 + 0.5 * R());
+      return [q * 4 * Math.cos(a), 7.6 + up * 3.4, q * 4 * Math.sin(a), 1.2 + R()] as const;
+    });
+    box(x, z, 0.55 * size, 0.55 * size, y, y + 6.5 * size, { made: BRONZE, shade: 0.9 }, { taper: 0.5, lid: null });
+    for (let i = 0; i < leaves; i++) {
+      const [cx, cy, cz, r] = clumps[Math.floor(R() * clumps.length)]!, a = R() * Math.PI * 2, t = R() * 2 - 1, q = Math.sqrt(1 - t * t), out = r * Math.sqrt(0.3 + 0.7 * R());
+      const n: P = [q * Math.cos(a), t, q * Math.sin(a)], c: P = [x + (cx + n[0] * out) * size, y + (cy + n[1] * out * 0.85) * size, z + (cz + n[2] * out) * size];
+      const w = (0.3 + 0.26 * R()) * size, b = R() * Math.PI * 2, u: P = [Math.cos(b), 0.4 * Math.sin(b * 3), Math.sin(b)], v: P = [-0.5 * Math.sin(b), 1, 0.5 * Math.cos(b)];
+      const spot = (i: number, j: number): P => [c[0] + (u[0] * i + v[0] * j) * w, c[1] + (u[1] * i + v[1] * j) * w, c[2] + (u[2] * i + v[2] * j) * w];
+      face([spot(-1, -0.6), spot(-0.2, 1), spot(1, 0.5), spot(0.3, -1)], { made: LEAF, shade: shade * 0.5 + R() * 0.5, shut: Math.max(0, Math.round(3 - t * 3)) }, [[-1, -0.6], [-0.2, 1], [1, 0.5], [0.3, -1]]);
+    }
+  };
+  for (const s of [-1, 1]) {
+    for (const [x, z, k] of [[33, -6, 1.2], [42, -8, 1.45], [51, -5, 1.4], [38, 6, 1.4], [60, -9, 1.6], [70, -14, 1.5]] as const) tree(s * x + R() * 2, z + R() * 2, k, 4, 1300);
+    for (const [x, z, k] of [[56, -48, 1.35], [58, -62, 1.4], [60, -34, 1.4], [66, -72, 1.4], [52, -100, 1.3], [36, -102, 1.25], [68, -104, 1.3], [22, -103, 1.2]] as const) tree(s * x, z + R() * 3, k, 0, 1300);
+    for (const [x, z, k] of [[44, 62, 1.3], [62, 88, 1.4], [40, 104, 1.3], [94, 40, 1.3]] as const) tree(s * x + R() * 3, z, k, 0, 700);
+  }
+
+  /* ── People, on the steps and crossing the plaza ── */
+  const person = (x: number, z: number, y: number, sits: boolean) => {
+    const shade = R(), tall = sits ? 0.8 : 1.62 + R() * 0.2, turn = R() * 3;
+    if (!sits) box(x, z, 0.36, 0.26, y, y + 0.85, { made: CLOTH, shade: 0.05 + 0.1 * R() }, { turn, lid: null });
+    else box(x, z - 0.35, 0.4, 0.6, y, y + 0.2, { made: CLOTH, shade: 0.05 + 0.1 * R() });
+    box(x, z, 0.5, 0.3, y + (sits ? 0 : 0.8), y + tall - 0.28, { made: CLOTH, shade }, { turn, taper: 0.8 });
+    box(x, z, 0.21, 0.23, y + tall - 0.26, y + tall, { made: BRICK, shade: R() }, { turn });
+  };
+  for (let i = 0; i < 26; i++) {
+    const k = Math.floor(1 + R() * 14), x = (R() - 0.5) * 25;
+    person(x, -9.4 + (k + 0.6) * 0.5, TERRACE + (k + 1) * (3.7 / 16), true);
+  }
+  for (let i = 0; i < 44; i++) {
+    const k = Math.floor(R() * 7), x = (R() - 0.5) * 38;
+    if (Math.abs(x) > 3) person(x, -33.5 + (k + 0.6) * 0.75, 1.6 + (k + 1) * 0.225, true);
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = (R() - 0.5) * 100, z = -44 - R() * 50;
+    person(x, z, 0.05, false);
+    if (R() < 0.55) person(x + 0.75, z + 0.2, 0.05, false);
+  }
+  return done();
 }
-hall(49, -46, 34, 15, 17, Math.PI / 2);
-hall(-49, -46, 34, 15, 17, Math.PI / 2);
-hall(48, 18, 40, 16, 17, Math.PI / 2, T);
-hall(-48, 30, 24, 16, 17, Math.PI / 2, T);
-/* St Paul's: a brick cross under a tiled green dome. */
-add(box(-47, T, 4, 15, 12, 20, 'brick'), box(-47, T + 12, 4, 16, 0.6, 21, LS), cylinder(-47, T + 12, 4, 14, 7, 'brick'), cylinder(-47, T + 18.6, 4, 15.2, 0.8, LS), dome(-47, T + 19.4, 4, 14.4, 'copper', 0.8), cylinder(-47, T + 24.6, 4, 2.2, 2, LS), cone(-47, T + 26.6, 4, 2.6, 1.5, 'copper'));
-for (let i = 0; i < 12; i++) add(box(-47 + 7 * Math.sin(i * 0.5236), T + 13.8, 4 - 7 * Math.cos(i * 0.5236), 1.4, 3.6, 0.3, 'glass', -i * 0.5236));
-add(...place([...pediment(0, T + 12, 0, 15.6, 3.6, 1.2, LS), box(0, T, -0.7, 5, 7, 0.4, 'glass')], -47, -6.4, 0));
-
-export const campus: readonly Part[] = P;
-
-/** What stands on it at its true size: plane trees, lamps, benches. In the same metres; world.ts plants them. */
-export const PLANTED: readonly { prop: 'tree' | 'lamp' | 'bench'; at: readonly [x: number, y: number, z: number]; size?: number; turn?: number }[] = [-1, 1].flatMap((s) => [
-  ...([[30, T, -5, 0.95], [37, T, -7, 1.1], [45, T, -5, 1], [31, T, 4, 1.05], [40, 0, -37, 0.85], [55, 0, -69, 0.9]] as const).map(([x, y, z, size]) => ({ prop: 'tree' as const, at: [s * x, y, z] as const, size })),
-  ...[10, 23, 45].map((x) => ({ prop: 'lamp' as const, at: [s * x, 0, -60.6] as const })),
-  ...[16, 24].map((x) => ({ prop: 'bench' as const, at: [s * x, 0, -61] as const, turn: Math.PI })),
-]);

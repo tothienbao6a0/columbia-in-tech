@@ -25,8 +25,8 @@ Team feedback, Dec 2026, after five demos. The site is Home and About, and the
 older site is kept whole at `/demo-1` (the other demos at `/demo-2` to `-5`).
 
 - **People first, and never anonymous.** Home opens on a real event seen from
-  above: a rooftop party at night, with a bar round an olive tree, sofas on a
-  rug, a few tables, a planted edge, and past it only the dark. The 29 people with a portrait are figurines in it, all
+  above: a rooftop party at dusk, with a bar under an awning, sofas on a
+  rug, a few tables, a planted edge, and the dark roofs next door. The 29 people with a portrait are figurines in it, all
   groups together. Pointing at one (or tapping, or tabbing) brings up their
   photograph, name and work.
 - **From above, few things, room around them.** Turned down on the way here:
@@ -41,26 +41,30 @@ older site is kept whole at `/demo-1` (the other demos at `/demo-2` to `-5`).
   event: a version whose room was shaped like the mark was dropped.
 - **Home, in order:** the event, where members work, the numbers, the join
   form, and the footer.
-- **About is a journey:** campus, New York, the country between, San
+- **About is a journey:** campus, New York, the mountains between, San
   Francisco, and what is next. Each stop says one thing (`journey` in
   `site.ts`, with room for a photograph). Under it: the faces, stories and
   photographs (hidden until there are any), and what we run.
-- **The journey is one shot.** Bao, Dec 2026: "why are all the scenes static",
-  "there's no continuity". The camera never cuts or fades to a colour: it rises
-  off the campus into open sky and comes down on New York, and from the bridge
-  it climbs until there are stars, then drops to the ship and backs in through
-  the window. Each join is made where both sides show the same thing (sky,
-  then stars); `route.test.ts` holds it to that.
+- **The journey is one flight, and it scrolls like demo 3.** Bao, Dec 2026: "why
+  are all the scenes static", "there's no continuity", and of the film that came
+  next: "i want the scroll like demo-3". Scrolling is flying: the camera never
+  parks, cuts or fades, and words arrive whole, hold and leave whole while it goes
+  on underneath. Off the campus, out between Midtown's towers, over the Rockies,
+  through cloud to the Golden Gate, then up until the sky is black and the Earth is
+  round. One air and one sun, from morning to sunset.
 - **Nothing stands still.** Every picture is alive while nobody scrolls:
-  people talk and cross, leaves, cloud, the fountain, the turning ring. It is
-  the quiet kind of life: no camera drift, no sudden moves, and one small
-  button stops it. With reduced motion the pictures are stills.
-- **The two ends rhyme.** It starts at Low Library as it is: its published
-  measures, buff limestone, ten columns, Alma Mater, brick and copper round it.
-  A white, idealised campus was rejected (Bao, Dec 2026). It ends in a
-  room whose window is the half-round one from Low's drum, thirty metres
-  high, where the same people look out at a ship being built over the Earth:
-  ambitious, bright, and still about them.
+  people on the roof talk and shift their weight; over About's cities the cloud moves
+  and the air carries us slowly on. It is the quiet kind of life: no sudden moves, and one small
+  button stops it. With reduced motion each stop is one still picture.
+- **It starts at Columbia as it is, and ends on something being built.** Low
+  Library to its published measures: buff limestone, ten columns, Alma Mater, brick
+  and copper round it. A white, idealised campus was rejected (Bao, Dec 2026).
+  Midtown stands behind it, which is not true to the map: it is there so that the
+  flight never has to turn round. The end is a city on a ring round the Earth, its
+  near end still open frame, under "What will you build?".
+- **The ring stays far away.** Close up it read as a grey toy, with the sun gone
+  and no colour left. Now it is thin and long, the sun stays in the frame, and the
+  climb stops at 55 km, where the air still has its colours (it was 420).
 - **Both pages close on the lion:** the closing line stands in
   the sky over demo 1's little planet, live, then the sign-off.
 - **A figurine is a likeness, not a copy.** Hair, glasses, beard and clothes
@@ -166,28 +170,36 @@ arrives.
 
 ## The two pictures
 
-One world draws everything: the inked planet the lion lives on. Home, About, the
-footers and the small scenes in the white sections are all of it. Three styles on
-one site (rendered clay, a photographic flight, this) was what felt off, so a new
-picture is made here or not at all.
+Home opens on a place full of people, About on a flight. Both are realistic, in
+low warm light, and the lion's inked planet closes both.
 
 - **The event** (`src/components/roof/`, cards in `src/components/gathering/`): a
-  rooftop from above, at night. Everybody on the list stands where the page points,
+  rooftop from above, at dusk. Everybody on the list stands where the page points,
   so they stay put; they talk, drink and shift their weight.
-- **The journey** (`src/components/journey/`): one camera and one planet, scrolled.
-  Campus stands on the pole, New York and San Francisco are where demo 1 has them,
-  and the ship is up past the bay. No cuts and no fades: `flight.test.ts` holds the
-  camera to a top speed. Each stop leaves clear sky where its words go; up through
-  a deeper blue on the way out, because straight from day to night goes grey.
-- **The scenes** in the white sections (`public/cuts/`): one per kind of event, the
-  planet by the numbers, the lion by the form. They say nothing the words beside
-  them do not, so they have no alt text.
+- **The journey** (`src/components/journey/`): drawn live in WebGL2 by demo 3's engine.
+  Each stop leaves clear sky where its words go: the words are measured, and the
+  camera puts the horizon under them. 6.2 screens of scroll; the film before it took 10.3.
+- **The scenes** in the white sections (`public/scenes/`): one per kind of event, the
+  Earth by the numbers, friends round a table by the form. They say nothing the
+  words beside them do not, so they have no alt text. Give a changed one a new file
+  name: `next/image` and browsers keep the old picture under the old one.
 
-### The stills
+### The pictures
 
-`public/roof/`, `public/journey/` and `public/cuts/` are taken from the running
-world, never drawn by hand. With `pnpm dev` up and Chrome installed:
-`node scripts/stills.mjs`.
+`public/roof/` and `public/scenes/` are rendered in Blender by
+`scripts/render/`, never drawn by hand; `run.sh` lists every render, and
+`web.py` turns them into what the site serves. All of it takes hours: to change
+one scene, delete its frames from `scripts/render/out/film/` and run its lines.
+
+- **Realistic, softly lit.** A version drawn live in the lion's inked style was
+  tried on both pages and dropped (Bao, Dec 2026: "this style of graphics is
+  lowk worse than the other one"). The inked world stays in the footer only.
+- **About is not among them.** It was, for a day: 364 rendered frames played by
+  the scroll, with a loop at each stop. It parked at every stop, weighed 18 MB,
+  and each change cost hours of rendering. Demo 3 feels the way it does because
+  it is drawn live, so About is too.
+- **Without script or WebGL2** About is a plain page: the same words, in order, on a
+  painted sky.
 
 The walk through two cities, with its lion, is at `/demo-1`.
 
@@ -248,8 +260,7 @@ hero line baked into a render of the world. Re-shoot it when either changes
 
 - Next.js 16 App Router, Tailwind v4, **shadcn/ui** (`src/components/ui/*`,
   style `radix-nova`; add more with `pnpm dlx shadcn@latest add <name>`), motion
-  for animation, three.js for demo 1's world (`src/components/walk/`) and the pictures
-  Home and About draw with it.
+  for animation, three.js for demo 1's world (`src/components/walk/`), which is also both footers.
 - Server components by default; `'use client'` only for interactivity.
 - Shared: `src/app/(site)/layout.tsx` (header, footer),
   `src/components/Doc.tsx`, `Cta.tsx`, `Arrow.tsx`, `Accented.tsx`,

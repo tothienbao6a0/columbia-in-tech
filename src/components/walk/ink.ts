@@ -312,12 +312,6 @@ void main() {
 }
 `;
 
-/**
- * By night all is shade, which the grade would push to teal; and dark lines on dark stone are specks
- * once they are small, so they let go sooner with distance.
- */
-export const NIGHT_COMPOSITE_FRAGMENT = COMPOSITE_FRAGMENT.replace('grade(color.rgb)', 'color.rgb').replace('float ia = e *', 'float ia = e * mix(0.9, 0.25, smoothstep(8.0, 34.0, near)) *');
-
 /** The normals + depth override material; with `PLAYED` defined, the one whose crowns make way for him (render.ts). */
 export function createNormalMaterial(THREE: Three, defines: Record<string, string> = {}) {
   const mat = new THREE.ShaderMaterial({ vertexShader: NORMAL_VERTEX, fragmentShader: NORMAL_FRAGMENT, defines });
@@ -330,7 +324,7 @@ export function createNormalMaterial(THREE: Three, defines: Record<string, strin
 }
 
 /** `call`: what the parts' material is told of the lion (render.ts), so the lines bend with the leaves. */
-export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number, call: Call = createCall(THREE), graded = true) {
+export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number, call: Call = createCall(THREE)) {
   // The colour target keeps its depth so the composite can find the sky (the sky dome writes none).
   const depth = new THREE.DepthTexture(1, 1);
   const color = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType, depthTexture: depth });
@@ -342,7 +336,7 @@ export function createInk(THREE: Three, ink: THREE_NS.Color, samples: number, ca
   const skyAlpha = { value: 1 };
   const composite = new THREE.ShaderMaterial({
     vertexShader: QUAD_VERTEX,
-    fragmentShader: graded ? COMPOSITE_FRAGMENT : NIGHT_COMPOSITE_FRAGMENT,
+    fragmentShader: COMPOSITE_FRAGMENT,
     uniforms: { uColor: { value: color.texture }, uNormal: { value: normal.texture }, uDepth: { value: depth }, uTexel: { value: texel }, uInk: { value: ink }, uWidth: width, uSkyAlpha: skyAlpha },
     depthTest: false,
     depthWrite: false,

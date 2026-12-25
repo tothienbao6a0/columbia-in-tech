@@ -1,18 +1,17 @@
 'use client';
 
 /*
- * The home page's opening: a rooftop party in the lion's own New York at
- * night, from above, and the people on the list at it. Each of them is drawn
- * after their own portrait; point at one and the portrait and the name come up.
- * There are no other words on it.
+ * The home page's opening: a rooftop in New York at night, from above, and
+ * the people on the list at it. Each of them is modelled after their own
+ * portrait; point at one and the portrait and the name come up. There are no
+ * other words on it.
  *
- * It is a picture first (public/roof/, taken from the scene itself), so it
- * works without script; the party (roof/party.ts) loads over it, alive.
+ * It is a picture first (public/roof/, made by scripts/render/), so it works
+ * without script; a film of the same moment, which loops, plays over it.
  */
-import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PersonCard, { type Named } from '@/components/site/PersonCard';
 import Pause from '../Pause';
-import type { Party } from '../roof/party';
 import { TALL, onPage, sceneOf, whoIsAt } from './event';
 import styles from './Gathering.module.css';
 
@@ -27,13 +26,13 @@ type Props = {
 const STAYS = 500;
 const slug = (photo: string) => photo.replace(/^.*\/|\.\w+$/g, '');
 
+const SCENES = { wide: sceneOf('wide'), tall: sceneOf('tall') };
+const scene = () => (matchMedia(TALL).matches ? SCENES.tall : SCENES.wide);
+
 export default function Gathering({ guests, label }: Props) {
-  const root = useRef<HTMLElement>(null), card = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), party = useRef<Party | null>(null), names = useRef<HTMLUListElement>(null), leaving = useRef(0), held = useRef(false);
+  const root = useRef<HTMLElement>(null), card = useRef<HTMLDivElement>(null), film = useRef<HTMLVideoElement>(null), names = useRef<HTMLUListElement>(null), leaving = useRef(0), held = useRef(false);
   const [active, setActive] = useState(-1), [paused, setPaused] = useState(false);
   const guest = guests[active];
-  const slugs = useMemo(() => guests.map((g) => slug(g.photo)), [guests]);
-  const scenes = useMemo(() => ({ wide: sceneOf(slugs, 'wide'), tall: sceneOf(slugs, 'tall') }), [slugs]);
-  const scene = useCallback(() => (matchMedia(TALL).matches ? scenes.tall : scenes.wide), [scenes]);
 
   const choose = useCallback((i: number) => {
     clearTimeout(leaving.current);
@@ -57,7 +56,7 @@ export default function Gathering({ guests, label }: Props) {
     place();
     addEventListener('resize', place);
     return () => removeEventListener('resize', place);
-  }, [guest, scene]);
+  }, [guest]);
 
   useEffect(() => {
     const back = (e: globalThis.KeyboardEvent) => {
@@ -73,37 +72,46 @@ export default function Gathering({ guests, label }: Props) {
     };
   }, [choose]);
 
-  // The party: for this shape of screen, for whoever has not asked for less motion.
+  // The film: for this shape of screen, for whoever has not asked for less motion, while it is on the screen.
+  const near = useRef(true);
+  const run = useCallback(() => {
+    const el = film.current!;
+    if (el.src && !held.current && near.current && !document.hidden) void el.play().catch(() => {}); // a phone saving its battery says no: the picture stays
+    else el.pause();
+  }, []);
   useEffect(() => {
-    const shape = matchMedia(TALL), less = matchMedia('(prefers-reduced-motion: reduce)');
-    let turn = 0;
-    const begin = () => {
-      const mine = ++turn;
-      party.current?.end();
-      party.current = null;
-      if (less.matches) return;
-      void import('../roof/party')
-        .then((m) => (mine === turn ? m.mountParty(stage.current!, slugs, shape.matches ? 'tall' : 'wide') : null))
-        .then((p) => {
-          if (mine !== turn) return p?.end();
-          party.current = p;
-          p?.pause(held.current);
-        })
-        .catch(() => {}); // the picture stays
+    const el = film.current!, shape = matchMedia(TALL), less = matchMedia('(prefers-reduced-motion: reduce)');
+    const thread = () => {
+      delete el.dataset.on;
+      if (less.matches) el.removeAttribute('src');
+      else el.src = `/roof/${shape.matches ? 'tall' : 'wide'}.mp4`;
+      el.load();
+      run();
     };
-    begin();
-    for (const q of [shape, less]) q.addEventListener('change', begin);
+    const on = () => void (el.dataset.on = '');
+    // The picture first: the film is not to keep it waiting.
+    if (document.readyState === 'complete') thread();
+    else addEventListener('load', thread, { once: true });
+    const watch = new IntersectionObserver((e) => {
+      near.current = e[e.length - 1]!.isIntersecting;
+      run();
+    });
+    watch.observe(el);
+    el.addEventListener('playing', on);
+    for (const q of [shape, less]) q.addEventListener('change', thread);
+    document.addEventListener('visibilitychange', run);
     return () => {
-      turn++;
-      party.current?.end();
-      party.current = null;
-      for (const q of [shape, less]) q.removeEventListener('change', begin);
+      removeEventListener('load', thread);
+      watch.disconnect();
+      el.removeEventListener('playing', on);
+      for (const q of [shape, less]) q.removeEventListener('change', thread);
+      document.removeEventListener('visibilitychange', run);
     };
-  }, [slugs]);
+  }, [run]);
   const pause = (on: boolean) => {
     held.current = on;
     setPaused(on);
-    party.current?.pause(on);
+    run();
   };
 
   const point = (e: PointerEvent<HTMLElement>) => {
@@ -144,13 +152,13 @@ export default function Gathering({ guests, label }: Props) {
           srcSet="/roof/wide-1600.webp 1600w, /roof/wide-2880.webp 2880w"
           sizes="max(100vw, 160svh)"
           alt=""
-          width={scenes.wide.width}
-          height={scenes.wide.height}
+          width={SCENES.wide.width}
+          height={SCENES.wide.height}
           fetchPriority="high"
           draggable={false}
         />
       </picture>
-      <div ref={stage} className={styles.party} aria-hidden="true" />
+      <video ref={film} className={styles.film} muted loop playsInline aria-hidden="true" />
       <ul ref={names} className="sr-only" aria-label={label} onKeyDown={step}>
         {guests.map((g, i) => (
           <li key={g.name}>

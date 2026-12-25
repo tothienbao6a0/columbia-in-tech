@@ -27,14 +27,18 @@ Marketing site for Columbia in Tech, an alumni community. Next.js 16 App Router
 - shadcn components live in `src/components/ui/` (style `radix-nova`); add more
   with `pnpm dlx shadcn@latest add <name>`. `--border` is transparent on purpose:
   the design has no lines.
-- Every picture on Home and About is demo 1's world (`src/components/walk/`), drawn live, with stills of the same
-  world under it for no script, no WebGL and reduced motion. Changing the walk changes them.
-  - Home, `src/components/roof/`: `plan.ts` (what stands on the roof, who stands where), `view.ts` (the two cameras),
-    `looks.ts` (who looks like what), `crowd.ts` (people, drawn together), `party.ts` (runs it). `src/components/gathering/`
-    lays the name cards over it. A new person needs a line in `looks.ts`; `event.test.ts` fails until everybody is in the picture.
-  - About, `src/components/journey/`: `flight.ts` (the camera at each point of the scroll, and when the words show),
-    `campus.ts`, `ship.ts`, `people.ts` (what this flight adds to the planet), `world.ts` (runs it), `Journey.tsx`.
-  - After changing either, retake the stills: `docs/design.md`, "The stills".
+- Home's pictures and the small scenes on both pages are rendered in Blender by the scripts in `scripts/render/` and served
+  as files; `docs/design.md`, "The pictures", has how to make them again. About's flight is drawn live, by demo 3's engine.
+  - Home, `src/components/roof/`: `plan.ts` (what stands on the roof, who stands where, and `CAST`, which figure is whom),
+    `view.ts` (the two cameras). The render reads the same files, so a name card cannot land on somebody else.
+    `src/components/gathering/` lays the film and the cards over the picture. After any change to `plan.ts` or `view.ts`,
+    render the roof again. A new person needs a figure (`scripts/render/figures/`) and a line in `CAST`.
+  - About, `src/components/journey/`: one flight, wound by the scroll. `flight.ts` (when the words show, the camera, the climb;
+    pure), `world.ts` (what we fly through, as a `World` for the engine), `campus.ts` and `ring.ts` (the two places demo 3
+    does not have, built from the shapes in `mesh.ts`), `shaders.ts` (theirs, and the edits to demo 3's), `Journey.tsx` (wires them up).
+  - The engine is demo 3's: `src/components/demo3/sky.ts` draws any `World`; `/demo-3` flies through `CROSSING`, About through
+    `JOURNEY`. New York, the Rockies, the bridge and the cloud are shared, so a change in `demo3/` shows on both: look at both.
+    What only About needs goes in `journey/shaders.ts` as an `edit`, which throws if demo 3's shader has lost the text it looks for.
 - Both footers use demo 1's world (`src/components/walk/FooterWorld.tsx`). Changing the walk changes them.
 - Demo 1's hero is a three.js world in `src/components/walk/`: one small
   planet, half New York and half San Francisco.

@@ -15,10 +15,19 @@
   user-select: none;
 }
 /* The same moment, alive: laid exactly over the picture. */
-.party {
+.film {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 500ms;
   pointer-events: none;
+}
+.film[data-on] {
+  opacity: 1;
 }
 /* What is behind the header is kept down, over the night and, as the page moves, over the stone. */
 .hero::before {

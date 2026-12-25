@@ -11,12 +11,12 @@ import { cn } from '@/lib/utils';
 /**
  * The mark, About, Join. Both pages open on a picture, so at the top the
  * header is bare words on it (white where the picture says it is dark); once the page is
- * under it, a soft frosted fade keeps it legible.
+ * under it, a soft frosted fade keeps it legible. Without script it cannot tell, and stays on the picture.
  */
 export default function SiteHeader() {
   const path = usePathname();
   const [over, setOver] = useState(true);
-  const [light, setLight] = useState(path === '/'); // Home's picture is dark behind it from the start
+  const [light, setLight] = useState(path === '/' || path === '/about'); // both pages' pictures are dark behind it from the start
   useEffect(() => {
     // Whatever opens the page says so; pages without a picture are never "over" one.
     const picture = document.querySelector<HTMLElement>('[data-opening]');
@@ -39,7 +39,7 @@ export default function SiteHeader() {
     };
   }, [path]);
   return (
-    <header className={cn('fixed inset-x-0 top-0 z-50 [&_.accent]:transition-colors [&_.text-heading]:transition-colors', light && 'text-white [&_.accent]:text-white [&_.text-heading]:text-white')}>
+    <header className={cn('fixed inset-x-0 top-0 z-50 [html:not(.js)_&]:absolute [&_.accent]:transition-colors [&_.text-heading]:transition-colors', light && 'text-white [&_.accent]:text-white [&_.text-heading]:text-white')}>
       <div
         aria-hidden="true"
         className={cn(

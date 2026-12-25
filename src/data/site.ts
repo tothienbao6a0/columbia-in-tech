@@ -348,14 +348,14 @@ export const otherInitiatives = [
   },
 ];
 
-/** Pieces of the pictures' world for the pages under them (public/cuts/, made by journey/cuts.ts). */
+/** Small scenes for the pages under the big pictures (public/scenes/, made by scripts/render/). */
 export const cuts = {
-  planet: { src: '/cuts/planet.webp', width: 1280, height: 1456 },
-  dinner: { src: '/cuts/dinner.webp', width: 960, height: 626 },
-  reunion: { src: '/cuts/reunion.webp', width: 960, height: 881 },
-  hike: { src: '/cuts/hike.webp', width: 960, height: 812 },
-  talk: { src: '/cuts/talk.webp', width: 960, height: 688 },
-  come: { src: '/cuts/come.webp', width: 960, height: 627 },
+  planet: { src: '/scenes/planet.webp', width: 960, height: 960 },
+  dinner: { src: '/scenes/dinner.webp', width: 960, height: 655 },
+  reunion: { src: '/scenes/reunion.webp', width: 960, height: 654 },
+  hike: { src: '/scenes/hike.webp', width: 960, height: 680 },
+  talk: { src: '/scenes/talk.webp', width: 960, height: 397 },
+  come: { src: '/scenes/come.webp', width: 960, height: 506 },
 };
 
 export const eventFormats = [

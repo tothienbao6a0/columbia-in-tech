@@ -1,48 +1,41 @@
-/* About's opening: one face, one weight, over one long flight. */
+/* About's opening: one face, one weight, on the sky of one long flight. */
 .journey {
   position: relative;
-  color: var(--heading);
-  background: #cfe8e2;
-  transition: color 400ms;
-}
-.journey[data-tone='light'] {
   color: #fff;
+  background: #2d5189;
 }
 /* With script, as tall as the flight from the first paint: a link to a place further down (#fellowship) is
    followed before the flight opens, and would land short if the page grew under it. */
-@media (scripting: enabled) {
-  .journey {
-    min-height: calc((var(--screens) + 1) * 100lvh);
-  }
+:global(.js) .journey:not([data-plain]) {
+  min-height: calc((var(--screens) + 1) * 100lvh);
 }
-/* Without script: every stop a screen of its own, its words on its picture. */
-.stop {
+/* The sky before the first picture is drawn, and all there is without WebGL2: demo 3's. */
+.stage {
   position: relative;
-  min-height: 100lvh;
+  background: linear-gradient(#2d5189, #35609b 32%, #5583b4 56%, #a9b8c4 74%, #ead2bb 85%, #f4ebe2 91%, #e9e6e6) no-repeat;
 }
-.stop[data-last] {
-  color: #fff;
-  background: #0b1129;
+.sky {
+  display: none;
 }
-.picture img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: cover;
-}
-/* The words are the page's own (.label, .line, .copy): the sections under the flight go on in the same voice. */
+
+/* The words: a place, a line, a sentence, on the edge every section under them stands on. */
 .words {
-  position: relative;
-  z-index: 2;
-  padding-top: clamp(5.5rem, 14vh, 8.5rem);
+  padding-inline: 1.25rem;
 }
-.words > * {
+.words > :global(:is(.label, .copy)) {
   color: inherit;
 }
-.words > :global(.line) {
-  max-width: 12em;
+.line {
+  margin-top: 0.75rem;
+  max-width: 13em;
+  font-size: min(clamp(2.5rem, 4.7vw, 5rem), 10.5vh);
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.note {
+  margin-top: clamp(1rem, 2.6vh, 1.75rem);
+  max-width: 25em;
 }
 .words img {
   margin-top: 1.5rem;
@@ -52,52 +45,71 @@
   object-fit: cover;
   border-radius: 1rem;
 }
-.world {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  opacity: 0;
-  transition: opacity 700ms;
-  pointer-events: none;
+@media (min-width: 40rem) {
+  .words {
+    padding-inline: 2rem;
+  }
 }
-.world canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
+@media (min-width: 64rem) {
+  .words {
+    padding-inline: 3rem;
+  }
 }
 .pause {
   display: none;
 }
+
 /* ── In the air ── */
-.journey[data-flying] {
-  height: calc((var(--screens) + 1) * 100lvh);
-}
 .journey[data-flying] .stage {
   position: sticky;
   top: 0;
   height: 100lvh;
   overflow: hidden;
+  background-size: 100% 100%;
 }
-.journey[data-flying] .stop {
+.journey[data-flying] .sky {
   position: absolute;
   inset: 0;
-  min-height: 0;
-  color: inherit;
-  background: none;
-}
-.journey[data-flying] .picture {
-  opacity: 0;
-  transition: opacity 400ms;
-}
-.journey[data-flying] .picture[data-on] {
-  opacity: 1;
-}
-.journey[data-flying] .stop + .stop .words {
+  display: block;
+  width: 100%;
+  height: 100%;
   opacity: 0;
 }
-.journey[data-up] .world {
+.journey[data-up] .sky {
   opacity: 1;
+  transition: opacity 0.7s ease-out;
+}
+.journey[data-flying] .words {
+  position: absolute;
+  z-index: 2;
+  top: clamp(5rem, 13.5vh, 9rem);
+  inset-inline: 0;
+}
+/* Those further on wait for their place in the sky. */
+.journey[data-flying] .words ~ .words {
+  opacity: 0;
 }
 .journey[data-up] .pause {
   display: block;
+}
+
+/* ── Without the picture ── */
+.journey:not([data-flying]) .stage {
+  padding-bottom: 8rem;
+}
+/* The whole day from top to bottom, dark enough everywhere for the words on it. */
+:global(html:not(.js)) .stage,
+.journey[data-plain] .stage {
+  background: linear-gradient(#2d5189, #48608f 30%, #7a5a78 52%, #7d4f58 64%, #33284c 82%, #0b0f1e);
+}
+.journey:not([data-flying]) .words {
+  padding-top: clamp(5.5rem, 14vh, 9rem);
+}
+.journey:not([data-flying]) .words:nth-of-type(1) {
+  min-height: 60lvh;
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey .sky {
+    transition: none;
+  }
 }

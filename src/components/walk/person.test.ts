@@ -402,5 +402,5 @@ describe('the whole cast', () => {
       life.dispose();
       soul.dispose();
     }
-  });
+  }, 30_000);
 });

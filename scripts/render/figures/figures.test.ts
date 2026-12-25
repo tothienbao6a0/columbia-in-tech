@@ -82,8 +82,10 @@ describe('figures.bin', () => {
     const { vertices, indices, variants } = people, view = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength), total = vertices.byteLength / STRIDE, weight = ATTRIBUTES.at(-1)!.offset;
     for (const { lods, height, rig, who } of variants) {
       for (const { baseVertex, firstIndex, indexCount } of lods) {
-        let top = 0; expect(indexCount % 3).toBe(0);
-        for (let i = firstIndex; i < firstIndex + indexCount; i++) { const o = (baseVertex + indices[i]!) * STRIDE; expect(o).toBeLessThan(total * STRIDE); top = Math.max(top, view.getInt16(o + 2, true) / 32767 * 2.5); expect([0, 1, 2, 3].reduce((s, k) => s + vertices[o + weight + k]!, 0)).toBe(255); }
+        let top = 0, outside = 0, unshared = 0; // counted, not asserted one by one
+        expect(indexCount % 3).toBe(0);
+        for (let i = firstIndex; i < firstIndex + indexCount; i++) { const o = (baseVertex + indices[i]!) * STRIDE; if (!(o < total * STRIDE)) { outside++; continue; } top = Math.max(top, view.getInt16(o + 2, true) / 32767 * 2.5); if ([0, 1, 2, 3].reduce((s, k) => s + vertices[o + weight + k]!, 0) !== 255) unshared++; }
+        expect(outside).toBe(0); expect(unshared).toBe(0);
         expect(Math.abs(top - height)).toBeLessThan(0.13); // their heads are drawn larger than life, to be told apart from above
       }
       /* The wheelchair is the only one with more, and there are few of them. */

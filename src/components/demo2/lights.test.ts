@@ -74,18 +74,21 @@ describe('the lamps', () => {
   });
   it('never jump, never leave a person dark, and never stray by more than one window a group', () => {
     const groups = new Set(who.map((t) => t.group).filter((g) => g >= 0));
-    let before = lampsAt(who, 2), changed = 0;
+    // The worst of each, and one expectation at the end: one for every lamp at every moment takes longer than the lamps.
+    let before = lampsAt(who, 2), changed = 0, jump = 0, dark = 0;
     for (let s = 2; s < 300; s += 0.05) {
       const now = lampsAt(who, s);
       now.forEach((l, i) => {
-        expect(Math.abs(l - before[i]!)).toBeLessThan(0.05);
-        if (who[i]!.person >= 0) expect(l).toBe(composed[i]);
+        jump = Math.max(jump, Math.abs(l - before[i]!));
+        if (who[i]!.person >= 0 && l !== composed[i]) dark++;
       });
       const away = now.filter((l, i) => Math.abs(l - composed[i]!) > 1e-9).length;
-      expect(away).toBeLessThanOrEqual(groups.size);
       changed = Math.max(changed, away);
       before = now;
     }
+    expect(jump).toBeLessThan(0.05);
+    expect(dark).toBe(0);
+    expect(changed).toBeLessThanOrEqual(groups.size);
     expect(changed).toBeGreaterThan(0);
   });
 });

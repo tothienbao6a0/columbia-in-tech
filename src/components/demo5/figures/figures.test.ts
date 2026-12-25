@@ -38,9 +38,19 @@ describe('walking', () => {
     expect(bend(g, 0.73)).toBeGreaterThan(50); expect(bend(g, 0.73)).toBeLessThan(68);
   });
   it('nothing jumps, not even from the last frame to the first', () => {
-    for (const { rig: g } of people.variants) for (const clip of Object.keys(CLIP) as Clip[]) {
-      let was = pose(g, clip, -1 / 200);
-      for (let k = 0; k <= 200; k++) { const now = pose(g, clip, k / 200); for (let b = 0; b < BONES; b++) { expect(Math.hypot(...now.p[b]!.map((x, i) => x - was.p[b]![i]!))).toBeLessThan(0.045); expect(Math.max(...now.r[b]!.map((x, i) => Math.abs(x - was.r[b]![i]!)))).toBeLessThan(0.16); } was = now; }
+    // One expectation a body and clip: a million of them take longer than the arithmetic.
+    for (const { name, rig: g } of people.variants) for (const clip of Object.keys(CLIP) as Clip[]) {
+      let was = pose(g, clip, -1 / 200), far = 0, turned = 0;
+      for (let k = 0; k <= 200; k++) {
+        const now = pose(g, clip, k / 200);
+        for (let b = 0; b < BONES; b++) {
+          far = Math.max(far, Math.hypot(...now.p[b]!.map((x, i) => x - was.p[b]![i]!)));
+          turned = Math.max(turned, ...now.r[b]!.map((x, i) => Math.abs(x - was.r[b]![i]!)));
+        }
+        was = now;
+      }
+      expect(far, `${name}, ${clip}`).toBeLessThan(0.045);
+      expect(turned, `${name}, ${clip}`).toBeLessThan(0.16);
     }
   });
   it('the foot is flat between landing and pushing off', () => { const { r } = pose(walkers[0]!.rig, 'walk', (FLAT + RISE) / 2); expect(r[BONE.footL]![4]).toBeCloseTo(1, 6); });
@@ -52,8 +62,10 @@ describe('figures.bin', () => {
     const { vertices, indices, variants } = people, view = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength), total = vertices.byteLength / STRIDE, weight = ATTRIBUTES.at(-1)!.offset;
     for (const { lods, height, rig } of variants) {
       for (const { baseVertex, firstIndex, indexCount } of lods) {
-        let top = 0; expect(indexCount % 3).toBe(0);
-        for (let i = firstIndex; i < firstIndex + indexCount; i++) { const o = (baseVertex + indices[i]!) * STRIDE; expect(o).toBeLessThan(total * STRIDE); top = Math.max(top, view.getInt16(o + 2, true) / 32767 * 2.5); expect([0, 1, 2, 3].reduce((s, k) => s + vertices[o + weight + k]!, 0)).toBe(255); }
+        let top = 0, outside = 0, unshared = 0; // counted, not asserted one by one
+        expect(indexCount % 3).toBe(0);
+        for (let i = firstIndex; i < firstIndex + indexCount; i++) { const o = (baseVertex + indices[i]!) * STRIDE; if (!(o < total * STRIDE)) { outside++; continue; } top = Math.max(top, view.getInt16(o + 2, true) / 32767 * 2.5); if ([0, 1, 2, 3].reduce((s, k) => s + vertices[o + weight + k]!, 0) !== 255) unshared++; }
+        expect(outside).toBe(0); expect(unshared).toBe(0);
         expect(Math.abs(top - height)).toBeLessThan(0.07);
       }
       /* The wheelchair is the only one with more, and there are few of them. */

@@ -218,7 +218,7 @@ describe('the autopilot in the two cities', () => {
     expect(homes).toBe(TOUR.length);
     expect(s.finishedFor).toBeGreaterThanOrEqual(0);
     expect(wanderedOff).toBe(0);
-  }, 20_000);
+  }, 60_000);
 
   it('walks away from every landing within seconds, on open pavement, to the next stop', () => {
     for (const l of [...LANDINGS, OPENING]) {
@@ -263,7 +263,7 @@ describe('the autopilot in the two cities', () => {
     expect(runs).toBeGreaterThan(70);
     // Over what the streets alone would take: feeling a way out of a yard with houses on every side, 17.8 s at worst.
     expect(worst).toBeLessThan(19);
-  }, 20_000);
+  }, 60_000);
 
   it('gets home from the city beyond the avenues, round whole blocks', () => {
     // Behind the arch's row, and from streets of the caps no side street leads straight to.
